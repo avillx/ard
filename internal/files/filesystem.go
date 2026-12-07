@@ -139,6 +139,10 @@ func (r *fileStorage) CreateBasicFolders() error {
 		if err := r.root.MkdirAll(name, mode); err != nil {
 			return err
 		}
+		// if folder already exist but policy should be changed
+		if err := r.Chmod(name, mode); err != nil {
+			return err
+		}
 	}
 
 	return nil
