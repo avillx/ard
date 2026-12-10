@@ -27,6 +27,7 @@ RUN apt-get -o Acquire::Retries=3 update && \
     git \
     curl \
     jq \
+    gh \
     shellcheck \
     && rm -rf /var/lib/apt/lists/*
 
