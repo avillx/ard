@@ -65,6 +65,7 @@ func (c *Chat) Run(
 	eventHandlers []EventHandler,
 	hooks []any,
 	sink chan runtime.Event,
+	additionalTools []agent.Tool,
 	logger *slog.Logger,
 ) {
 	// inject id's
@@ -85,7 +86,7 @@ func (c *Chat) Run(
 			ctx,
 			c.model,
 			c.buildContext(um),
-			c.tools,
+			append(c.tools, additionalTools...),
 			evCh,
 			hooks,
 		)

@@ -129,7 +129,7 @@ func (s *Service) buildChat(
 		return nil, err
 	}
 
-	toolServers, err := resolveToolServers(s.toolRegistry, p, r.ProvidedToolServers, s.logger)
+	toolServers, err := resolveToolServers(s.toolRegistry, p, s.logger)
 	if err != nil {
 		return nil, err
 	}
@@ -164,6 +164,8 @@ func (s *Service) Chat(
 		return err
 	}
 
+	// rotate provided tools
+
 	if r.Logging {
 		s.activityLogger.Commit(c.Session().ID(), []agent.Message{r.UserMessage})
 	}
@@ -176,6 +178,7 @@ func (s *Service) Chat(
 		[]EventHandler{h},
 		s.hooks,
 		r.Sink,
+		extractTools(r.ProvidedToolServers),
 		s.logger,
 	)
 
@@ -185,7 +188,6 @@ func (s *Service) Chat(
 func resolveToolServers(
 	reg agent.ToolRegistry,
 	p profile.Profile,
-	provided []agent.ToolServer,
 	logger *slog.Logger,
 ) ([]agent.ToolServer, error) {
 	toolServers, err := reg.ToolServers(p.ToolServers()...)
@@ -194,11 +196,6 @@ func resolveToolServers(
 			return nil, err
 		}
 	}
-
-	if provided != nil {
-		toolServers = append(toolServers, provided...)
-	}
-
 	return toolServers, nil
 }
 
