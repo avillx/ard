@@ -52,6 +52,8 @@ func run(ctx context.Context, envs []string) error {
 	logger := slog.New(logHandler)
 	slog.SetDefault(logger)
 
+	logger.WarnContext(ctx, "Run with config", "config", cfg)
+
 	// App composing
 	srv, err := server.New(ctx,
 		cfg.Datapath.Value, int(cfg.MaxLogLines.Value), cfg.SessRetention.Value,
