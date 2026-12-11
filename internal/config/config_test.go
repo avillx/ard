@@ -17,10 +17,24 @@ func NewDefaultConfig() *config.Config {
 
 func TestMustResolveTypedElements(t *testing.T) {
 	cfg := NewDefaultConfig()
-	_ = config.MustResolveTypedElements[config.AttrBearer](cfg)
-	_ = config.MustResolveTypedElements[config.LoadableEnv](cfg)
 
-	type NeverImplementer interface {
+	err := func() (err error) {
+		defer func() {
+			if p := recover(); p != nil {
+				err = p
+			}
+		}()
+		_ = config.MustResolveTypedElements[config.AttrBearer](cfg)
+		_ = config.MustResolveTypedElements[config.LoadableEnv](cfg)
+	}()
+
+	if err != nil{
+		t.Fatalf("config has elements that not implement required stuff",err)
+	}
+}
+
+func TestMustResolveTypedElements(t *testing.T) {
+	type NeverImplemented interface {
 		DoNotImplement()
 	}
 
@@ -32,7 +46,7 @@ func TestMustResolveTypedElements(t *testing.T) {
 				err = panicOnUnImplement
 			}
 		}()
-		_ = config.MustResolveTypedElements[NeverImplementer](120)
+		_ = config.MustResolveTypedElements[NeverImplemented](struct{})
 		return nil
 	}()
 
