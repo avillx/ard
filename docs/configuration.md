@@ -2,7 +2,7 @@
 
 The agent is configured through files on disk — there is no separate admin
 database or configuration service. Everything lives inside a single directory
-called the **data directory**, set with the `DATA_PATH` environment variable
+called the **data directory**, set with the `ARD_DATAPATH` environment variable
 (see [environment-variables.md](environment-variables.md)).
 
 ## Data directory layout

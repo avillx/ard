@@ -33,7 +33,7 @@ it — the rest of the history is off-limits by design.
 Routine cleanup (see [operations.md](operations.md)) removes:
 
 - **expired sessions** — sessions whose last update is older than
-  `SESSION_RETENTION` hours (default 240, i.e. 10 days,
+  `ARD_SESSION_RETENTION` hours (default 240, i.e. 10 days,
   [environment-variables.md](environment-variables.md));
 - **broken sessions** — files whose metadata cannot be read, which can happen
   if a file was edited by hand or corrupted.

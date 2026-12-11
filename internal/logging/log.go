@@ -2,12 +2,10 @@ package logging
 
 import (
 	"ard/internal/agent"
-	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"strconv"
-	"strings"
 )
 
 type LoggerConfig struct {
@@ -38,34 +36,6 @@ func WithAgentLog(h slog.Handler, w io.Writer) slog.Handler {
 	)
 
 	return newMultiHandler([]slog.Handler{h, simpleHandler})
-}
-
-// type prettyWriter struct {
-// 	out io.Writer
-// }
-//
-// func (w *prettyWriter) Write(p []byte) (int, error) {
-// 	var buf bytes.Buffer
-// 	if err := json.Indent(&buf, p, "", "  "); err != nil {
-// 		return w.out.Write(p)
-// 	}
-// 	buf.WriteByte('\n')
-// 	return w.out.Write(buf.Bytes())
-// }
-
-func ToLogLevel(level string) (slog.Level, error) {
-	switch strings.ToLower(level) {
-	case "debug":
-		return slog.LevelDebug, nil
-	case "info":
-		return slog.LevelInfo, nil
-	case "warn":
-		return slog.LevelWarn, nil
-	case "error":
-		return slog.LevelError, nil
-	default:
-		return 0, fmt.Errorf("unknown log level: %s", level)
-	}
 }
 
 func replaceAttrs(_ []string, a slog.Attr) slog.Attr {

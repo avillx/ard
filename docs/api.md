@@ -1,6 +1,6 @@
 # API
 
-The agent is controlled through a REST HTTP API. The server listens on `PORT`
+The agent is controlled through a REST HTTP API. The server listens on `ARD_PORT`
 ([environment-variables.md](environment-variables.md)); all endpoints below are
 relative to `http://<host>:<port>`.
 

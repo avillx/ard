@@ -38,8 +38,9 @@ services:
     volumes:
       - ard-data:/agents
     environment:
-      - PORT=8080
-      - LOG_LEVEL=info
+      - ARD_DATAPATH=/agents
+      - ARD_PORT=8080
+      - ARD_LOG_LEVEL=info
 
 volumes:
   ard-data:
@@ -50,21 +51,21 @@ volumes:
   starts empty.
 - Any environment variable from
   [environment-variables.md](environment-variables.md) can be passed in the same
-  way; `PORT` changes the port the API listens on.
+  way; `ARD_PORT` changes the port the API listens on.
 
 ## Option B — compiled binary
 
 Build from source (Go) or run a provided binary:
 
 ```sh
-go build -o ard ./cmd/agent
-./ard
+ARD_DATAPATH=/var/lib/ard go build -o ard ./cmd/agent
+ARD_DATAPATH=/var/lib/ard ./ard
 ```
 
 With no configuration the server:
 
-- uses `~/.ard` as the data directory (override with `DATA_PATH`);
-- listens on port `8080` (override with `PORT`).
+- requires `ARD_DATAPATH` — an absolute path to the data directory;
+- listens on port `8080` (override with `ARD_PORT`).
 
 The very first start creates the data directory and its internal structure.
 Nothing else is required to boot.

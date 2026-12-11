@@ -61,7 +61,7 @@ in mind:
   through some other channel (a prompt, an MCP result) in an altered form —
   split, encoded, Base64 — masking cannot catch it.
 - The model is instructed that secrets belong to the operator. Treat the model's
-  memory as untrusted: use a short `SESSION_RETENTION`
+  memory as untrusted: use a short `ARD_SESSION_RETENTION`
   ([environment-variables.md](environment-variables.md)) and avoid repeating
   secret material in prompts and skills.
 
