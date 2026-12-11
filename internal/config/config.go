@@ -4,8 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"reflect"
 	"time"
+)
+
+const (
+	DefaultPort             = 8080
+	DefaultCleanUpInterval  = 12
+	DefaultSessionRetention = 240
+	DefaultMaxLogLines      = 1000
 )
 
 type Config struct {
@@ -57,7 +65,7 @@ func initConfigValues() *Config {
 		},
 		Port: &Int64Value{
 			envKey:       "ARD_PORT",
-			defaultValue: 8080,
+			defaultValue: DefaultPort,
 		},
 		Datapath: &StringValue{
 			envKey:    "ARD_DATAPATH",
@@ -66,17 +74,17 @@ func initConfigValues() *Config {
 		},
 		CleanupInterval: &DurationValue{
 			envKey:       "ARD_CLEAN_UP_INTERVAL",
-			defaultValue: 12,
+			defaultValue: DefaultCleanUpInterval,
 			multiplier:   time.Hour,
 		},
 		SessRetention: &DurationValue{
 			envKey:       "ARD_SESSION_RETENTION",
-			defaultValue: 240,
+			defaultValue: DefaultSessionRetention,
 			multiplier:   time.Hour,
 		},
 		MaxLogLines: &Int64Value{
 			envKey:       "ARD_MAX_LOGLINES",
-			defaultValue: 1000,
+			defaultValue: DefaultMaxLogLines,
 		},
 		AgentShell: &StringValue{
 			envKey:       "ARD_SHELL",
@@ -91,7 +99,6 @@ func initConfigValues() *Config {
 }
 
 func (c *Config) loadValues(env map[string]string) error {
-
 	v := reflect.ValueOf(c)
 	errs := []error{}
 	for _, field := range v.Elem().Fields() {
@@ -109,6 +116,18 @@ func (c *Config) loadValues(env map[string]string) error {
 
 	if len(errs) > 0 {
 		return errors.Join(errs...)
+	}
+
+	return nil
+}
+
+func validateAbsPath(p string) error {
+	if cleaned := filepath.Clean(p); cleaned != p {
+		return fmt.Errorf("bad path: %s. Maybe you mean: %s", p, cleaned)
+	}
+
+	if !filepath.IsAbs(p) {
+		return fmt.Errorf("path must be absolute: %s", p)
 	}
 
 	return nil

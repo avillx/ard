@@ -33,16 +33,16 @@ func TestNewConfigDefaults(t *testing.T) {
 	if cfg.LogJSON.Value != false {
 		t.Errorf("LogJSON = %v, want false", cfg.LogJSON.Value)
 	}
-	if cfg.Port.Value != 8080 {
-		t.Errorf("Port = %d, want 8080", cfg.Port.Value)
+	if cfg.Port.Value != config.DefaultPort {
+		t.Errorf("Port = %d, want %d", cfg.Port.Value, config.DefaultPort)
 	}
-	if cfg.CleanupInterval.Value != 12*time.Hour {
-		t.Errorf("CleanupInterval = %v, want %v", cfg.CleanupInterval.Value, 12*time.Hour)
+	if cfg.CleanupInterval.Value != (config.DefaultCleanUpInterval * time.Hour) {
+		t.Errorf("CleanupInterval = %v, want %v", cfg.CleanupInterval.Value, config.DefaultCleanUpInterval*time.Hour)
 	}
-	if cfg.SessRetention.Value != 240*time.Hour {
-		t.Errorf("SessRetention = %v, want %v", cfg.SessRetention.Value, 240*time.Hour)
+	if cfg.SessRetention.Value != (config.DefaultSessionRetention * time.Hour) {
+		t.Errorf("SessRetention = %v, want %v", cfg.SessRetention.Value, config.DefaultSessionRetention*time.Hour)
 	}
-	if cfg.MaxLogLines.Value != 1000 {
+	if cfg.MaxLogLines.Value != config.DefaultMaxLogLines {
 		t.Errorf("MaxLogLines = %d, want 1000", cfg.MaxLogLines.Value)
 	}
 	if cfg.AgentShell.Value != "" {

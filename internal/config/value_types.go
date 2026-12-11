@@ -3,7 +3,6 @@ package config
 import (
 	"fmt"
 	"log/slog"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -13,31 +12,29 @@ type LoadableEnv interface {
 	load(map[string]string) error
 }
 
-// Int64
+// Int64.
 var _ LoadableEnv = (*Int64Value)(nil)
 
 type Int64Value struct {
-	ConfigValue[int64]
+	envValue[int64]
 }
 
 func (v *Int64Value) load(envs map[string]string) error {
-
 	parseInt64 := func(line string) (int64, error) {
 		return strconv.ParseInt(line, 10, 64)
 	}
 
-	return v.loadFrom(envs, parseInt64)
+	return v.loadValidFrom(envs, parseInt64)
 }
 
-// LogLevel
+// LogLevel.
 var _ LoadableEnv = (*LogLevelValue)(nil)
 
 type LogLevelValue struct {
-	ConfigValue[slog.Level]
+	envValue[slog.Level]
 }
 
 func (v *LogLevelValue) load(envs map[string]string) error {
-
 	parseLogLevel := func(level string) (slog.Level, error) {
 		switch strings.ToLower(level) {
 		case "debug":
@@ -53,57 +50,56 @@ func (v *LogLevelValue) load(envs map[string]string) error {
 		}
 	}
 
-	return v.loadFrom(envs, parseLogLevel)
+	return v.loadValidFrom(envs, parseLogLevel)
 }
 
-// String
+// String.
 var _ LoadableEnv = (*StringValue)(nil)
 
 type StringValue struct {
-	ConfigValue[string]
+	envValue[string]
 }
 
 func (v *StringValue) load(envs map[string]string) error {
-
 	parseString := func(line string) (string, error) {
 		return line, nil
 	}
-	return v.loadFrom(envs, parseString)
+	return v.loadValidFrom(envs, parseString)
 }
 
-// StringSlice
+// StringSlice.
 var _ LoadableEnv = (*StringSliceValue)(nil)
 
 type StringSliceValue struct {
-	ConfigValue[[]string]
+	envValue[[]string]
+
 	separator string
 }
 
 func (v *StringSliceValue) load(envs map[string]string) error {
-
 	parseStringSlice := func(line string) ([]string, error) {
 		return strings.Split(line, v.separator), nil
 	}
 
-	return v.loadFrom(envs, parseStringSlice)
+	return v.loadValidFrom(envs, parseStringSlice)
 }
 
-// Bool
+// Bool.
 var _ LoadableEnv = (*BoolValue)(nil)
 
 type BoolValue struct {
-	ConfigValue[bool]
+	envValue[bool]
 }
 
 func (v *BoolValue) load(envs map[string]string) error {
-	return v.loadFrom(envs, strconv.ParseBool)
+	return v.loadValidFrom(envs, strconv.ParseBool)
 }
 
-// Duration
+// Duration.
 var _ LoadableEnv = (*DurationValue)(nil)
 
 type DurationValue struct {
-	ConfigValue[time.Duration]
+	envValue[time.Duration]
 
 	// time.Second, time.Minute, time.Hour, etc...
 	multiplier time.Duration
@@ -115,21 +111,23 @@ func (v *DurationValue) load(envs map[string]string) error {
 	}
 
 	parseDuration := func(line string) (time.Duration, error) {
-		raw_int, err := strconv.ParseInt(line, 10, 64)
+		rawInt, err := strconv.ParseInt(line, 10, 64)
 		if err != nil {
 			return 0, err
 		}
-		return time.Duration(raw_int), nil
+		return time.Duration(rawInt), nil
 	}
 
-	if err := v.loadFrom(envs, parseDuration); err != nil {
+	if err := v.loadValidFrom(envs, parseDuration); err != nil {
 		return err
 	}
-	v.Value *= v.multiplier
+
+	v.Value *= v.multiplier //nolint: durationcheck // in this case it already int64 wrapped to duration not a real duration
+
 	return nil
 }
 
-type ConfigValue[T any] struct {
+type envValue[T any] struct {
 	Value T
 
 	envKey       string
@@ -138,36 +136,44 @@ type ConfigValue[T any] struct {
 	validator    func(T) error
 }
 
-func (v *ConfigValue[T]) loadFrom(envs map[string]string, castToType func(string) (T, error)) error {
-
+func (v *envValue[T]) loadValidFrom(envs map[string]string, castToType func(string) (T, error)) error {
 	if v.envKey == "" {
 		return fmt.Errorf("unset env key")
 	}
 
-	raw_val, ok := envs[v.envKey]
-	if !ok {
-		if v.required {
-			return fmt.Errorf("%s is required value", v.envKey)
-		}
-
-		v.Value = v.defaultValue
-		return nil
-	}
-
-	casted_val, err := castToType(raw_val)
+	val, err := v.resolveValue(envs, castToType)
 	if err != nil {
-		return fmt.Errorf("%s has wrong type, %w", v.envKey, err)
+		return err
 	}
 
 	if v.validator != nil {
-		if err := v.validator(casted_val); err != nil {
+		if err := v.validator(val); err != nil {
 			return fmt.Errorf("%s is invalid value: %w", v.envKey, err)
 		}
 	}
 
-	v.Value = casted_val
-
+	v.Value = val
 	return nil
+}
+
+func (v *envValue[T]) resolveValue(envs map[string]string, castToType func(string) (T, error)) (T, error) {
+	var zero T
+
+	rawVal, ok := envs[v.envKey]
+	if !ok {
+		if v.required {
+			return zero, fmt.Errorf("%s is required value", v.envKey)
+		}
+
+		return v.defaultValue, nil
+	}
+
+	castedVal, err := castToType(rawVal)
+	if err != nil {
+		return zero, fmt.Errorf("%s has wrong type, %w", v.envKey, err)
+	}
+
+	return castedVal, nil
 }
 
 func parseEnvMap(envs []string) (map[string]string, error) {
@@ -187,16 +193,4 @@ func parseEnvMap(envs []string) (map[string]string, error) {
 		vals[key] = value
 	}
 	return vals, nil
-}
-
-func validateAbsPath(p string) error {
-	if cleaned := filepath.Clean(p); cleaned != p {
-		return fmt.Errorf("bad path: %s. Maybe you mean: %s", p, cleaned)
-	}
-
-	if !filepath.IsAbs(p) {
-		return fmt.Errorf("path must be absolute: %s", p)
-	}
-
-	return nil
 }
