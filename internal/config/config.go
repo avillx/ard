@@ -38,7 +38,7 @@ func NewConfig(env []string) (*Config, error) {
 		return nil, err
 	}
 
-	if err := cfg.loadValues(envMap); err != nil {
+	if err := initValues(cfg, envMap); err != nil {
 		return nil, err
 	}
 
@@ -98,8 +98,8 @@ func initConfigValues() *Config {
 	}
 }
 
-func (c *Config) loadValues(env map[string]string) error {
-	v := reflect.ValueOf(c)
+func initValues(valueBearer any, env map[string]string) error {
+	v := reflect.ValueOf(valueBearer)
 	errs := []error{}
 	for _, field := range v.Elem().Fields() {
 		loadable, ok := reflect.TypeAssert[LoadableEnv](field)
