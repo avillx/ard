@@ -1,12 +1,61 @@
 package config_test
 
 import (
+	"errors"
 	"log/slog"
+	"os"
 	"testing"
 	"time"
 
 	"ard/internal/config"
 )
+
+func NewDefaultConfig() *config.Config {
+	cfg, _ := config.NewConfig([]string{"ARD_DATAPATH=/var/lib/ard"}) // this checks by separated test
+	return cfg
+}
+
+func TestMustResolveTypedElements(t *testing.T) {
+	cfg := NewDefaultConfig()
+	_ = config.MustResolveTypedElements[config.AttrBearer](cfg)
+	_ = config.MustResolveTypedElements[config.LoadableEnv](cfg)
+
+	type NeverImplementer interface {
+		DoNotImplement()
+	}
+
+	panicOnUnImplement := errors.New("must panic on umeplemented shit")
+
+	err := func() (err error) {
+		defer func() {
+			if p := recover(); p != nil {
+				err = panicOnUnImplement
+			}
+		}()
+		_ = config.MustResolveTypedElements[NeverImplementer](120)
+		return nil
+	}()
+
+	if !errors.Is(err, panicOnUnImplement) {
+		t.Fatalf("MustResolveTypedElements must panic on unimplemented shit, but it pass")
+	}
+
+}
+
+func TestConfigLog(t *testing.T) {
+	envs := []string{
+		"ARD_DATAPATH=/var/lib/ard",
+	}
+
+	cfg, err := config.NewConfig(envs)
+	if err != nil {
+		t.Fatalf("NewConfig: %v", err)
+	}
+
+	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{}))
+	logger.Warn("run with config", "config", cfg)
+
+}
 
 func TestNewConfigDefaults(t *testing.T) {
 	envs := []string{

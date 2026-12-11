@@ -3,9 +3,11 @@ package config
 import (
 	"errors"
 	"fmt"
+	"iter"
 	"log/slog"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"time"
 )
 
@@ -98,18 +100,27 @@ func initConfigValues() *Config {
 	}
 }
 
+var _ slog.LogValuer = (*Config)(nil)
+
+type AttrBearer interface {
+	attr() slog.Attr
+}
+
+func (c *Config) LogValue() slog.Value {
+
+	attrs := []slog.Attr{}
+	for e := range MustResolveTypedElements[AttrBearer](c) {
+		attrs = append(attrs, e.attr())
+	}
+
+	return slog.GroupValue(attrs...)
+}
+
 func initValues(valueBearer any, env map[string]string) error {
-	v := reflect.ValueOf(valueBearer)
 	errs := []error{}
-	for _, field := range v.Elem().Fields() {
-		loadable, ok := reflect.TypeAssert[LoadableEnv](field)
-		if !ok {
-			return fmt.Errorf(
-				"config contain field with unknown type: %s",
-				field.Type().String(),
-			)
-		}
-		if err := loadable.load(env); err != nil {
+
+	for e := range MustResolveTypedElements[LoadableEnv](valueBearer) {
+		if err := e.load(env); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -131,4 +142,22 @@ func validateAbsPath(p string) error {
 	}
 
 	return nil
+}
+
+func MustResolveTypedElements[T any](obj any) iter.Seq[T] {
+	v := reflect.ValueOf(obj)
+	typedElements := []T{}
+	for _, field := range v.Elem().Fields() {
+		typed, ok := reflect.TypeAssert[T](field)
+		if !ok {
+			msg := fmt.Sprintf(
+				"Struct config is broken, and contain wrong types, Type %s must be %T",
+				field.Type().String(), typed,
+			)
+			panic(msg)
+		}
+		typedElements = append(typedElements, typed)
+	}
+
+	return slices.Values(typedElements)
 }

@@ -176,6 +176,10 @@ func (v *envValue[T]) resolveValue(envs map[string]string, castToType func(strin
 	return castedVal, nil
 }
 
+func (v *envValue[T]) attr() slog.Attr {
+	return slog.Any(v.envKey, v.Value)
+}
+
 func parseEnvMap(envs []string) (map[string]string, error) {
 	vals := map[string]string{}
 	for _, line := range envs {
