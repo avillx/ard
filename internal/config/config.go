@@ -107,7 +107,6 @@ type AttrBearer interface {
 }
 
 func (c *Config) LogValue() slog.Value {
-
 	attrs := []slog.Attr{}
 	for e := range MustResolveTypedElements[AttrBearer](c) {
 		attrs = append(attrs, e.attr())

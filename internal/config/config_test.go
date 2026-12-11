@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"testing"
@@ -21,19 +22,20 @@ func TestMustResolveTypedElements(t *testing.T) {
 	err := func() (err error) {
 		defer func() {
 			if p := recover(); p != nil {
-				err = p
+				err = fmt.Errorf("%s", p)
 			}
 		}()
 		_ = config.MustResolveTypedElements[config.AttrBearer](cfg)
 		_ = config.MustResolveTypedElements[config.LoadableEnv](cfg)
+		return nil
 	}()
 
-	if err != nil{
-		t.Fatalf("config has elements that not implement required stuff",err)
+	if err != nil {
+		t.Fatalf("config has elements that not implement required stuff, %s", err)
 	}
 }
 
-func TestMustResolveTypedElements(t *testing.T) {
+func TestMustResolveTypedElementsPanicsOnUnimplemented(t *testing.T) {
 	type NeverImplemented interface {
 		DoNotImplement()
 	}
@@ -46,7 +48,7 @@ func TestMustResolveTypedElements(t *testing.T) {
 				err = panicOnUnImplement
 			}
 		}()
-		_ = config.MustResolveTypedElements[NeverImplemented](struct{})
+		_ = config.MustResolveTypedElements[NeverImplemented]("any object")
 		return nil
 	}()
 
