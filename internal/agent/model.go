@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"time"
 )
 
 type ModelSettings map[string]any
@@ -12,6 +13,14 @@ const (
 	TextModality  Modality = "text"
 	ImageModality Modality = "image"
 )
+
+var _ error = ErrRetryable(nil)
+
+type ErrRetryable interface {
+	Retention() time.Duration
+	Message() string
+	Error() string
+}
 
 type Model interface {
 	Settings() ModelSettings
