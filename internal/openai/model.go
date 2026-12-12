@@ -173,26 +173,26 @@ func excludeImageModality(msgs []agent.Message) []agent.Message {
 }
 
 var (
-	_ agent.ErrRetryable = (*ErrTooManyRequests)(nil)
-	_ error              = (*ErrTooManyRequests)(nil)
+	_ agent.ErrRetryable = (*TooManyRequestsError)(nil)
+	_ error              = (*TooManyRequestsError)(nil)
 )
 
-type ErrTooManyRequests struct {
+type TooManyRequestsError struct {
 	wrapped error
 	url     string
 }
 
-func NewErrTooManyRequests(url string, err error) *ErrTooManyRequests {
-	return &ErrTooManyRequests{
+func NewTooManyRequestsError(url string, err error) *TooManyRequestsError {
+	return &TooManyRequestsError{
 		url:     url,
 		wrapped: err,
 	}
 }
 
-func (e *ErrTooManyRequests) Retention() time.Duration { return defaultTooManyRequestRetention }
-func (e *ErrTooManyRequests) Message() string          { return "Provder say 'Too many requests'" }
-func (e *ErrTooManyRequests) Unwrap() error            { return e.wrapped }
-func (e *ErrTooManyRequests) Error() string {
+func (e *TooManyRequestsError) Retention() time.Duration { return defaultTooManyRequestRetention }
+func (e *TooManyRequestsError) Message() string          { return "Provder say 'Too many requests'" }
+func (e *TooManyRequestsError) Unwrap() error            { return e.wrapped }
+func (e *TooManyRequestsError) Error() string {
 	return fmt.Sprintf("Provider send 'too many requests' response. Url: %s", e.url)
 }
 
@@ -201,7 +201,7 @@ func wrapCompletionErrors(err error) error {
 		// Too many requests
 		if apiErr.StatusCode == http.StatusTooManyRequests {
 			url := apiErr.Request.URL.String()
-			return NewErrTooManyRequests(url, apiErr)
+			return NewTooManyRequestsError(url, apiErr)
 		}
 
 		return apiErr

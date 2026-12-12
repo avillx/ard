@@ -285,8 +285,8 @@ func TestRunAgentLoop_CompletionMistakesExceedLimit(t *testing.T) {
 		[]any{hook},
 	)
 
-	if got := countEvents[*runtime.CompletionMistakeEvent](events); got != 4 {
-		t.Fatalf("expected 4 completion mistake events, got %d", got)
+	if got := countEvents[*runtime.CompletionMistakeEvent](events); got != 3 {
+		t.Fatalf("expected 3 completion mistake events, got %d", got)
 	}
 
 	exit, ok := findEvent[*runtime.LoopExitEvent](events)

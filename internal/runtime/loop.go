@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -35,7 +36,6 @@ func RunAgentLoop(
 	evCh chan Event,
 	hooks []any,
 ) {
-
 	for range resolveMaxTurns(model.Settings()) {
 		if interrupted := ensureInterruption(ctx); interrupted {
 			evCh <- NewLoopExitEvent(ctx.Err())
@@ -75,6 +75,11 @@ func resolveCompletionWithOverflowHanlding(
 		completion *agent.Completion
 	)
 	for range compactionAttemptBudget {
+		// this array is for case when overflow error recieved
+		// cause messages will be overwrited by `messages, completion, err = nil,nil,err`
+		// for process overflow messages will be copied in this stash
+		stashMessages := slices.Clone(messages)
+
 		messages, completion, err = resolveCompletionWithMistakeHandling(ctx, model, tools, messages, hooks, evCh)
 		// success completion
 		if err == nil {
@@ -92,7 +97,7 @@ func resolveCompletionWithOverflowHanlding(
 			return nil, nil, err
 		}
 		// is overflow case
-		messages, err = doCompact(ctx, model, messages, evCh)
+		messages, err = doCompact(ctx, model, stashMessages, evCh)
 		if err != nil {
 			return nil, nil, fmt.Errorf("overflow handling: %w", err)
 		}
@@ -239,7 +244,6 @@ func resolveToolCallWithHooks(
 	call *agent.ToolCall,
 	hooks []any,
 ) (result *agent.ToolResult, err error) { //nolint: nonamedreturns // is a require for recover
-
 	// catch panic
 	defer func() {
 		if p := recover(); p != nil {
@@ -271,7 +275,7 @@ func resolveToolCallWithHooks(
 
 	toolResult := agent.NewToolResult(call.ID, content)
 	// apply post call hooks
-	toolResult, err = applyPostToolCallHooks(ctx, call, result, hooks)
+	toolResult, err = applyPostToolCallHooks(ctx, call, toolResult, hooks)
 	if err != nil {
 		return nil, err
 	}
