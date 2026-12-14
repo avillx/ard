@@ -97,7 +97,7 @@ func (s *Service) Get(id ID) (Profile, error) {
 
 	// apply user defined default profile patch
 	if userDefualtProfile, ok := storedProfiles[DefaultProfileID]; ok {
-		p.Override(userDefualtProfile)
+		p.Patch(userDefualtProfile)
 	}
 
 	// apply selected profile patch
@@ -106,7 +106,7 @@ func (s *Service) Get(id ID) (Profile, error) {
 		if !ok {
 			return nil, types.ErrIsNotExist
 		}
-		p.Override(selectedProfile)
+		p.Patch(selectedProfile)
 	}
 
 	// merge global profile
