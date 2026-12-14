@@ -13,29 +13,20 @@ func NewAgentHooks(
 	todoStorage todoStorage,
 	r Replcaer,
 ) ([]any, error) {
+
+	agentFileAccessHook, err := newAgentFileAccessHook()
+	if err != nil {
+		return nil, err
+	}
+
 	shellHook, err := NewShellHook()
 	if err != nil {
 		return nil, err
 	}
 
-	accessRules := []Rule{
-		{Pattern: logging.AgentLogFile, Access: Read},
-		{Pattern: files.SecretsConfigFile, Access: Read},
-		{Pattern: files.ProfileFilePath, Access: No},
-		{Pattern: filepath.Join(files.SessionsFolder, "**"), Access: No},
-		{Pattern: filepath.Join(files.ActivityFolder, "**"), Access: Read},
-		{Pattern: "**", Access: Write},
-	}
-
-	accessHook, err := NewFileAccessHook(accessRules...)
-	if err != nil {
-		return nil, err
-	}
-
 	return []any{
-		accessHook,
+		agentFileAccessHook,
 		shellHook,
-		// &EmptyAnswerHook{},
 		NewUndoneTodoHook(todoStorage),
 		&ContentSizeLimitHook{limitBytes: _24kb},
 		&NeverReadSecretsHook{r},
@@ -48,19 +39,19 @@ func NewMemoryHooksResolver(
 	indexer agent.MemoryIndexer,
 ) (func() []any, error) {
 	// for validation path patterns
-	_, err := NewMemoryHooks(indexer)
+	_, err := newMemoryHooks(indexer)
 	if err != nil {
 		return nil, err
 	}
 
 	// produce factory
 	return func() []any {
-		hooks, _ := NewMemoryHooks(indexer)
+		hooks, _ := newMemoryHooks(indexer)
 		return hooks
 	}, nil
 }
 
-func NewMemoryHooks(
+func newMemoryHooks(
 	indexer agent.MemoryIndexer,
 ) ([]any, error) {
 	accessRules := []Rule{
@@ -78,4 +69,15 @@ func NewMemoryHooks(
 		&OnlyValidMemoryFrontmatterHook{indexer: indexer},
 		&EmptyAnswerHook{},
 	}, nil
+}
+
+func newAgentFileAccessHook() (*FileAccessHook, error) {
+	return NewFileAccessHook([]Rule{
+		{Pattern: logging.AgentLogFile, Access: Read},
+		{Pattern: files.SecretsConfigFile, Access: Read},
+		{Pattern: files.ProfileFilePath, Access: No},
+		{Pattern: filepath.Join(files.SessionsFolder, "**"), Access: No},
+		{Pattern: filepath.Join(files.ActivityFolder, "**"), Access: Read},
+		{Pattern: "**", Access: Write},
+	}...)
 }
