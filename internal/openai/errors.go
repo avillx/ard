@@ -21,7 +21,7 @@ var (
 	_ agent.ErrRetryable = (*RetryableError)(nil)
 	_ error              = (*RetryableError)(nil)
 
-	retryableReasons = map[int]string{
+	retryableReasons = map[int]string{ //nolint: gochecknoglobals // is message map, not actual global state
 		http.StatusRequestTimeout:      "request timeout",
 		http.StatusTooEarly:            "too early",
 		http.StatusInternalServerError: "internal server error",
@@ -44,8 +44,7 @@ type RetryableError struct {
 	wrapped    error
 }
 
-func NewRetryableError(statusCode int, reason string, url string, err error) *RetryableError {
-
+func NewRetryableError(statusCode int, reason, url string, err error) *RetryableError {
 	return &RetryableError{
 		statusCode: statusCode,
 		reason:     reason,

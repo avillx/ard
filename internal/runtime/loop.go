@@ -371,13 +371,12 @@ func ensureCompaction(
 	return messages, nil
 }
 
-// helper for external call completion
+// CompletionWithModelErrHandling helper for external call completion.
 func CompletionWithModelErrHandling(
 	ctx context.Context,
 	model agent.Model,
 	messages []agent.Message,
 ) (*agent.Completion, error) {
-
 	// just for swallow events
 	evCh := make(chan Event)
 	defer close(evCh)
