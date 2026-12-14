@@ -320,6 +320,87 @@ func TestGet_PatchesStoredProfileOverDefault(t *testing.T) {
 	))
 }
 
+func TestGet_UserDefaultPatchesSystemDefault(t *testing.T) {
+	want := profile.NewProfile(
+		profile.DefaultProfileID,
+		"user default description",
+		"user default prompt",
+		"model-b",
+		[]string{"filesystem", "shell"},
+		true,
+	)
+
+	storage := newTestStorage(t, want)
+	svc := newTestService(
+		t,
+		storage,
+		newMockModelRegistry("model-a", "model-b"),
+		newMockToolRegistry("filesystem", "shell"),
+	)
+
+	for _, id := range []profile.ID{"", profile.DefaultProfileID} {
+		got, err := svc.Get(id)
+		if err != nil {
+			t.Fatalf("Get(%q) error = %v", id, err)
+		}
+		assertProfile(t, got, want)
+	}
+}
+
+func TestGet_UserDefaultKeepsSystemDefaultsForOmittedFields(t *testing.T) {
+	storage := newTestStorage(t,
+		profile.NewProfile(profile.DefaultProfileID, "user default description", "", "", nil, false))
+	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
+
+	got, err := svc.Get(profile.DefaultProfileID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+
+	assertProfile(t, got, profile.NewProfile(
+		profile.DefaultProfileID,
+		"user default description",
+		prompt.DefaultAgentProfile(),
+		profile.AnyModel,
+		[]string{profile.FileSystem},
+		profile.DefaultMemoryState,
+	))
+}
+
+func TestGet_SelectedProfilePatchesUserDefault(t *testing.T) {
+	storage := newTestStorage(t,
+		profile.NewProfile(
+			profile.DefaultProfileID,
+			"user default description",
+			"user default prompt",
+			"model-b",
+			[]string{"filesystem", "shell"},
+			false,
+		),
+		profile.NewProfile("writer", "writer description", "", "", nil, false),
+	)
+	svc := newTestService(
+		t,
+		storage,
+		newMockModelRegistry("model-a", "model-b"),
+		newMockToolRegistry("filesystem", "shell"),
+	)
+
+	got, err := svc.Get("writer")
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+
+	assertProfile(t, got, profile.NewProfile(
+		"writer",
+		"writer description",
+		"user default prompt",
+		"model-b",
+		[]string{"filesystem", "shell"},
+		false,
+	))
+}
+
 func TestGet_KeepsDefaultsForOmittedFields(t *testing.T) {
 	storage := newTestStorage(t, profile.NewProfile("writer", "writer description", "", "", nil, false))
 	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
