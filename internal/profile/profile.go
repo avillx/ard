@@ -18,7 +18,7 @@ type Profile interface {
 	Model() string
 	ToolServers() []string
 	HasMemory() bool
-	Patch(Profile)
+	Override(Profile)
 	Merge(Profile)
 }
 
@@ -60,7 +60,7 @@ func (p *profile) Model() string         { return p.model }
 func (p *profile) ToolServers() []string { return p.toolServers }
 func (p *profile) HasMemory() bool       { return p.hasMemory }
 
-func (p *profile) Patch(patch Profile) {
+func (p *profile) Override(patch Profile) {
 	if patch.ID() != "" {
 		p.id = patch.ID()
 	}

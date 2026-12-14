@@ -32,11 +32,11 @@ type Sync interface {
 }
 
 type Service struct {
-	toolReg        agent.ToolRegistry
-	modelRepo      agent.ModelRegistry
-	storage        Repo
-	defaultProfile *profile
-	syncs          []Sync
+	toolReg              agent.ToolRegistry
+	modelRepo            agent.ModelRegistry
+	storage              Repo
+	systemDefaultProfile *profile
+	syncs                []Sync
 }
 
 func NewService(
@@ -44,7 +44,7 @@ func NewService(
 	modelRepo agent.ModelRegistry,
 	storage Repo,
 ) (*Service, error) {
-	defaultProfile := NewProfile(
+	systemDefaultProfile := NewProfile(
 		DefaultProfileID,
 		DefaultProfileDescription,
 		prompt.DefaultAgentProfile(),
@@ -54,11 +54,11 @@ func NewService(
 	)
 
 	svc := &Service{
-		defaultProfile: defaultProfile,
-		toolReg:        toolReg,
-		modelRepo:      modelRepo,
-		storage:        storage,
-		syncs:          []Sync{},
+		systemDefaultProfile: systemDefaultProfile,
+		toolReg:              toolReg,
+		modelRepo:            modelRepo,
+		storage:              storage,
+		syncs:                []Sync{},
 	}
 
 	return svc, nil
@@ -82,29 +82,38 @@ func (s *Service) IsExist(id ID) (bool, error) {
 }
 
 func (s *Service) Get(id ID) (Profile, error) {
-	defaultCopy := *s.defaultProfile
-	p := &defaultCopy
-
-	stored, err := s.storage.Load()
+	storedProfiles, err := s.storage.Load()
 	if err != nil {
 		return nil, err
 	}
 
-	// default patch with profile
-	if id != "" && id != s.defaultProfile.ID() {
-		selectedProfile, ok := stored[id]
+	if id == "" {
+		id = DefaultProfileID
+	}
+
+	// resolve system default profile
+	defaultCopy := *s.systemDefaultProfile
+	p := &defaultCopy
+
+	// apply user defined default profile patch
+	if userDefualtProfile, ok := storedProfiles[DefaultProfileID]; ok {
+		p.Override(userDefualtProfile)
+	}
+
+	// apply selected profile patch
+	if id != DefaultProfileID {
+		selectedProfile, ok := storedProfiles[id]
 		if !ok {
 			return nil, types.ErrIsNotExist
 		}
-		p.Patch(selectedProfile)
+		p.Override(selectedProfile)
 	}
 
-	// merge with global
-	globalProfile, ok := stored[GlobalProfileID]
-	if !ok {
-		globalProfile = NewProfile("", "", "", "", []string{}, false)
+	// merge global profile
+	if globalProfile, ok := storedProfiles[GlobalProfileID]; ok {
+		p.Merge(globalProfile)
+		return p, nil
 	}
-	p.Merge(globalProfile)
 
 	return p, nil
 }
