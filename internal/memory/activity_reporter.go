@@ -4,6 +4,7 @@ import (
 	"ard/internal/agent"
 	"ard/internal/chat"
 	"ard/internal/prompt"
+	"ard/internal/runtime"
 	"ard/internal/session"
 	"ard/internal/types"
 	"context"
@@ -194,13 +195,14 @@ func (s *ActivityService) extractActivity(ctx context.Context, buf *messageBuffe
 		return "", fmt.Errorf("model is not set")
 	}
 
-	msgs := []agent.Message{
+	activityMessages := []agent.Message{
 		agent.NewSystemMessage(prompt.ReportSystem()),
 		agent.NewUserMessage(buf.transcript()),
 	}
 
 	// TODO: replace model.Complete on a RunAgenLoop to eliminate buffer overflow case
-	completion, err := model.Complete(ctx, nil, msgs)
+	// No is only model error retrys
+	completion, err := runtime.CompletionWithModelErrHandling(ctx, model, activityMessages)
 	if err != nil {
 		return "", err
 	}

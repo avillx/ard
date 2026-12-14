@@ -371,6 +371,18 @@ func ensureCompaction(
 	return messages, nil
 }
 
+// helper for external call completion
+func CompletionWithModelErrHandling(
+	ctx context.Context,
+	model agent.Model,
+	messages []agent.Message,
+) (*agent.Completion, error) {
+	evCh := make(chan Event)
+	defer close(evCh)
+	_, completion, err := resolveCompletionWithModelErrHandling(ctx, model, []agent.Tool{}, messages, []any{}, evCh)
+	return completion, err
+}
+
 func ensureInterruption(ctx context.Context) bool {
 	select {
 	case <-ctx.Done():
@@ -382,6 +394,10 @@ func ensureInterruption(ctx context.Context) bool {
 
 func toolsToMap(tools []agent.Tool) map[agent.ToolName]agent.Tool {
 	toolMap := map[agent.ToolName]agent.Tool{}
+
+	if len(tools) == 0 {
+		return toolMap
+	}
 
 	for _, tool := range tools {
 		toolMap[tool.Name()] = tool

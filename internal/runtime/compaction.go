@@ -49,7 +49,7 @@ func doCompact(
 	}
 
 	// call llm
-	completion, err := model.Complete(ctx, nil, compactionContext)
+	_, completion, err := resolveCompletionWithModelErrHandling(ctx, model, nil, compactionContext, nil, evCh)
 	if err != nil {
 		return nil, err
 	}
