@@ -377,8 +377,15 @@ func CompletionWithModelErrHandling(
 	model agent.Model,
 	messages []agent.Message,
 ) (*agent.Completion, error) {
+
+	// just for swallow events
 	evCh := make(chan Event)
 	defer close(evCh)
+	go func() {
+		for range evCh {
+		}
+	}()
+
 	_, completion, err := resolveCompletionWithModelErrHandling(ctx, model, []agent.Tool{}, messages, []any{}, evCh)
 	return completion, err
 }
