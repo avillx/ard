@@ -3,12 +3,8 @@ package openai
 import (
 	"ard/internal/agent"
 	"context"
-	"errors"
-	"fmt"
-	"net/http"
 	"slices"
 	"sync"
-	"time"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/shared"
@@ -16,10 +12,7 @@ import (
 
 var _ agent.Model = (*Model)(nil)
 
-const (
-	defaultContextLimit            = 100_000
-	defaultTooManyRequestRetention = 5 * time.Second
-)
+const defaultContextLimit = 100_000
 
 type Model struct {
 	client     *openai.Client
@@ -86,7 +79,11 @@ func (r *Model) Complete(
 
 	res, err := r.client.Chat.Completions.New(ctx, completionParams)
 	if err != nil {
-		return nil, wrapCompletionErrors(err)
+		if retryableErr, ok := AsRetryableError(err); ok {
+			return nil, retryableErr
+		}
+
+		return nil, err
 	}
 
 	return CompletionToReasonResult(res)
@@ -170,42 +167,4 @@ func excludeImageModality(msgs []agent.Message) []agent.Message {
 		msg.SetContent(safeContent)
 	}
 	return msgs
-}
-
-var (
-	_ agent.ErrRetryable = (*TooManyRequestsError)(nil)
-	_ error              = (*TooManyRequestsError)(nil)
-)
-
-type TooManyRequestsError struct {
-	wrapped error
-	url     string
-}
-
-func NewTooManyRequestsError(url string, err error) *TooManyRequestsError {
-	return &TooManyRequestsError{
-		url:     url,
-		wrapped: err,
-	}
-}
-
-func (e *TooManyRequestsError) Retention() time.Duration { return defaultTooManyRequestRetention }
-func (e *TooManyRequestsError) Message() string          { return "Provder say 'Too many requests'" }
-func (e *TooManyRequestsError) Unwrap() error            { return e.wrapped }
-func (e *TooManyRequestsError) Error() string {
-	return fmt.Sprintf("Provider send 'too many requests' response. Url: %s", e.url)
-}
-
-func wrapCompletionErrors(err error) error {
-	if apiErr, ok := errors.AsType[*openai.Error](err); ok {
-		// Too many requests
-		if apiErr.StatusCode == http.StatusTooManyRequests {
-			url := apiErr.Request.URL.String()
-			return NewTooManyRequestsError(url, apiErr)
-		}
-
-		return apiErr
-	}
-
-	return err
 }
