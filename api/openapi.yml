@@ -1364,7 +1364,6 @@ components:
     Profile:
       type: object
       description: Configuration for a profile. At minimum, a model must be specified.
-      required: [model]
       properties:
         model:
           type: string
