@@ -3,7 +3,6 @@ package chat
 import (
 	"ard/internal/agent"
 	"ard/internal/profile"
-	"ard/internal/runtime"
 	"ard/internal/session"
 	"ard/internal/types"
 	"context"
@@ -20,7 +19,7 @@ type Request struct {
 	UserMessage         *agent.UserMessage
 	ProvidedToolServers []agent.ToolServer
 	Logging             bool
-	Sink                chan runtime.Event
+	Handler             EventHandler
 }
 
 func (r Request) validate() error {
@@ -36,8 +35,8 @@ func (r Request) validate() error {
 		return fmt.Errorf("user message must has content")
 	}
 
-	if r.Sink == nil {
-		return fmt.Errorf("sink is required")
+	if r.Handler == nil {
+		return fmt.Errorf("handler is required")
 	}
 
 	for _, c := range r.UserMessage.Content() {
@@ -175,9 +174,8 @@ func (s *Service) Chat(
 	c.Run(
 		ctx,
 		r.UserMessage,
-		[]EventHandler{h},
+		[]EventHandler{r.Handler, h},
 		s.hooks,
-		r.Sink,
 		extractTools(r.ProvidedToolServers),
 		s.logger,
 	)

@@ -64,7 +64,6 @@ func (c *Chat) Run(
 	um *agent.UserMessage,
 	eventHandlers []EventHandler,
 	hooks []any,
-	sink chan runtime.Event,
 	additionalTools []agent.Tool,
 	logger *slog.Logger,
 ) {
@@ -92,20 +91,20 @@ func (c *Chat) Run(
 		)
 	}()
 
-	for rawEv := range evCh {
-		sinkEvent(rawEv, sink)
-		handleEventHandlerGroup(ctx, rawEv, eventHandlers, logger)
+	for ev := range evCh {
+		ev = eliminateContextCancellation(ev)
+		handleEventHandlerGroup(ctx, ev, eventHandlers, logger)
 	}
 }
 
-func sinkEvent(ev runtime.Event, sink chan runtime.Event) {
+func eliminateContextCancellation(ev runtime.Event) runtime.Event {
 	outEv := ev
 	if ev, ok := outEv.(*runtime.LoopExitEvent); ok {
 		if errors.Is(ev.Err(), context.Canceled) {
 			outEv = runtime.NewLoopExitEvent(nil)
 		}
 	}
-	sink <- outEv
+	return outEv
 }
 
 func handleEventHandlerGroup(ctx context.Context, ev runtime.Event, eventHandlers []EventHandler, logger *slog.Logger) {

@@ -5,6 +5,7 @@ import (
 	"ard/internal/chat"
 	"ard/internal/runtime"
 	"ard/internal/session"
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -100,123 +101,44 @@ func (h *chatHandler) Chat(w http.ResponseWriter, r *http.Request) Response {
 	)
 	defer releaseProvidedTools()
 
-	evCh := make(chan runtime.Event, runtimeEventBuffer)
+	err = h.chatDispatcher.Chat(r.Context(), chat.Request{
+		SessionID:           sessionID,
+		UserMessage:         agent.NewUserMessage(chatReqDTO.UserRequest),
+		Logging:             chatReqDTO.Logging,
+		ProvidedToolServers: providedToolServers,
+		Handler:             &streamEventHandler{stream: stream},
+	})
+	if err != nil {
+		stream.sendError(http.StatusBadRequest, err)
+		h.logger.ErrorContext(r.Context(), "chat error",
+			"session", sessionID,
+			"error", err,
+		)
+	}
 
-	go func() {
-		defer close(evCh)
-		err = h.chatDispatcher.Chat(r.Context(), chat.Request{
-			SessionID:           sessionID,
-			UserMessage:         agent.NewUserMessage(chatReqDTO.UserRequest),
-			Logging:             chatReqDTO.Logging,
-			ProvidedToolServers: providedToolServers,
-			Sink:                evCh,
-		})
-		if err != nil {
-			stream.sendError(http.StatusBadRequest, err)
-			h.logger.ErrorContext(r.Context(), "chat error",
-				"session", sessionID,
-				"error", err,
-			)
-		}
-	}()
-
-	forwardEventsToStream(evCh, stream)
 	return nil
 }
 
-func forwardEventsToStream(evCh chan runtime.Event, stream *Stream) {
-	type ToolErrorDTO struct {
-		EventTypeDTO
+type ToolErrorDTO struct {
+	EventTypeDTO
 
-		Cause    string              `json:"cause"`
-		ToolName agent.ToolName      `json:"tool_name"`
-		Args     agent.ToolArguments `json:"args"`
-	}
+	Cause    string              `json:"cause"`
+	ToolName agent.ToolName      `json:"tool_name"`
+	Args     agent.ToolArguments `json:"args"`
+}
 
-	type CompactionDTO struct {
-		EventTypeDTO
+type CompactionDTO struct {
+	EventTypeDTO
 
-		Message string `json:"message"`
-		Result  string `json:"result"`
-	}
+	Message string `json:"message"`
+	Result  string `json:"result"`
+}
 
-	type ToolResultDTO struct {
-		EventTypeDTO
+type ToolResultDTO struct {
+	EventTypeDTO
 
-		ID     string              `json:"id"`
-		Result []agent.ContentPart `json:"result"`
-	}
-
-	type LoopExitDTO struct {
-		EventTypeDTO
-
-		Cause string `json:"cause,omitempty"`
-	}
-
-	for rawEv := range evCh {
-		switch ev := rawEv.(type) {
-		// loop exit event
-		case *runtime.LoopExitEvent:
-			cause := ""
-			if err := ev.Err(); err != nil {
-				cause = err.Error()
-			}
-			data := LoopExitDTO{
-				Type:  LoopExit,
-				Cause: cause,
-			}
-			stream.send(data)
-
-		// compaction event
-		case *runtime.CompactionEvent:
-			data := CompactionDTO{
-				Type: Compaction,
-				// TODO: eliminate this shit
-				Message: "compaction has been proceed",
-				Result:  ev.Summary(),
-			}
-			stream.send(data)
-
-		// complete event
-		case *runtime.CompleteEvent:
-			c := ev.Complete()
-			data := CompletionDTO{
-				Type:      Complete,
-				Done:      c.Done,
-				Content:   c.Content,
-				ToolCalls: toolCallsToDTO(c.ToolCalls),
-			}
-			stream.send(data)
-
-		// completion mistake
-		case *runtime.CompletionMistakeEvent:
-			data := CompletionMistakeDTO{
-				Type:  CompleteMistake,
-				Cause: ev.Err().Error(),
-			}
-			stream.send(data)
-
-		// tool result
-		case *runtime.ToolResultEvent:
-			tr := ev.Result()
-			data := ToolResultDTO{
-				Type:   ToolResult,
-				ID:     tr.ID,
-				Result: tr.Result,
-			}
-			stream.send(data)
-
-		// tool call error
-		case *runtime.ToolCallErrEvent:
-			data := ToolErrorDTO{
-				Type:     ToolError,
-				Cause:    ev.Err().Error(),
-				ToolName: ev.ToolName(),
-				Args:     ev.ToolArgs(),
-			}
-			stream.send(data)
-		}
-	}
+	ID     string              `json:"id"`
+	Result []agent.ContentPart `json:"result"`
 }
 
 type ToolCallDTO struct {
@@ -241,4 +163,77 @@ func toolCallsToDTO(calls []*agent.ToolCall) []ToolCallDTO {
 	}
 
 	return dtos
+}
+
+type LoopExitDTO struct {
+	EventTypeDTO
+
+	Cause string `json:"cause,omitempty"`
+}
+
+var _ chat.EventHandler = (*streamEventHandler)(nil)
+
+type streamEventHandler struct {
+	stream *Stream
+}
+
+func (h *streamEventHandler) HandleCompletionMistakeEvent(ctx context.Context, ev *runtime.CompletionMistakeEvent) error {
+	h.stream.send(CompletionMistakeDTO{
+		Type:  CompleteMistake,
+		Cause: ev.Err().Error(),
+	})
+	return nil
+}
+
+func (h *streamEventHandler) HandleCompactionEvent(ctx context.Context, ev *runtime.CompactionEvent) error {
+	h.stream.send(CompactionDTO{
+		Type: Compaction,
+		// TODO: eliminate this shit
+		Message: "compaction has been proceed",
+		Result:  ev.Summary(),
+	})
+	return nil
+}
+
+func (h *streamEventHandler) HandleCompleteEvent(ctx context.Context, ev *runtime.CompleteEvent) error {
+	c := ev.Complete()
+	h.stream.send(CompletionDTO{
+		Type:      Complete,
+		Done:      c.Done,
+		Content:   c.Content,
+		ToolCalls: toolCallsToDTO(c.ToolCalls),
+	})
+	return nil
+}
+
+func (h *streamEventHandler) HandleLoopExitEvent(ctx context.Context, ev *runtime.LoopExitEvent) error {
+	cause := ""
+	if err := ev.Err(); err != nil {
+		cause = err.Error()
+	}
+	h.stream.send(LoopExitDTO{
+		Type:  LoopExit,
+		Cause: cause,
+	})
+	return nil
+}
+
+func (h *streamEventHandler) HandleToolCallErrEvent(ctx context.Context, ev *runtime.ToolCallErrEvent) error {
+	h.stream.send(ToolErrorDTO{
+		Type:     ToolError,
+		Cause:    ev.Err().Error(),
+		ToolName: ev.ToolName(),
+		Args:     ev.ToolArgs(),
+	})
+	return nil
+}
+
+func (h *streamEventHandler) HandleToolResultEvent(ctx context.Context, ev *runtime.ToolResultEvent) error {
+	tr := ev.Result()
+	h.stream.send(ToolResultDTO{
+		Type:   ToolResult,
+		ID:     tr.ID,
+		Result: tr.Result,
+	})
+	return nil
 }
