@@ -368,10 +368,9 @@ func TestPatch_NewNameDeletesPreviousName(t *testing.T) {
 	}
 }
 
-func TestOnceTask_DisabledAfterExecution(t *testing.T) {
+func TestOneshotTask_DeletedAfterExecution(t *testing.T) {
 	repo := newRepoStub()
 	cfg := validTask("once")
-	cfg.Active = true
 	cfg.Oneshot = true
 	repo.seed(cfg)
 
@@ -382,12 +381,12 @@ func TestOnceTask_DisabledAfterExecution(t *testing.T) {
 
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		stored, err := repo.Get("once")
-		if err == nil && !stored.Active {
+		_, err := repo.Get("once")
+		if errors.Is(err, types.ErrIsNotExist) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("expected task to be disabled after oneshot execution")
+			t.Fatal("expected oneshot task to be deleted after execution")
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -397,10 +396,9 @@ func TestOnceTask_DisabledAfterExecution(t *testing.T) {
 	}
 }
 
-func TestPlannedTask_RunsAndStaysActive(t *testing.T) {
+func TestPlannedTask_RunsWithoutSaves(t *testing.T) {
 	repo := newRepoStub()
 	cfg := validTask("planned")
-	cfg.Active = true
 	repo.seed(cfg)
 
 	exec := newExecutorStub()
@@ -428,7 +426,7 @@ func TestPlannedTask_RunsAndStaysActive(t *testing.T) {
 		t.Fatalf("expected one execution, got %d", got)
 	}
 	if got := len(repo.saved()); got != 0 {
-		t.Fatalf("expected task to stay active without saves, got %d", got)
+		t.Fatalf("expected task to run without saves, got %d", got)
 	}
 
 	if err := svc.Delete("planned"); err != nil {
@@ -439,7 +437,6 @@ func TestPlannedTask_RunsAndStaysActive(t *testing.T) {
 func TestDelete_RemovesTaskFromRepoAndReloadStopsRuntime(t *testing.T) {
 	repo := newRepoStub()
 	cfg := validTask("periodic")
-	cfg.Active = true
 	repo.seed(cfg)
 
 	exec := newExecutorStub()

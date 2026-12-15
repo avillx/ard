@@ -57,6 +57,7 @@ func NewService(
 		return nil, err
 	}
 
+	// TODO: this stuff should run in runtime. not in constuctor
 	svc.runTasks(tasks)
 
 	return svc, nil
@@ -107,9 +108,6 @@ func (s *Service) Reload(ctx context.Context) error {
 // run all tasks from config.
 func (s *Service) runTasks(cfgs map[string]Config) {
 	for _, t := range cfgs {
-		if !t.Active {
-			continue
-		}
 		if err := s.start(t); err != nil {
 			s.logger.Error("start up", "task", t.Name, "error", err)
 		}
@@ -161,9 +159,11 @@ func (s *Service) start(cfg Config) error {
 
 		// no need to delete runtime pointer from s.runtimes.
 		// Because Reload() any way do this.
-		cfg.Active = false
-		if err := s.repo.Save(cfg); err != nil {
+		if err := s.repo.Delete(cfg.Name); err != nil {
 			s.logger.Error("disabling", "task", cfg.Name, "error", err)
+			// to prevent died task leak on failed delete task.
+			// this point delete it form runtimes
+			delete(s.runtimes, cfg.Name)
 		}
 	}()
 
@@ -284,6 +284,7 @@ func (s *Service) DeleteProfile(id profile.ID) error {
 			if err := s.repo.Delete(taskName); err != nil {
 				errs = append(errs, err)
 			}
+			continue
 		}
 		if err := s.repo.Save(task); err != nil {
 			errs = append(errs, err)

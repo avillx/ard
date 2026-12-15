@@ -162,7 +162,6 @@ type TaskDTO struct {
 	Description string       `toml:"description"`
 	Recipients  []profile.ID `toml:"recipients"`
 	Reglament   string       `toml:"schedule"`
-	Active      bool         `toml:"active"`
 	Oneshot     bool         `toml:"once"`
 	Request     string       `toml:"request"     multiline:"true"`
 }
@@ -180,7 +179,6 @@ func UnmarshalTasks(data []byte) (map[string]task.Config, error) {
 			Description: v.Description,
 			Recipients:  v.Recipients,
 			Reglament:   v.Reglament,
-			Active:      v.Active,
 			Oneshot:     v.Oneshot,
 			Request:     v.Request,
 		}
@@ -197,7 +195,6 @@ func MarshalTasks(tasks map[string]task.Config) ([]byte, error) {
 			Description: v.Description,
 			Recipients:  v.Recipients,
 			Reglament:   v.Reglament,
-			Active:      v.Active,
 			Oneshot:     v.Oneshot,
 			Request:     v.Request,
 		}

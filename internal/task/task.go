@@ -37,7 +37,6 @@ type Config struct {
 	Recipients  []profile.ID `json:"recipients"`
 	Reglament   string       `json:"schedule"`
 	Request     string       `json:"request"`
-	Active      bool         `json:"active"`
 	Oneshot     bool         `json:"oneshot"`
 }
 
@@ -47,12 +46,10 @@ func (t Config) Equals(other Config) bool {
 		t.Description == other.Description &&
 		t.Reglament == other.Reglament &&
 		t.Request == other.Request &&
-		t.Active == other.Active &&
 		t.Oneshot == other.Oneshot
 }
 
 type Patch struct {
-	Active      *bool         `json:"active,omitempty"`
 	Name        *string       `json:"name,omitempty"`
 	Description *string       `json:"description,omitempty"`
 	Recipients  *[]profile.ID `json:"recipients,omitempty"`
@@ -62,10 +59,6 @@ type Patch struct {
 }
 
 func applyPatch(cfg Config, patch Patch) Config {
-	if patch.Active != nil {
-		cfg.Active = *patch.Active
-	}
-
 	if patch.Name != nil {
 		cfg.Name = *patch.Name
 	}
