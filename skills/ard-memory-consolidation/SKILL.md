@@ -31,10 +31,13 @@ Consolidation should run as an autonomous task on a cron schedule.
 To check whether consolidation is enabled, read `conf/tasks.toml`:
 if it contains the task, consolidation is enabled.
 
-If the user directly asks you to consolidate your memory periodically, create a
-task from the [reference](./references/task.toml).
+If the user directly asks you to consolidate your memory periodically, create a task for consolidation
 The schedule (`schedule`) should be defined by the user, so ask for it. Default: `'0 23 * * *'`.
-
+No need to read `tasks.toml` and edit. You can run init [script](./scripts/init.py):
+```bash
+./scripts/init.py --schedule "0 23 * * *"
+```
+and then check `sys.log` for tasks succecceful load. that's enough
 
 ## Perform
 
@@ -42,6 +45,14 @@ If you are already running autonomously and are asked to perform consolidation,
 read [the protocol](./references/perform-protocol.md) and follow it.
 
 
-## Important!
+## Changes
+
+If you need to edit some behaveiour in protocol you must never edit protocol.
+Manually edit task request in `conf/tasks.toml` add some details or requirements or rules
+For change schedule you also must manually edit `conf/tasks.toml` 
+
+
+## Boundaries
 
 Never read the protocol until directly asked to perform consolidation now.
+Never edit this skill it scripts or protocol
