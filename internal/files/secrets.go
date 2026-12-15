@@ -17,16 +17,16 @@ const (
 	//nolint: gosec // is a only doc, no secrets here
 	secretsFileDoc = `# Secrets storage
 
-	# Key names should prefer upper snake case (e.g. SOME_VARIABLE)
-	# Variables must be unique, file format is toml, one variable per line
-	# SOME_VARIABLE='sk-100abc200'
+# Key names should prefer upper snake case (e.g. SOME_VARIABLE)
+# Variables must be unique, file format is toml, one variable per line
+# SOME_VARIABLE='sk-100abc200'
 
-	# Content is hidden from the agent behind placeholders (e.g. { secret.SOME_VARIABLE } )
+# Content is hidden from the agent behind placeholders (e.g. { secret.SOME_VARIABLE } )
 
-	# In shell, these secrets are available as environment variables
+# In shell, these secrets are available as environment variables
 
-	# Do not touch this comment!
-	# After edit, ensure file consistency and comment integrity`
+# Do not touch this comment!
+# After edit, ensure file consistency and comment integrity`
 )
 
 var SecretsConfigFilePath = filepath.Join( //nolint: gochecknoglobals // os safe path

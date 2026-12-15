@@ -17,43 +17,43 @@ const (
 	ModelsConfigFileMode FileMode = 0o755
 	ModelsConfigFile              = "models.toml"
 	modelsConfigDoc               = `# Models config file
-	# LLM models available for agents
+# LLM models available for agents
 
-	# Unique provider ID
-	# [open_ai]
+# Unique provider ID
+# [open_ai]
 
-	# Type of API, only 'openai' is supported
-	# api_type='openai'
+# Type of API, only 'openai' is supported
+# api_type='openai'
 
-	# Reference to variable from 'secrets.toml'
-	# key_ref='API_KEY'
+# Reference to variable from 'secrets.toml'
+# key_ref='API_KEY'
 
-	# API URL
-	# base_url='https://api.openai.com/v1'
+# API URL
+# base_url='https://api.openai.com/v1'
 
-	# List of provider models
-	# No need to describe every supported model, only the ones that will be used
-	# [open_ai.models]
+# List of provider models
+# No need to describe every supported model, only the ones that will be used
+# [open_ai.models]
 
-	# Current model config, agent can use only the mentioned models
-	# [open_ai.models.'openai/gpt-4o']
+# Current model config, agent can use only the mentioned models
+# [open_ai.models.'openai/gpt-4o']
 
-	# Supported modalities. Agent receives only supported modalities.
-	# A model that doesn't support a modality, or shouldn't receive it
-	# for some other reason, should not be described here
-	# modalities= ['text', 'image']
+# Supported modalities. Agent receives only supported modalities.
+# A model that doesn't support a modality, or shouldn't receive it
+# for some other reason, should not be described here
+# modalities= ['text', 'image']
 
-	# When session reaches ~90% of this limit, the session will be compacted
-	# context_limit = 200000
+# When session reaches ~90% of this limit, the session will be compacted
+# context_limit = 200000
 
-	# Any other parameters supported by the API
-	# tool_choice = 'auto'
-	# reasoning_effort = 'medium'
-	# extras = { "order" : "some" }
-	# etc...
+# Any other parameters supported by the API
+# tool_choice = 'auto'
+# reasoning_effort = 'medium'
+# extras = { "order" : "some" }
+# etc...
 
-	# Do not touch this comment!
-	# After edit, ensure file consistency and comment integrity`
+# Do not touch this comment!
+# After edit, ensure file consistency and comment integrity`
 )
 
 var ModelsConfigFilePath = filepath.Join( //nolint: gochecknoglobals // os safe path

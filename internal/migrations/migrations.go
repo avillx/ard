@@ -92,6 +92,7 @@ func Apply(root Storage, logger *slog.Logger) error {
 		{name: "9: convert agent toml into profiles", run: migration9},
 		{name: "10: clean root folder", run: migration10},
 		{name: "11: drop task active flag", run: migration11},
+		{name: "12: drop memory consolidation config", run: migration12},
 	}
 
 	for _, m := range migrations {

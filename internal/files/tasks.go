@@ -21,41 +21,41 @@ const (
 	ConfigFile     = "tasks.toml"
 	taskConfigDoc  = `# Cron tasks config
 
-	# Tasks are planned requests sent to agent recipients on a cron schedule.
-	# When a recipient receives a request, it works autonomously.
+# Tasks are planned requests sent to agent recipients on a cron schedule.
+# When a recipient receives a request, it works autonomously.
 
-	# Task example:
+# Task example:
 
-	# unique task name
-	# [task_name]
+# unique task name
+# [task_name]
 
-	# Short, one line description of task
-	# description="short task description"
+# Short, one line description of task
+# description="short task description"
 
-	# Agent recipients
-	# recipients=["agent_id1","agent_id2"]
+# Agent recipients
+# recipients=["agent_id1","agent_id2"]
 
-	# Cron schedule
-	# schedule="* * * * *"
+# Cron schedule
+# schedule="* * * * *"
 
-	# Active field defines the state
-	# * true - task enabled
-	# * false - task disabled
-	# active=true
+# Active field defines the state
+# * true - task enabled
+# * false - task disabled
+# active=true
 
-	# When once is true, the task will disappear after its first execution
-	# once=true
+# When once is true, the task will disappear after its first execution
+# once=true
 
-	# Exhaustive request that the recipient will receive on schedule
-	# Prefer use multiline """...""" format over one line '...'
-	# request="""
-	# Use your skill /some/path
-	# do ...
-	# Confirm result
-	# """
+# Exhaustive request that the recipient will receive on schedule
+# Prefer use multiline """...""" format over one line '...'
+# request="""
+# Use your skill /some/path
+# do ...
+# Confirm result
+# """
 
-	# Do not touch this comment!
-	# After edit, ensure file consistency and comment integrity`
+# Do not touch this comment!
+# After edit, ensure file consistency and comment integrity`
 )
 
 var ConfigFilePath = filepath.Join(ConfigDir, ConfigFile) //nolint: gochecknoglobals // for os independet path
