@@ -17,22 +17,6 @@ const (
 	MemoryConfigFile              = "memory.toml"
 	memoryConfigDoc      string   = `# Memory config
 
-	# Agent for **consolidation** memory is invoked once every 24h;
-	# it analyzes activity logs and maintains consistency of memory files.
-	# [consolidation]
-
-	# Enabled - true, Disabled - false
-	# enabled = true
-
-	# Model for consolidation, must support tool calls.
-	# Choose a model capable of handling this agentic task.
-	# model = ""
-
-	# Additional instruction for the consolidation request
-	# instruction="""
-	# Save all file paths and write user comments on the code in a separate file.
-	# """
-
 	# LLM called periodically to summarize a session segment and log it to activity.
 	# [activity]
 
@@ -90,10 +74,6 @@ func (r *MemoryFile) Save(patch MemoryConfigDTO) error {
 	var dto MemoryConfigDTO
 	if err = toml.Unmarshal(data, &dto); err != nil {
 		return err
-	}
-
-	if patch.Consolidator != nil {
-		dto.Consolidator = patch.Consolidator
 	}
 
 	if patch.Activity != nil {
@@ -167,51 +147,14 @@ func (r *ActivityRepo) Load() (memory.ActivityConfig, error) {
 	return memory.ActivityConfig{}, nil
 }
 
-// Persistent memory repo.
-var _ memory.ConsolidatorRepo = (*ConsolidatorRepo)(nil)
-
-type ConsolidatorRepo struct {
-	*MemoryFile
-}
-
-func NewConsolidatorRepo(c *MemoryFile) *ConsolidatorRepo {
-	return &ConsolidatorRepo{
-		MemoryFile: c,
-	}
-}
-
-func (r *ConsolidatorRepo) Save(c memory.ConsolidatorConfig) error {
-	return r.MemoryFile.Save(MemoryConfigDTO{
-		Consolidator: &c,
-	})
-}
-
-func (r *ConsolidatorRepo) Load() (memory.ConsolidatorConfig, error) {
-	cfg, err := r.MemoryFile.Load()
-	if err != nil {
-		return memory.ConsolidatorConfig{}, err
-	}
-
-	if cfg.Consolidator != nil {
-		return *cfg.Consolidator, nil
-	}
-
-	return memory.ConsolidatorConfig{}, nil
-}
-
 type MemoryConfigDTO struct {
-	Consolidator *memory.ConsolidatorConfig `toml:"consolidation,omitempty"`
-	Activity     *memory.ActivityConfig     `toml:"activity,omitempty"`
+	Activity *memory.ActivityConfig `toml:"activity,omitempty"`
 }
 
-func NewMemoReloader(
-	consolidationSvc *memory.ConsolidationService,
+func NewActivityReloader(
 	activitySvc *memory.ActivityService,
 ) sentinel.Action {
 	return func(_ context.Context, _ fsnotify.Event) error {
-		if err := activitySvc.Reload(); err != nil {
-			return err
-		}
-		return consolidationSvc.Reload()
+		return activitySvc.Reload()
 	}
 }

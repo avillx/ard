@@ -20,19 +20,18 @@ import (
 type HTTPHandler struct {
 	*http.ServeMux
 
-	logger           *slog.Logger
-	taskSvc          *task.Service
-	chatSvc          *chat.Dispatcher
-	sessSvc          *session.Service
-	mcpSvc           *mcp.Service
-	consolidationSvc *memory.ConsolidationService
-	providerSvc      *model.ProviderService
-	activitySvc      *memory.ActivityService
-	memoryRepo       agent.ConsolidatorRepo
-	memoryIndexer    agent.MemoryIndexer
-	activityStore    agent.ActivityRepo
-	profileSvc       *profile.Service
-	idGen            IDGenerator
+	logger        *slog.Logger
+	taskSvc       *task.Service
+	chatSvc       *chat.Dispatcher
+	sessSvc       *session.Service
+	mcpSvc        *mcp.Service
+	providerSvc   *model.ProviderService
+	activitySvc   *memory.ActivityService
+	memoryRepo    agent.ConsolidatorRepo
+	memoryIndexer agent.MemoryIndexer
+	activityStore agent.ActivityRepo
+	profileSvc    *profile.Service
+	idGen         IDGenerator
 }
 
 func NewHTTPHandler(
@@ -40,20 +39,19 @@ func NewHTTPHandler(
 	srv *server.Server,
 ) *HTTPHandler {
 	h := &HTTPHandler{
-		logger:           logger.WithGroup("api"),
-		ServeMux:         http.NewServeMux(),
-		taskSvc:          srv.TaskSvc,
-		chatSvc:          srv.ChatDispatcherSvc,
-		sessSvc:          srv.SessSvc,
-		mcpSvc:           srv.MCPSvc,
-		consolidationSvc: srv.MemoryConsolidationSvc,
-		memoryRepo:       srv.MemoryFiles,
-		memoryIndexer:    srv.MemoryFiles,
-		activityStore:    srv.ActivityFiles,
-		profileSvc:       srv.ProfileSvc,
-		providerSvc:      srv.ProviderSvc,
-		activitySvc:      srv.ActivitySvc,
-		idGen:            uuid.NewGenerator(),
+		logger:        logger.WithGroup("api"),
+		ServeMux:      http.NewServeMux(),
+		taskSvc:       srv.TaskSvc,
+		chatSvc:       srv.ChatDispatcherSvc,
+		sessSvc:       srv.SessSvc,
+		mcpSvc:        srv.MCPSvc,
+		memoryRepo:    srv.MemoryFiles,
+		memoryIndexer: srv.MemoryFiles,
+		activityStore: srv.ActivityFiles,
+		profileSvc:    srv.ProfileSvc,
+		providerSvc:   srv.ProviderSvc,
+		activitySvc:   srv.ActivitySvc,
+		idGen:         uuid.NewGenerator(),
 	}
 
 	h.registerRoutes()
@@ -79,12 +77,9 @@ func (s *HTTPHandler) registerRoutes() {
 	s.HandleFunc("POST /mcp/{mcp}", mcpHandler.Connect)
 	s.HandleFunc("DELETE /mcp/{mcp}", mcpHandler.Disconnect)
 
-	memoryHandler := NewMemoryHandler(s.consolidationSvc, s.memoryIndexer, s.memoryRepo, s.logger)
-	s.HandleFunc("POST /memory/consolidate", memoryHandler.Consolidate)
+	memoryHandler := NewMemoryHandler(s.memoryIndexer, s.memoryRepo, s.logger)
 	s.HandleFunc("GET /memory/{memory_name}", memoryHandler.Get)
 	s.HandleFunc("GET /memory/", memoryHandler.List)
-	s.HandleFunc("GET /memory/config", memoryHandler.GetConfig)
-	s.HandleFunc("POST /memory/config", memoryHandler.SetConfig)
 
 	healthHandler := &healthHandler{}
 	s.HandleFuncNoLog("GET /health", healthHandler.Health)

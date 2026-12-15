@@ -6,7 +6,6 @@ import (
 	_ "embed"
 	"fmt"
 	"text/template"
-	"time"
 )
 
 // raw prompts
@@ -65,36 +64,6 @@ func GetAutonomusGuidance() string { return autonomousRequestRaw }
 var interruptionExplanationRaw string
 
 func InterruptionExplanation() string { return interruptionExplanationRaw }
-
-//go:embed templates/consolidation_fs_instruction.md
-var consolidationFSinstructionRaw string
-
-func ConsolidationFSInstruction() string {
-	return consolidationFSinstructionRaw
-}
-
-//go:embed templates/consolidator.md
-var consolidateMemoryRaw string
-
-func Memorization() string {
-	return consolidateMemoryRaw
-}
-
-//go:embed templates/memorization_request.md
-var memorizationRequestRaw string
-
-var memorizationRequestTmpl = template.Must(
-	template.New("memorization_request").Parse(memorizationRequestRaw),
-)
-
-func MemorizationRequest(date time.Time, additional string) string {
-	vars := map[string]any{
-		"Date":              date.Format("2006.01.02"),
-		"AdditionalRequest": additional,
-	}
-
-	return mustExecute(memorizationRequestTmpl, vars)
-}
 
 //go:embed templates/memory_explanation.md
 var persistentMemoryRaw string

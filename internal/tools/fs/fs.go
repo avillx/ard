@@ -1,7 +1,6 @@
 package fstools
 
 import (
-	"ard/internal/agent"
 	"ard/internal/files"
 	"ard/internal/prompt"
 	"ard/internal/tools"
@@ -10,24 +9,6 @@ import (
 	"errors"
 )
 
-type ConsolidationInstuctFS struct {
-	agent.ToolServer
-}
-
-func NewConsolidationInstuctFS(storage files.FileStorage, skipPatterns []string) (*ConsolidationInstuctFS, error) {
-	ts, err := NewRawFileSystemToolServer(storage, skipPatterns)
-	if err != nil {
-		return nil, err
-	}
-	return &ConsolidationInstuctFS{
-		ToolServer: ts,
-	}, nil
-}
-
-func (r *ConsolidationInstuctFS) Instruction() string {
-	return prompt.ConsolidationFSInstruction()
-}
-
 type FileSystemToolServer struct {
 	*tools.BuildInToolServer
 
@@ -35,18 +16,6 @@ type FileSystemToolServer struct {
 }
 
 func NewFileSystemToolServer(storage files.FileStorage, skipPatterns []string) (*FileSystemToolServer, error) {
-	ts, err := NewRawFileSystemToolServer(storage, skipPatterns)
-	if err != nil {
-		return nil, err
-	}
-
-	return &FileSystemToolServer{
-		storage:           storage,
-		BuildInToolServer: ts,
-	}, nil
-}
-
-func NewRawFileSystemToolServer(storage files.FileStorage, skipPatterns []string) (*tools.BuildInToolServer, error) {
 	findTool, err := NewFindTool(storage, skipPatterns)
 	if err != nil {
 		return nil, err
@@ -57,13 +26,18 @@ func NewRawFileSystemToolServer(storage files.FileStorage, skipPatterns []string
 		return nil, err
 	}
 
-	return tools.NewBuildInToolServer(
-		&EditTool{storage: storage},
-		&MoveTool{storage: storage},
+	ts := tools.NewBuildInToolServer(
 		readTool,
 		findTool,
+		&EditTool{storage: storage},
+		&MoveTool{storage: storage},
 		&WriteTool{storage: storage},
-	), nil
+	)
+
+	return &FileSystemToolServer{
+		storage:           storage,
+		BuildInToolServer: ts,
+	}, nil
 }
 
 func (r *FileSystemToolServer) Instruction() string {

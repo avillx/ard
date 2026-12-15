@@ -1,7 +1,6 @@
 package server
 
 import (
-	"ard/internal/agent"
 	"ard/internal/chat"
 	"ard/internal/cleanup"
 	"ard/internal/cron"
@@ -34,24 +33,23 @@ import (
 )
 
 type Server struct {
-	TMPFiles               *files.TemporaryFiles
-	SecretSvc              *secrets.Service
-	ModelsSvc              *model.Service
-	ProviderSvc            *model.ProviderService
-	ToolSvc                *tools.Service
-	ProfileSvc             *profile.Service
-	SessSvc                *session.Service
-	CleanupSvc             *cleanup.Service
-	MCPSvc                 *mcp.Service
-	ActivitySvc            *memory.ActivityService
-	ChatSvc                *chat.Service
-	TaskSvc                *task.Service
-	MemoryConsolidationSvc *memory.ConsolidationService
-	ChatDispatcherSvc      *chat.Dispatcher
-	Sentinels              []*sentinel.Sentinel
-	MemoryFiles            *files.MemoryFiles
-	ActivityFiles          *files.ActivityFiles
-	ProfileFiles           *files.ProfileFiles
+	TMPFiles          *files.TemporaryFiles
+	SecretSvc         *secrets.Service
+	ModelsSvc         *model.Service
+	ProviderSvc       *model.ProviderService
+	ToolSvc           *tools.Service
+	ProfileSvc        *profile.Service
+	SessSvc           *session.Service
+	CleanupSvc        *cleanup.Service
+	MCPSvc            *mcp.Service
+	ActivitySvc       *memory.ActivityService
+	ChatSvc           *chat.Service
+	TaskSvc           *task.Service
+	ChatDispatcherSvc *chat.Dispatcher
+	Sentinels         []*sentinel.Sentinel
+	MemoryFiles       *files.MemoryFiles
+	ActivityFiles     *files.ActivityFiles
+	ProfileFiles      *files.ProfileFiles
 }
 
 //nolint:funlen // Is a long DI
@@ -175,7 +173,8 @@ func New(
 	// chat service
 	secretReplacer := secrets.NewReplacer(secretSvc)
 	todoStorage := todo.NewInMemoryStore()
-	agentHooks, err := hooks.NewAgentHooks(todoStorage, secretReplacer)
+	memoryFiles := files.NewMemoryFiles(fileStorage, logger)
+	agentHooks, err := hooks.NewAgentHooks(todoStorage, memoryFiles, secretReplacer)
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +183,6 @@ func New(
 	if err != nil {
 		return nil, err
 	}
-	memoryFiles := files.NewMemoryFiles(fileStorage, logger)
 
 	chatSvc := chat.NewService(
 		profileSvc,
@@ -215,17 +213,9 @@ func New(
 		return nil, err
 	}
 
-	// memory consolidation
-	memoryConsolidationSvc, err := buildMemoryConsolidationService(
-		modelsSvc, memoryFiles, memoryRepo, fileStorage, skipPatterns, logger,
-	)
-	if err != nil {
-		return nil, err
-	}
-
 	// sentinels
 	sentinels, err := buildSentinels(
-		datapath, logger, tmpFiles, mcpSvc, memoryConsolidationSvc,
+		datapath, logger, tmpFiles, mcpSvc,
 		activitySvc, providerSvc, secretSvc, taskSvc,
 	)
 	if err != nil {
@@ -233,24 +223,23 @@ func New(
 	}
 
 	return &Server{
-		TMPFiles:               tmpFiles,
-		SecretSvc:              secretSvc,
-		ModelsSvc:              modelsSvc,
-		ProviderSvc:            providerSvc,
-		ToolSvc:                toolSvc,
-		ProfileSvc:             profileSvc,
-		SessSvc:                sessSvc,
-		CleanupSvc:             cleanupSvc,
-		MCPSvc:                 mcpSvc,
-		ActivitySvc:            activitySvc,
-		TaskSvc:                taskSvc,
-		MemoryConsolidationSvc: memoryConsolidationSvc,
-		ChatSvc:                chatSvc,
-		ChatDispatcherSvc:      chat.NewDispatcher(chatSvc),
-		Sentinels:              sentinels,
-		MemoryFiles:            memoryFiles,
-		ActivityFiles:          activityRepo,
-		ProfileFiles:           profilesRepo,
+		TMPFiles:          tmpFiles,
+		SecretSvc:         secretSvc,
+		ModelsSvc:         modelsSvc,
+		ProviderSvc:       providerSvc,
+		ToolSvc:           toolSvc,
+		ProfileSvc:        profileSvc,
+		SessSvc:           sessSvc,
+		CleanupSvc:        cleanupSvc,
+		MCPSvc:            mcpSvc,
+		ActivitySvc:       activitySvc,
+		TaskSvc:           taskSvc,
+		ChatSvc:           chatSvc,
+		ChatDispatcherSvc: chat.NewDispatcher(chatSvc),
+		Sentinels:         sentinels,
+		MemoryFiles:       memoryFiles,
+		ActivityFiles:     activityRepo,
+		ProfileFiles:      profilesRepo,
 	}, nil
 }
 
@@ -325,39 +314,11 @@ func attachBuildinToolServers(
 	))
 }
 
-func buildMemoryConsolidationService(
-	modelsSvc *model.Service,
-	memoryFiles *files.MemoryFiles,
-	memoryConfigFiles *files.MemoryFile,
-	fileStorage files.FileStorage,
-	skipPatterns []string,
-	logger *slog.Logger,
-) (*memory.ConsolidationService, error) {
-	memoryHooksResolver, err := hooks.NewMemoryHooksResolver(memoryFiles)
-	if err != nil {
-		return nil, fmt.Errorf("harness: %w", err)
-	}
-
-	consolidationFsToolSrv, err := fstools.NewConsolidationInstuctFS(fileStorage, skipPatterns)
-	if err != nil {
-		return nil, err
-	}
-
-	return memory.NewConsolidationService(
-		[]agent.ToolServer{consolidationFsToolSrv},
-		memoryHooksResolver,
-		modelsSvc,
-		files.NewConsolidatorRepo(memoryConfigFiles),
-		logger,
-	)
-}
-
 func buildSentinels(
 	datapath string,
 	logger *slog.Logger,
 	tmpFiles *files.TemporaryFiles,
 	mcpSvc *mcp.Service,
-	memoryConsolidationSvc *memory.ConsolidationService,
 	activitySvc *memory.ActivityService,
 	providerSvc *model.ProviderService,
 	secretSvc *secrets.Service,
@@ -373,7 +334,7 @@ func buildSentinels(
 	cfgsDirPath := filepath.Join(datapath, files.ConfigDir)
 	cfgSent, err := sentinel.New(cfgsDirPath, logger,
 		sentinel.WithWatch(files.MCPConfigFile, files.NewMCPReloader(mcpSvc)),
-		sentinel.WithWatch(files.MemoryConfigFile, files.NewMemoReloader(memoryConsolidationSvc, activitySvc)),
+		sentinel.WithWatch(files.MemoryConfigFile, files.NewActivityReloader(activitySvc)),
 		sentinel.WithWatch(files.ModelsConfigFile, files.NewModelsReloader(providerSvc)),
 		sentinel.WithWatch(files.SecretsConfigFile, files.NewSecretsReloader(secretSvc)),
 		sentinel.WithWatch(files.ConfigFile, files.NewTasksReloader(taskSvc)),
@@ -388,7 +349,6 @@ func buildSentinels(
 func (s *Server) Run(ctx context.Context) {
 	go s.TMPFiles.Run(ctx)
 	go s.CleanupSvc.Run(ctx)
-	go s.MemoryConsolidationSvc.Run(ctx)
 	for _, sent := range s.Sentinels {
 		go sent.Run(ctx)
 	}

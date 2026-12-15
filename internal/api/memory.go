@@ -2,33 +2,27 @@ package api
 
 import (
 	"ard/internal/agent"
-	"ard/internal/memory"
-	"ard/internal/runtime"
 	"ard/internal/types"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 )
 
 type memoryHandler struct {
-	consolidationSvc *memory.ConsolidationService
-	memoryIndexer    agent.MemoryIndexer
-	memoryRepo       agent.ConsolidatorRepo
-	logger           *slog.Logger
+	memoryIndexer agent.MemoryIndexer
+	memoryRepo    agent.ConsolidatorRepo
+	logger        *slog.Logger
 }
 
 func NewMemoryHandler(
-	consolidationSvc *memory.ConsolidationService,
 	memoryIndexer agent.MemoryIndexer,
 	memoryRepo agent.ConsolidatorRepo,
 	logger *slog.Logger,
 ) *memoryHandler {
 	return &memoryHandler{
-		consolidationSvc: consolidationSvc,
-		memoryIndexer:    memoryIndexer,
-		memoryRepo:       memoryRepo,
-		logger:           logger.WithGroup("memory"),
+		memoryIndexer: memoryIndexer,
+		memoryRepo:    memoryRepo,
+		logger:        logger.WithGroup("memory"),
 	}
 }
 
@@ -63,68 +57,4 @@ func (h *memoryHandler) Get(_ http.ResponseWriter, r *http.Request) Response {
 	}
 
 	return NewJSONResponse(http.StatusOK, dto)
-}
-
-// POST /memory/consolidate.
-func (h *memoryHandler) Consolidate(w http.ResponseWriter, r *http.Request) Response {
-	stream := newStream(w)
-	defer stream.close()
-
-	evCh := make(chan runtime.Event, runtimeEventBuffer)
-	defer close(evCh)
-
-	// stream completion events
-	go func() {
-		for ev := range evCh {
-			if completeEvent, ok := ev.(runtime.CompleteEvent); ok {
-				c := completeEvent.Complete()
-				stream.send(CompletionDTO{
-					Done:      c.Done,
-					Content:   c.Content,
-					ToolCalls: toolCallsToDTO(c.ToolCalls),
-				})
-			}
-		}
-	}()
-
-	if err := h.consolidationSvc.ConsolidateImmidate(r.Context(), evCh); err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
-			stream.sendError(http.StatusNotFound, err)
-			return nil
-		}
-
-		if errors.Is(err, memory.ErrDisabledMemory) {
-			stream.sendError(http.StatusBadRequest, err)
-			return nil
-		}
-
-		h.logger.ErrorContext(r.Context(), "consolidation internal error occured", "error", err)
-		stream.sendError(http.StatusInternalServerError, fmt.Errorf("internal error occured"))
-		return nil
-	}
-
-	return nil
-}
-
-// GET /memory/config.
-func (h *memoryHandler) GetConfig(_ http.ResponseWriter, _ *http.Request) Response {
-	cfg := h.consolidationSvc.Config()
-	return NewJSONResponse(http.StatusOK, cfg)
-}
-
-// POST /memory/config.
-func (h *memoryHandler) SetConfig(_ http.ResponseWriter, r *http.Request) Response {
-	newCfg, err := decode[memory.ConsolidatorConfig](r)
-	if err != nil {
-		return NewInvalidRequest(err)
-	}
-
-	if err := h.consolidationSvc.SaveConfig(newCfg); err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
-			return NewNotFound("model is not exist")
-		}
-		return NewInternalError(err)
-	}
-
-	return NewResponse(http.StatusOK)
 }

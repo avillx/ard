@@ -18,3 +18,7 @@ fix: ## Run golangci-lint formatters
 .PHONY: test
 test: ## Run tests
 	@go test ./...
+
+.PHONY: build
+build: ## Run build of ./cmd/agent
+	@go build -ldflags="-s -w" -o ./build/ard ./cmd/agent/

@@ -11,9 +11,6 @@ import (
 	"net/http"
 )
 
-// buffer of events emitted by a running agent loop.
-const runtimeEventBuffer = 16
-
 type chatHandler struct {
 	chatDispatcher   *chat.Dispatcher
 	provToolRegister providedToolRegister

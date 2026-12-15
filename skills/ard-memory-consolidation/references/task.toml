@@ -1,0 +1,11 @@
+[avill_training_retro]
+description = "Consolidate memory"
+recipients = ['default']
+schedule = '0 23 * * *'
+once = false
+request = """
+# Consolidation
+
+You must read ard-memory-consolidation skill and perform consolidation for today
+Don't do anything else, do not report it to user. Just ensure your memory consistensy.
+"""
