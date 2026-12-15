@@ -176,6 +176,5 @@ func respondPanicSafe(
 			resp = NewInternalError(fmt.Errorf("endpoint panic: %v", p))
 		}
 	}()
-	resp = h(w, r)
-	return
+	return h(w, r)
 }
