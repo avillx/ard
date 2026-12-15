@@ -1,51 +1,11 @@
 package api
 
 import (
-	"ard/internal/agent"
-	"ard/internal/profile"
 	"ard/internal/session"
 	"ard/internal/types"
 	"errors"
 	"net/http"
-	"time"
 )
-
-type HeaderDTO struct {
-	ID           session.ID     `json:"session_id"`
-	InputTokens  int64          `json:"input_tokens"`
-	OutputTokens int64          `json:"output_tokens"`
-	CreatedAt    time.Time      `json:"created_at"`
-	UpdatedAt    time.Time      `json:"updated_at"`
-	Extras       map[string]any `json:"extras,omitempty"`
-	Cause        string         `json:"error,omitempty"`
-}
-
-type SessionDTO struct {
-	HeaderDTO
-
-	Messages []MessageDTO `json:"messages"`
-}
-
-type MessageDTO struct {
-	Role      string              `json:"role"`
-	Content   []agent.ContentPart `json:"content"`
-	ToolCalls []ToolCallDTO       `json:"tool_calls,omitempty"`
-}
-
-func messagesToDTO(msgs []agent.Message) []MessageDTO {
-	dtos := []MessageDTO{}
-	for _, m := range msgs {
-		dto := MessageDTO{
-			Role:    string(m.Role()),
-			Content: m.Content(),
-		}
-		if agentMessage, ok := m.(*agent.AgentMessage); ok {
-			dto.ToolCalls = toolCallsToDTO(agentMessage.ToolCalls())
-		}
-		dtos = append(dtos, dto)
-	}
-	return dtos
-}
 
 type sessionHandler struct {
 	sessSvc *session.Service
@@ -103,17 +63,12 @@ func (h *sessionHandler) Sessions(_ http.ResponseWriter, _ *http.Request) Respon
 }
 
 func (h *sessionHandler) Create(_ http.ResponseWriter, r *http.Request) Response {
-	type SessionCreateDTO struct {
-		ProfileID  profile.ID `json:"profile_id,omitempty"`
-		Instructon string     `json:"instruction,omitempty"`
-	}
-
 	requestDTO, err := decode[SessionCreateDTO](r)
 	if err != nil {
 		return NewInvalidRequest(err)
 	}
 
-	sessID, err := h.sessSvc.Create(requestDTO.ProfileID, requestDTO.Instructon)
+	sessID, err := h.sessSvc.Create(requestDTO.ProfileID, requestDTO.Instruction)
 	if err != nil {
 		if errors.Is(err, types.ErrIsNotExist) {
 			return NewBadRequest("agent is not exist")
@@ -139,15 +94,4 @@ func (h *sessionHandler) Delete(_ http.ResponseWriter, r *http.Request) Response
 	}
 
 	return NewResponse(http.StatusOK)
-}
-
-func sessHeaderToDTO(header session.Header) HeaderDTO {
-	return HeaderDTO{
-		ID:           header.ID(),
-		InputTokens:  header.InputTokens(),
-		OutputTokens: header.OutputTokens(),
-		CreatedAt:    header.CreatedAt(),
-		UpdatedAt:    header.UpdatedAt(),
-		Extras:       header.Extras(),
-	}
 }

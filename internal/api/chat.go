@@ -6,44 +6,13 @@ import (
 	"ard/internal/runtime"
 	"ard/internal/session"
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 )
 
-type EventType string
-
-const (
-	Complete        EventType = "complete"
-	CompleteMistake EventType = "complete_mistake"
-	ToolResult      EventType = "tool_result"
-	ToolError       EventType = "tool_error"
-	Compaction      EventType = "compaction"
-	ProvidedCall    EventType = "provided_toolcall"
-	LoopExit        EventType = "loop_exit"
-)
-
 // buffer of events emitted by a running agent loop.
 const runtimeEventBuffer = 16
-
-type EventTypeDTO struct {
-	Type EventType `json:"type"`
-}
-
-type CompletionDTO struct {
-	EventTypeDTO
-
-	Done      bool          `json:"done"`
-	Content   string        `json:"completion"`
-	ToolCalls []ToolCallDTO `json:"tool_calls"`
-}
-
-type CompletionMistakeDTO struct {
-	EventTypeDTO
-
-	Cause string `json:"error"`
-}
 
 type chatHandler struct {
 	chatDispatcher   *chat.Dispatcher
@@ -74,18 +43,11 @@ func (h *chatHandler) Interrupt(w http.ResponseWriter, r *http.Request) Response
 func (h *chatHandler) Chat(w http.ResponseWriter, r *http.Request) Response {
 	sessionID := session.ID(r.PathValue("session"))
 
-	type RequestDTO struct {
-		UserRequest         []agent.ContentPart     `json:"user_request"`
-		Logging             bool                    `json:"logging,omitempty"`
-		AdditionalPrompt    string                  `json:"additional_prompt,omitempty"`
-		ProvidedToolServers []ProvidedToolServerDTO `json:"tool_servers,omitempty"`
-	}
-
 	stream := newStream(w)
 	defer stream.close()
 
 	// should send error to stream to avoid superflous
-	chatReqDTO, err := decode[RequestDTO](r)
+	chatReqDTO, err := decode[ChatRequestDTO](r)
 	if err != nil {
 		stream.sendError(http.StatusBadRequest, err)
 		h.logger.ErrorContext(r.Context(), "bad request",
@@ -118,58 +80,6 @@ func (h *chatHandler) Chat(w http.ResponseWriter, r *http.Request) Response {
 	}
 
 	return nil
-}
-
-type ToolErrorDTO struct {
-	EventTypeDTO
-
-	Cause    string              `json:"cause"`
-	ToolName agent.ToolName      `json:"tool_name"`
-	Args     agent.ToolArguments `json:"args"`
-}
-
-type CompactionDTO struct {
-	EventTypeDTO
-
-	Message string `json:"message"`
-	Result  string `json:"result"`
-}
-
-type ToolResultDTO struct {
-	EventTypeDTO
-
-	ID     string              `json:"id"`
-	Result []agent.ContentPart `json:"result"`
-}
-
-type ToolCallDTO struct {
-	ID   string         `json:"id"`
-	Name agent.ToolName `json:"tool"`
-	Args map[string]any `json:"args"`
-}
-
-func toolCallsToDTO(calls []*agent.ToolCall) []ToolCallDTO {
-	dtos := []ToolCallDTO{}
-
-	for _, c := range calls {
-		var args map[string]any
-		if err := json.Unmarshal(c.Arguments, &args); err != nil {
-			args = map[string]any{"inavlid_args": string(c.Arguments)}
-		}
-		dtos = append(dtos, ToolCallDTO{
-			ID:   c.ID,
-			Name: c.ToolName,
-			Args: args,
-		})
-	}
-
-	return dtos
-}
-
-type LoopExitDTO struct {
-	EventTypeDTO
-
-	Cause string `json:"cause,omitempty"`
 }
 
 var _ chat.EventHandler = (*streamEventHandler)(nil)

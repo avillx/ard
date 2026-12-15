@@ -3,27 +3,9 @@ package api
 import (
 	"ard/internal/profile"
 	"ard/internal/types"
-	"context"
 	"errors"
 	"net/http"
 )
-
-type ProfileDTO struct {
-	Model        string   `json:"model,omitempty"`
-	Memory       bool     `json:"memory,omitempty"`
-	Description  string   `json:"description,omitempty"`
-	ToolServers  []string `json:"tool_servers,omitempty"`
-	SystemPrompt string   `json:"system_prompt,omitempty"`
-}
-
-func (d ProfileDTO) Validate(_ context.Context) error {
-	if d.Model == "" {
-		return types.NewValidationError(map[string]string{
-			"model": "must specified",
-		})
-	}
-	return nil
-}
 
 type profileHandler struct {
 	svc *profile.Service
@@ -129,25 +111,4 @@ func (h *profileHandler) Delete(_ http.ResponseWriter, r *http.Request) Response
 	}
 
 	return NewResponse(http.StatusOK)
-}
-
-func profileToDTO(p profile.Profile) ProfileDTO {
-	return ProfileDTO{
-		Model:        p.Model(),
-		Memory:       p.HasMemory(),
-		Description:  p.Description(),
-		ToolServers:  p.ToolServers(),
-		SystemPrompt: p.SystemPrompt(),
-	}
-}
-
-func dtoToProfile(id profile.ID, dto ProfileDTO) profile.Profile {
-	return profile.NewProfile(
-		id,
-		dto.Description,
-		dto.SystemPrompt,
-		dto.Model,
-		dto.ToolServers,
-		dto.Memory,
-	)
 }

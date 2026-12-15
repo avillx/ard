@@ -14,24 +14,6 @@ import (
 // how long the client has to answer a provided tool call.
 const providedToolResponseTimeout = 30 * time.Second
 
-type ProvidedToolResultDTO struct {
-	Result []agent.ContentPart `json:"result"`
-
-	// error message for agent
-	ErrMessage string `json:"error_message"`
-}
-
-type ProvidedToolDTO struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	Schema      map[string]any `json:"schema,omitempty"`
-}
-
-type ProvidedToolServerDTO struct {
-	ProvidedTools []ProvidedToolDTO `json:"tools"`
-	Instruction   string            `json:"instruction,omitempty"`
-}
-
 type IDGenerator interface {
 	New() string
 }
@@ -149,18 +131,6 @@ func (t *ProvidedTool) Name() agent.ToolName   { return agent.ToolName(t.name) }
 func (t *ProvidedTool) Description() string    { return t.description }
 func (t *ProvidedTool) Schema() map[string]any { return t.scheme }
 func (t *ProvidedTool) Call(ctx context.Context, args agent.ToolArguments) ([]agent.ContentPart, error) {
-	type ProvidedToolCallDTO struct {
-		EventTypeDTO
-
-		Name string         `json:"tool"`
-		Args map[string]any `json:"args,omitempty"`
-
-		// link for await result
-		ResultID  string `json:"result_id,omitempty"`
-		ProfileID string `json:"agent_id"`
-		SessionID string `json:"session_id"`
-	}
-
 	var parsedArgs map[string]any
 
 	if args != nil {

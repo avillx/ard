@@ -1,14 +1,11 @@
 package api
 
 import (
-	"ard/internal/agent"
 	"ard/internal/mcp"
 	"ard/internal/types"
 	"errors"
 	"net/http"
 )
-
-type ToolReprDTO map[agent.ToolName]string
 
 // handler.
 type mcpHandler struct {
@@ -17,21 +14,14 @@ type mcpHandler struct {
 
 // GET /mcp.
 func (h *mcpHandler) List(_ http.ResponseWriter, _ *http.Request) Response {
-	type ServerDTO struct {
-		Config mcp.ServerGatewayConfig `json:"config"`
-		Tools  ToolReprDTO             `json:"tools"`
-	}
-
-	type ServersDTO map[mcp.ServerID]ServerDTO
-
-	mcpServers := ServersDTO{}
+	mcpServers := MCPServersDTO{}
 	for _, srv := range h.mcpSvc.List() {
 		tools := ToolReprDTO{}
 		for _, t := range srv.Tools() {
 			tools[t.Name()] = t.Description()
 		}
 
-		mcpServers[srv.ID()] = ServerDTO{
+		mcpServers[srv.ID()] = MCPServerDTO{
 			Config: srv.Config(),
 			Tools:  tools,
 		}

@@ -180,7 +180,3 @@ func (s *Stream) close() {
 		f.Flush()
 	}
 }
-
-type ErrorDTO struct {
-	Message string `json:"msg"`
-}

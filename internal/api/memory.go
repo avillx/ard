@@ -34,8 +34,6 @@ func NewMemoryHandler(
 
 // GET /memory.
 func (h *memoryHandler) List(_ http.ResponseWriter, _ *http.Request) Response {
-	type MemoryRecordDTO map[string]string
-
 	idx, err := h.memoryIndexer.MemoryIndex()
 	if err != nil {
 		if errors.Is(err, types.ErrIsNotExist) {
@@ -49,11 +47,6 @@ func (h *memoryHandler) List(_ http.ResponseWriter, _ *http.Request) Response {
 
 // GET /memory/{memory_name}.
 func (h *memoryHandler) Get(_ http.ResponseWriter, r *http.Request) Response {
-	type MemoryDTO struct {
-		Name    string `json:"memory_name"`
-		Content string `json:"content"`
-	}
-
 	memoryName := r.PathValue("memory_name")
 
 	content, err := h.memoryRepo.GetMemory(memoryName)

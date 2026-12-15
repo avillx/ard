@@ -4,36 +4,9 @@ import (
 	"ard/internal/agent"
 	"ard/internal/memory"
 	"ard/internal/types"
-	"context"
 	"errors"
 	"net/http"
-	"time"
 )
-
-var _ types.Validator = RequestDTO{}
-
-type RequestDTO struct {
-	From time.Time `json:"from"`
-	To   time.Time `json:"to"`
-}
-
-func (r RequestDTO) Validate(_ context.Context) error {
-	problems := map[string]string{}
-
-	if r.From.IsZero() {
-		problems["from"] = "from is required"
-	}
-
-	if !r.To.IsZero() && r.To.Before(r.From) {
-		problems["to"] = "'to' must be after 'from'"
-	}
-
-	if len(problems) > 0 {
-		return types.NewValidationError(problems)
-	}
-
-	return nil
-}
 
 type activityHandler struct {
 	store       agent.ActivityRepo
@@ -41,12 +14,7 @@ type activityHandler struct {
 }
 
 func (h *activityHandler) Activity(_ http.ResponseWriter, r *http.Request) Response {
-	type ActivityDTO struct {
-		Date    string `json:"date"`
-		Content string `json:"content"`
-	}
-
-	request, err := decode[RequestDTO](r)
+	request, err := decode[ActivityRequestDTO](r)
 	if err != nil {
 		return NewInvalidRequest(err)
 	}
