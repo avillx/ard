@@ -77,9 +77,9 @@ func (s *HTTPHandler) registerRoutes() {
 	s.HandleFunc("POST /mcp/{mcp}", mcpHandler.Connect)
 	s.HandleFunc("DELETE /mcp/{mcp}", mcpHandler.Disconnect)
 
-	memoryHandler := NewMemoryHandler(s.memoryIndexer, s.memoryRepo, s.logger)
+	memoryHandler := NewMemoryHandler(s.memoryIndexer, s.memoryRepo)
 	s.HandleFunc("GET /memory/{memory_name}", memoryHandler.Get)
-	s.HandleFunc("GET /memory/", memoryHandler.List)
+	s.HandleFunc("GET /memory", memoryHandler.List)
 
 	healthHandler := &healthHandler{}
 	s.HandleFuncNoLog("GET /health", healthHandler.Health)

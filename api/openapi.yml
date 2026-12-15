@@ -369,65 +369,6 @@ paths:
         "400":
           $ref: "#/components/responses/MessageError"
 
-  /memory/consolidate:
-    post:
-      tags: [Memory]
-      summary: Consolidate memory
-      description: |
-        Triggers memory consolidation as an SSE stream.
-        Returns completion events as the consolidation agent runs.
-      operationId: consolidateMemory
-      responses:
-        "200":
-          description: |
-            SSE stream of consolidation completion events. Each event is a JSON object
-            wrapped as `data: <json>\n\n`. The stream ends with `data: [DONE]`.
-            On failure an `error: <json>` frame is emitted instead.
-          content:
-            text/event-stream:
-              schema:
-                $ref: "#/components/schemas/ConsolidationCompletionEvent"
-        "400":
-          description: Memory consolidation is disabled.
-        "404":
-          description: Memory is not found.
-        "500":
-          description: Internal error.
-
-  /memory/config:
-    get:
-      tags: [Memory]
-      summary: Get memory consolidation config
-      operationId: getMemoryConfig
-      responses:
-        "200":
-          description: Current consolidation config.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConsolidatorConfig"
-    post:
-      tags: [Memory]
-      summary: Update memory consolidation config
-      operationId: setMemoryConfig
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ConsolidatorConfig"
-      responses:
-        "200":
-          description: Config saved.
-        "400":
-          description: Invalid request body.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ValidationError"
-        "404":
-          $ref: "#/components/responses/MessageError"
-
   # ── Activity ───────────────────────────────────────────────────────────
   /activity:
     get:

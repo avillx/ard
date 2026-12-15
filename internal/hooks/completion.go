@@ -42,22 +42,6 @@ func (h *OnlyValidMemoryFrontmatterHook) Apply(
 	return c, nil
 }
 
-var _ runtime.CompletionHook = (*EmptyAnswerHook)(nil)
-
-type EmptyAnswerHook struct{}
-
-func (h *EmptyAnswerHook) Apply(
-	_ context.Context,
-	c *agent.Completion,
-) (*agent.Completion, error) {
-	if c.Content == "" && c.Done {
-		c.Done = false
-		return c, types.NewAgentMistakeError(prompt.EmptyAnswerCaution())
-	}
-
-	return c, nil
-}
-
 type todoStorage interface {
 	List(session.ID) []todo.Item
 }

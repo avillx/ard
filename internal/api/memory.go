@@ -4,25 +4,21 @@ import (
 	"ard/internal/agent"
 	"ard/internal/types"
 	"errors"
-	"log/slog"
 	"net/http"
 )
 
 type memoryHandler struct {
 	memoryIndexer agent.MemoryIndexer
 	memoryRepo    agent.ConsolidatorRepo
-	logger        *slog.Logger
 }
 
 func NewMemoryHandler(
 	memoryIndexer agent.MemoryIndexer,
 	memoryRepo agent.ConsolidatorRepo,
-	logger *slog.Logger,
 ) *memoryHandler {
 	return &memoryHandler{
 		memoryIndexer: memoryIndexer,
 		memoryRepo:    memoryRepo,
-		logger:        logger.WithGroup("memory"),
 	}
 }
 

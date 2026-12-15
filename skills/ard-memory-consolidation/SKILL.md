@@ -11,8 +11,8 @@ If you are not working autonomously, you must ask the user to use this skill.
 
 # Consolidation
 
-You have persistent memory stored in `/memory`. It is kept consistent based on
-daily logs in `/activity`.
+You have persistent memory stored in `memory/*`. It is kept consistent based on
+daily logs in `activity/**`.
 
 Consolidation is the procedure in which you gather your recent activity, update memory files,
 add new memory files, eliminate contradictions, and delete deprecated information.
