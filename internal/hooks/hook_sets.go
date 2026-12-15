@@ -13,7 +13,6 @@ func NewAgentHooks(
 	todoStorage todoStorage,
 	r Replcaer,
 ) ([]any, error) {
-
 	agentFileAccessHook, err := newAgentFileAccessHook()
 	if err != nil {
 		return nil, err

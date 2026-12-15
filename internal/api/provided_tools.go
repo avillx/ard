@@ -6,7 +6,6 @@ import (
 	"ard/internal/types"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"sync"
 	"time"
@@ -36,6 +35,12 @@ type ProvidedToolServerDTO struct {
 type IDGenerator interface {
 	New() string
 }
+
+type providedToolRegister interface {
+	registerTool() (string, chan ProvidedToolResultDTO, releaseFunc)
+}
+
+var _ providedToolRegister = (*providedToolsRouter)(nil)
 
 type providedToolsRouter struct {
 	idGen   IDGenerator
@@ -70,28 +75,31 @@ func (h *providedToolsRouter) ResolveCall(_ http.ResponseWriter, r *http.Request
 	return NewResponse(http.StatusOK)
 }
 
-type unregisterFunc func()
+type releaseFunc func()
 
-func (h *providedToolsRouter) registerTool(t *ProvidedTool) unregisterFunc {
+func (h *providedToolsRouter) registerTool() (string, chan ProvidedToolResultDTO, releaseFunc) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	id := h.idGen.New()
-	resCh := t.Chan()
+	resCh := make(chan ProvidedToolResultDTO, 1)
 	h.waiters[id] = resCh
-	t.SetID(id)
 
-	return func() {
+	releaser := func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 
 		if r, ok := h.waiters[id]; ok && r == resCh {
 			delete(h.waiters, id)
 		}
+
+		// not needed. GC already close it cause waiter deletes by id
+		// close(resCh)
 	}
+
+	return id, resCh, releaser
 }
 
-// server.
 var _ agent.ToolServer = (*ProvidedToolServer)(nil)
 
 type ProvidedToolServer struct {
@@ -102,7 +110,6 @@ func (s *ProvidedToolServer) Tools() []agent.Tool {
 	return s.tools
 }
 
-// instucted wrapper.
 var _ chat.ToolInstructer = (*ProvidedToolServerInstructed)(nil)
 
 type ProvidedToolServerInstructed struct {
@@ -115,33 +122,6 @@ func (s *ProvidedToolServerInstructed) Instruction() string {
 	return s.instuction
 }
 
-func newProvidedToolServer(dto ProvidedToolServerDTO) agent.ToolServer {
-	tools := []agent.Tool{}
-	for _, toolDTO := range dto.ProvidedTools {
-		tools = append(tools, NewProvidedTool(toolDTO))
-	}
-
-	if dto.Instruction == "" {
-		return &ProvidedToolServer{
-			tools: tools,
-		}
-	}
-
-	return &ProvidedToolServerInstructed{
-		tools: tools,
-	}
-}
-
-func dtoToServers(dtos []ProvidedToolServerDTO) []agent.ToolServer {
-	toolServers := []agent.ToolServer{}
-	for _, d := range dtos {
-		toolServers = append(toolServers, newProvidedToolServer(d))
-	}
-
-	return toolServers
-}
-
-// tool.
 var _ agent.Tool = (*ProvidedTool)(nil)
 
 type ProvidedTool struct {
@@ -155,19 +135,16 @@ type ProvidedTool struct {
 	resultCh chan ProvidedToolResultDTO
 }
 
-func NewProvidedTool(dto ProvidedToolDTO) *ProvidedTool {
+func NewProvidedTool(registredID string, s *Stream, dto ProvidedToolDTO, ch chan ProvidedToolResultDTO) *ProvidedTool {
 	return &ProvidedTool{
 		name:        dto.Name,
 		description: dto.Description,
 		scheme:      dto.Schema,
-		resultCh:    make(chan ProvidedToolResultDTO, 1),
+		id:          registredID,
+		stream:      s,
+		resultCh:    ch,
 	}
 }
-
-func (t *ProvidedTool) Chan() chan ProvidedToolResultDTO { return t.resultCh }
-func (t *ProvidedTool) SetID(id string)                  { t.id = id }
-func (t *ProvidedTool) SetStream(s *Stream)              { t.stream = s }
-
 func (t *ProvidedTool) Name() agent.ToolName   { return agent.ToolName(t.name) }
 func (t *ProvidedTool) Description() string    { return t.description }
 func (t *ProvidedTool) Schema() map[string]any { return t.scheme }
@@ -199,10 +176,6 @@ func (t *ProvidedTool) Call(ctx context.Context, args agent.ToolArguments) ([]ag
 	ctx, cancel := context.WithTimeout(ctx, providedToolResponseTimeout)
 	defer cancel()
 
-	if t.stream == nil {
-		return nil, fmt.Errorf("bad provided tool, has no stream to send request")
-	}
-
 	t.stream.send(ProvidedToolCallDTO{
 		Type:      ProvidedCall,
 		Name:      t.name,
@@ -227,4 +200,49 @@ func (t *ProvidedTool) Call(ctx context.Context, args agent.ToolArguments) ([]ag
 
 		return res.Result, agentErrMsg
 	}
+}
+
+func registerProvidedToolServers(
+	r providedToolRegister,
+	s *Stream,
+	providedToolServers []ProvidedToolServerDTO,
+) ([]agent.ToolServer, releaseFunc) {
+	toolServers := []agent.ToolServer{}
+	if len(providedToolServers) == 0 {
+		return toolServers, func() {}
+	}
+
+	releaseFuncs := []releaseFunc{}
+	for _, tsDTO := range providedToolServers {
+		providedTools := []agent.Tool{}
+
+		// produce tools
+		for _, toolDto := range tsDTO.ProvidedTools {
+			resultID, resCh, release := r.registerTool()
+			providedTools = append(providedTools, NewProvidedTool(resultID, s, toolDto, resCh))
+			releaseFuncs = append(releaseFuncs, release)
+		}
+
+		// produce instucted ts
+		if tsDTO.Instruction == "" {
+			toolServers = append(toolServers, &ProvidedToolServerInstructed{
+				tools:      providedTools,
+				instuction: tsDTO.Instruction,
+			})
+			continue
+		}
+
+		// produce ts
+		toolServers = append(toolServers, &ProvidedToolServer{
+			tools: providedTools,
+		})
+	}
+
+	releaseAll := func() {
+		for _, f := range releaseFuncs {
+			f()
+		}
+	}
+
+	return toolServers, releaseAll
 }

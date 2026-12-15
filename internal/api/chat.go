@@ -93,13 +93,12 @@ func (h *chatHandler) Chat(w http.ResponseWriter, r *http.Request) Response {
 		return nil
 	}
 
-	toolSevrvers := dtoToServers(chatReqDTO.ProvidedToolServers)
-	unregisterProvidedTools := registerProvidedToolServers(
+	providedToolServers, releaseProvidedTools := registerProvidedToolServers(
 		h.provToolRegister,
 		stream,
-		toolSevrvers,
+		chatReqDTO.ProvidedToolServers,
 	)
-	defer unregisterProvidedTools()
+	defer releaseProvidedTools()
 
 	evCh := make(chan runtime.Event, runtimeEventBuffer)
 
@@ -109,7 +108,7 @@ func (h *chatHandler) Chat(w http.ResponseWriter, r *http.Request) Response {
 			SessionID:           sessionID,
 			UserMessage:         agent.NewUserMessage(chatReqDTO.UserRequest),
 			Logging:             chatReqDTO.Logging,
-			ProvidedToolServers: toolSevrvers,
+			ProvidedToolServers: providedToolServers,
 			Sink:                evCh,
 		})
 		if err != nil {
@@ -242,30 +241,4 @@ func toolCallsToDTO(calls []*agent.ToolCall) []ToolCallDTO {
 	}
 
 	return dtos
-}
-
-type providedToolRegister interface {
-	registerTool(t *ProvidedTool) unregisterFunc
-}
-
-func registerProvidedToolServers(r providedToolRegister, s *Stream, toolServers []agent.ToolServer) unregisterFunc {
-	unregFuncs := []unregisterFunc{}
-
-	if len(toolServers) == 0 {
-		return func() {}
-	}
-	for _, ts := range toolServers {
-		for _, t := range ts.Tools() {
-			if providedTool, ok := t.(*ProvidedTool); ok {
-				providedTool.SetStream(s)
-				unreg := r.registerTool(providedTool)
-				unregFuncs = append(unregFuncs, unreg)
-			}
-		}
-	}
-	return func() {
-		for _, f := range unregFuncs {
-			f()
-		}
-	}
 }
