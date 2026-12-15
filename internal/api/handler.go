@@ -12,6 +12,7 @@ import (
 	"ard/internal/task"
 	"ard/internal/uuid"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 )
@@ -86,7 +87,7 @@ func (s *HTTPHandler) registerRoutes() {
 	s.HandleFunc("POST /memory/config", memoryHandler.SetConfig)
 
 	healthHandler := &healthHandler{}
-	s.HandleFunc("GET /health", healthHandler.Health)
+	s.HandleFuncNoLog("GET /health", healthHandler.Health)
 
 	provToolHandler := NewProvidedToolsRouter(s.idGen)
 	s.HandleFunc("POST /toolresult/{id}", provToolHandler.ResolveCall)
@@ -117,28 +118,37 @@ func (s *HTTPHandler) registerRoutes() {
 	s.HandleFunc("DELETE /providers/{name}/models/{model}", providerHandler.DeleteModel)
 }
 
-func (s *HTTPHandler) HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request) Response) {
-	s.ServeMux.HandleFunc(pattern, s.wrapResponse(handler))
+func (s *HTTPHandler) HandleFunc(pattern string, h EndpointHandler) {
+	s.ServeMux.HandleFunc(pattern, s.wrapResponse(h, true))
 }
 
-func (s *HTTPHandler) wrapResponse(h func(w http.ResponseWriter, r *http.Request) Response) http.HandlerFunc {
+func (s *HTTPHandler) HandleFuncNoLog(pattern string, h EndpointHandler) {
+	s.ServeMux.HandleFunc(pattern, s.wrapResponse(h, false))
+}
+
+type EndpointHandler func(w http.ResponseWriter, r *http.Request) Response
+
+func (s *HTTPHandler) wrapResponse(h EndpointHandler, log bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := s.logger.With("method", r.Method, "path", r.URL.Path)
-		logger.InfoContext(r.Context(), "incoming request")
+		ctx := r.Context()
 
-		response := h(w, r)
+		response := respondPanicSafe(w, r, h)
 
-		// log error
-		if cause, ok := response.(interface{ Err() error }); ok {
-			logger.ErrorContext(r.Context(), "internal", "error", cause.Err())
-		}
-
-		// silent case. no response provided
 		if response == nil {
+			logger.ErrorContext(ctx, "no response err", "error", "handler must return some response")
 			return
 		}
 
-		logger.InfoContext(r.Context(), "respond", "status", response.StatusCode())
+		// log error
+		if cause, ok := response.(interface{ Err() error }); ok {
+			logger.ErrorContext(ctx, "internal", "error", cause.Err())
+		}
+
+		// log result. if log enbaled. Errors logs any way but success optinally can be not loged
+		if log {
+			logger.InfoContext(ctx, "respond", "status", response.StatusCode())
+		}
 
 		// respond json
 		if jr, ok := response.(JSONResponse); ok {
@@ -146,7 +156,7 @@ func (s *HTTPHandler) wrapResponse(h func(w http.ResponseWriter, r *http.Request
 			w.WriteHeader(jr.StatusCode())
 			enc := json.NewEncoder(w)
 			if err := enc.Encode(jr.Content()); err != nil {
-				logger.ErrorContext(r.Context(), "response encoding", "error", err)
+				logger.ErrorContext(ctx, "response encoding", "error", err)
 			}
 			return
 		}
@@ -154,4 +164,18 @@ func (s *HTTPHandler) wrapResponse(h func(w http.ResponseWriter, r *http.Request
 		// respond status code
 		w.WriteHeader(response.StatusCode())
 	}
+}
+
+func respondPanicSafe(
+	w http.ResponseWriter,
+	r *http.Request,
+	h EndpointHandler,
+) (resp Response) { //nolint: nonamedreturns // is a require for recover
+	defer func() {
+		if p := recover(); p != nil {
+			resp = NewInternalError(fmt.Errorf("endpoint panic: %v", p))
+		}
+	}()
+	resp = h(w, r)
+	return
 }
