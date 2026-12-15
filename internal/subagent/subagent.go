@@ -17,9 +17,6 @@ var ErrCallStackOverflow = errors.New("sub agent call is overflow")
 
 const maxSubAgentDepth = 3
 
-// buffer of events emitted by a running sub agent loop.
-const runtimeEventBuffer = 16
-
 type Service struct {
 	chatExecutor chat.Executor
 	sessService  *session.Service
@@ -43,6 +40,7 @@ func (s *Service) Call(
 	profileID profile.ID,
 	request string,
 ) (string, error) {
+	// prevent sub agent loop
 	ctx, isOverflow := subAgentCallStack(ctx, subAgentCall{subagentProfile: profileID})
 	if isOverflow {
 		return "", ErrCallStackOverflow
@@ -55,50 +53,34 @@ func (s *Service) Call(
 	}
 
 	logger := s.logger.With("profile", profileID, "session", sessID)
-
-	evCh := make(chan runtime.Event, runtimeEventBuffer)
-	chatErrCh := make(chan error, 1)
-
-	go func() {
-		err := s.chatExecutor.Chat(
-			ctx,
-			chat.Request{
-				SessionID:   sessID,
-				UserMessage: agent.NewUserMessage(request),
-				Logging:     false,
-				Sink:        evCh,
-			},
-		)
-		close(evCh)
-		chatErrCh <- err
-	}()
-
 	logger.InfoContext(ctx, "running")
 
-	lastAgentMessageContent := ""
-
-	for ev := range evCh {
-		switch ev := ev.(type) {
-		case *runtime.LoopExitEvent:
-			if ev.Err() != nil {
-				message := fmt.Sprintf("sub agent: profile %s: fall with error", profileID)
-				lastAgentMessageContent += message
-
-				logger.ErrorContext(ctx,
-					"fall with error",
-					"error", ev.Err(),
-				)
-			}
-		case *runtime.CompleteEvent:
-			lastAgentMessageContent = ev.Complete().Content
-		}
-	}
-
-	if err := <-chatErrCh; err != nil {
+	evHandler := &subAgentEventHandler{}
+	err = s.chatExecutor.Chat(
+		ctx,
+		chat.Request{
+			SessionID:   sessID,
+			UserMessage: agent.NewUserMessage(request),
+			Logging:     false,
+			Handler:     evHandler,
+		},
+	)
+	if err != nil {
 		logger.ErrorContext(ctx, "agent has problems with sub agent",
 			"error", err,
 		)
 		return "", err
+	}
+
+	lastAgentMessageContent := evHandler.lastContent
+	if evHandler.loopExitErr != nil {
+		logger.ErrorContext(ctx,
+			"fall with error",
+			"error", evHandler.loopExitErr,
+		)
+
+		message := fmt.Sprintf("sub agent: profile %s: fall with error", profileID)
+		lastAgentMessageContent += message
 	}
 
 	return lastAgentMessageContent, nil
@@ -117,4 +99,37 @@ func subAgentCallStack(ctx context.Context, s subAgentCall) (context.Context, bo
 	}
 	newStack := append([]subAgentCall{s}, callStack...)
 	return context.WithValue(ctx, ctxKey{}, newStack), false
+}
+
+var _ chat.EventHandler = (*subAgentEventHandler)(nil)
+
+type subAgentEventHandler struct {
+	lastContent string
+	loopExitErr error
+}
+
+func (h *subAgentEventHandler) HandleCompleteEvent(_ context.Context, ev *runtime.CompleteEvent) error {
+	h.lastContent = ev.Complete().Content
+	return nil
+}
+
+func (h *subAgentEventHandler) HandleLoopExitEvent(_ context.Context, ev *runtime.LoopExitEvent) error {
+	h.loopExitErr = ev.Err()
+	return nil
+}
+
+func (*subAgentEventHandler) HandleCompletionMistakeEvent(context.Context, *runtime.CompletionMistakeEvent) error {
+	return nil
+}
+
+func (*subAgentEventHandler) HandleCompactionEvent(context.Context, *runtime.CompactionEvent) error {
+	return nil
+}
+
+func (*subAgentEventHandler) HandleToolCallErrEvent(context.Context, *runtime.ToolCallErrEvent) error {
+	return nil
+}
+
+func (*subAgentEventHandler) HandleToolResultEvent(context.Context, *runtime.ToolResultEvent) error {
+	return nil
 }

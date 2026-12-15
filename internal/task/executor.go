@@ -51,23 +51,42 @@ func (s *executor) processRecipientTask(ctx context.Context, profileID profile.I
 		return err
 	}
 
-	sink := make(chan runtime.Event)
-	defer close(sink)
-
-	go func() {
-		for range sink {
-			// just swallow updates. cause has no recivier
-		}
-	}()
-
 	return s.chatExecutor.Chat(
 		ctx,
 		chat.Request{
 			SessionID:           sessID,
 			UserMessage:         agent.NewUserMessage(request),
 			Logging:             true,
-			Sink:                sink,
 			ProvidedToolServers: []agent.ToolServer{},
+			Handler:             &dropEventHandler{},
 		},
 	)
+}
+
+var _ chat.EventHandler = (*dropEventHandler)(nil)
+
+type dropEventHandler struct{}
+
+func (*dropEventHandler) HandleCompletionMistakeEvent(context.Context, *runtime.CompletionMistakeEvent) error {
+	return nil
+}
+
+func (*dropEventHandler) HandleCompactionEvent(context.Context, *runtime.CompactionEvent) error {
+	return nil
+}
+
+func (*dropEventHandler) HandleCompleteEvent(context.Context, *runtime.CompleteEvent) error {
+	return nil
+}
+
+func (*dropEventHandler) HandleLoopExitEvent(context.Context, *runtime.LoopExitEvent) error {
+	return nil
+}
+
+func (*dropEventHandler) HandleToolCallErrEvent(context.Context, *runtime.ToolCallErrEvent) error {
+	return nil
+}
+
+func (*dropEventHandler) HandleToolResultEvent(context.Context, *runtime.ToolResultEvent) error {
+	return nil
 }

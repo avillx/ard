@@ -267,36 +267,66 @@ func newChatRequest() chat.Request {
 	return chat.Request{
 		SessionID:   "sess-1",
 		UserMessage: agent.NewUserMessage("hello"),
-		Sink:        make(chan runtime.Event, 16),
+		Handler:     &recordEventHandler{},
 	}
 }
 
 func runChat(t *testing.T, svc *chat.Service, ctx context.Context, req chat.Request) (error, []runtime.Event) {
 	t.Helper()
 
+	recorder, ok := req.Handler.(*recordEventHandler)
+	if !ok {
+		t.Fatalf("request handler: want *recordEventHandler, got %T", req.Handler)
+		return nil, nil
+	}
+
 	done := make(chan error, 1)
 	go func() {
 		done <- svc.Chat(ctx, req)
 	}()
 
-	var events []runtime.Event
-	for {
-		select {
-		case ev, ok := <-req.Sink:
-			if !ok {
-				t.Fatal("sink closed before loop exit event")
-				return nil, nil
-			}
-			events = append(events, ev)
-			if _, ok := ev.(*runtime.LoopExitEvent); ok {
-				return <-done, events
-			}
+	select {
+	case err := <-done:
+		return err, recorder.events
 
-		case <-time.After(2 * time.Second):
-			t.Fatal("chat did not terminate in time")
-			return nil, nil
-		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("chat did not terminate in time")
+		return nil, nil
 	}
+}
+
+// recordEventHandler keeps every event the chat service dispatches.
+type recordEventHandler struct {
+	events []runtime.Event
+}
+
+func (h *recordEventHandler) record(ev runtime.Event) error {
+	h.events = append(h.events, ev)
+	return nil
+}
+
+func (h *recordEventHandler) HandleCompleteEvent(_ context.Context, ev *runtime.CompleteEvent) error {
+	return h.record(ev)
+}
+
+func (h *recordEventHandler) HandleLoopExitEvent(_ context.Context, ev *runtime.LoopExitEvent) error {
+	return h.record(ev)
+}
+
+func (h *recordEventHandler) HandleCompactionEvent(_ context.Context, ev *runtime.CompactionEvent) error {
+	return h.record(ev)
+}
+
+func (h *recordEventHandler) HandleCompletionMistakeEvent(_ context.Context, ev *runtime.CompletionMistakeEvent) error {
+	return h.record(ev)
+}
+
+func (h *recordEventHandler) HandleToolCallErrEvent(_ context.Context, ev *runtime.ToolCallErrEvent) error {
+	return h.record(ev)
+}
+
+func (h *recordEventHandler) HandleToolResultEvent(_ context.Context, ev *runtime.ToolResultEvent) error {
+	return h.record(ev)
 }
 
 func findEvent[T any](events []runtime.Event) (T, bool) {
@@ -537,9 +567,9 @@ func TestRequest_ValidationErrors(t *testing.T) {
 			want:   "has content",
 		},
 		{
-			name:   "missing sink",
-			mutate: func(r *chat.Request) { r.Sink = nil },
-			want:   "sink",
+			name:   "missing handler",
+			mutate: func(r *chat.Request) { r.Handler = nil },
+			want:   "handler",
 		},
 		{
 			name:   "empty content part",
@@ -745,45 +775,6 @@ func TestChat_ForwardsAllEvents(t *testing.T) {
 	loopExit := requireEvent[*runtime.LoopExitEvent](t, events[3])
 	if loopExit.Err() != nil {
 		t.Fatalf("expected clean loop exit, got %v", loopExit.Err())
-	}
-}
-
-func TestChat_CanceledLoopEventNotForwarded(t *testing.T) {
-	model := &chatMockModel{
-		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
-	}
-
-	sessionsRepo := &mockSessionsRepo{sess: newTestSession("sess-1", "agent-1")}
-
-	svc := newTestService(
-		t,
-		newMockProfileRepo(newMockProfile("agent-1")),
-		sessionsRepo,
-		&mockModelRegistry{model: model},
-		&mockToolRegistry{},
-		&mockSystemMessageBuilder{msg: agent.NewSystemMessage("system")},
-		&mockActivityLogger{},
-	)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	err, events := runChat(t, svc, ctx, newChatRequest())
-	if err != nil {
-		t.Fatalf("unexpected chat error: %v", err)
-	}
-
-	loopExit, ok := findEvent[*runtime.LoopExitEvent](events)
-	if !ok {
-		t.Fatalf("expected loop exit event, got %#v", events)
-	}
-	if loopExit.Err() != nil {
-		t.Fatalf("loop exit must not propagate context cancellation, got %v", loopExit.Err())
-	}
-
-	if !sessionsRepo.saved {
-		t.Fatal("expected session to be saved on cancellation")
 	}
 }
 

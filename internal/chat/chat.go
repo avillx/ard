@@ -92,19 +92,8 @@ func (c *Chat) Run(
 	}()
 
 	for ev := range evCh {
-		ev = eliminateContextCancellation(ev)
 		handleEventHandlerGroup(ctx, ev, eventHandlers, logger)
 	}
-}
-
-func eliminateContextCancellation(ev runtime.Event) runtime.Event {
-	outEv := ev
-	if ev, ok := outEv.(*runtime.LoopExitEvent); ok {
-		if errors.Is(ev.Err(), context.Canceled) {
-			outEv = runtime.NewLoopExitEvent(nil)
-		}
-	}
-	return outEv
 }
 
 func handleEventHandlerGroup(ctx context.Context, ev runtime.Event, eventHandlers []EventHandler, logger *slog.Logger) {
