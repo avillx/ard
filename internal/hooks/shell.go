@@ -101,7 +101,6 @@ func (h *ShellHook) Apply(
 	for _, p := range h.patterns {
 		if p.Match(args.Command) {
 			tc.Result = nil
-
 			return tc, types.NewAgentMistakeErrorf("<error>%s</error>", p.Message())
 		}
 	}
