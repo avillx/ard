@@ -1,6 +1,6 @@
 +++
 name = 'ard-memory-consolidation'
-version = '1.0.0'
+version = '1.1.0'
 author = 'Avillx'
 description = """
 System skill for memory consolidation. Never read it to manage or explore memory;
@@ -30,6 +30,12 @@ Use this skill in two cases:
 
 Consolidation run as an autonomous task on a cron schedule.
 If you need to enable this task or change task statement read [guide](./references/managment.md)
+
+The consolidation task requires an agent profile as its recipient. To see the
+available profiles, run [profiles-list.py](./scripts/profiles-list.py):
+```bash
+./scripts/profiles-list.py
+```
 
 
 ## Perform
