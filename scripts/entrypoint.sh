@@ -9,6 +9,7 @@ readonly SKILLS_DIR="${ARD_DATAPATH}/skills"
 
 export ARD_SHELL="${ARD_SHELL:-/bin/bash}"
 export ARD_SHELL_ATTRIBUTES="${ARD_SHELL_ATTRIBUTES:--c}"
+export PYTHONPYCACHEPREFIX="$HOME/.cache/pycache"
 
 ##########################
 # Entry point
