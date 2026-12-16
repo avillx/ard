@@ -1,14 +1,13 @@
 package hooks
 
 import (
-	"ard/internal/agent"
 	"ard/internal/runtime"
 	"ard/internal/tools"
 	"ard/internal/tools/shell"
+	"ard/internal/types"
 	"context"
 	"fmt"
 	"regexp"
-	"slices"
 )
 
 var shellToolName = (&shell.Tool{}).Name() //nolint: gochecknoglobals // for tool name consistency
@@ -101,10 +100,9 @@ func (h *ShellHook) Apply(
 
 	for _, p := range h.patterns {
 		if p.Match(args.Command) {
-			caution := fmt.Sprintf("<caution>%s</caution>", p.Message())
-			tc.Result = slices.Concat(tc.Result, agent.NewContent(caution))
+			tc.Result = nil
 
-			return tc, nil
+			return tc, types.NewAgentMistakeErrorf("<error>%s</error>", p.Message())
 		}
 	}
 
