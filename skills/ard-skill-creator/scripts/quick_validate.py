@@ -1,98 +1,130 @@
 #!/usr/bin/env python3
-"""
-Quick validation script for skills - minimal version
-"""
 
 import re
 import sys
 import tomllib
 from pathlib import Path
+from typing import Final
 
-MAX_SKILL_NAME_LENGTH = 64
+MAX_SKILL_NAME_LENGTH: Final = 64
+MAX_DESCRIPTION_LENGTH: Final = 1024
+ALLOWED_PROPERTIES: Final = frozenset(
+    {"name", "description", "version", "author", "required_environment_variables"}
+)
+FRONTMATTER_PATTERN = re.compile(r"^\+\+\+\n(.*?)\n\+\+\+", re.DOTALL)
+SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9-]+$")
+
+ValidationResult = tuple[bool, str]
 
 
-def validate_skill(skill_path):
-    """Basic validation of a skill"""
-    skill_path = Path(skill_path)
-
-    skill_md = skill_path / "SKILL.md"
-    if not skill_md.exists():
-        return False, "SKILL.md not found"
-
-    content = skill_md.read_text()
+def parse_frontmatter(
+    content: str,
+) -> tuple[dict[str, object], ValidationResult | None]:
     if not content.startswith("+++"):
-        return False, "No TOML frontmatter found"
-
-    match = re.match(r"^\+\+\+\n(.*?)\n\+\+\+", content, re.DOTALL)
-    if not match:
-        return False, "Invalid frontmatter format"
-
-    frontmatter_text = match.group(1)
-
+        return {}, (False, "No TOML frontmatter found")
+    match = FRONTMATTER_PATTERN.match(content)
+    if match is None:
+        return {}, (False, "Invalid frontmatter format")
     try:
-        frontmatter = tomllib.loads(frontmatter_text)
-    except tomllib.TOMLDecodeError as e:
-        return False, f"Invalid TOML in frontmatter: {e}"
+        frontmatter = tomllib.loads(match.group(1))
+    except tomllib.TOMLDecodeError as error:
+        return {}, (False, f"Invalid TOML in frontmatter: {error}")
+    return frontmatter, None
 
-    allowed_properties = {"name", "description", "version", "author", "required_environment_variables"}
 
-    unexpected_keys = set(frontmatter.keys()) - allowed_properties
-    if unexpected_keys:
-        allowed = ", ".join(sorted(allowed_properties))
-        unexpected = ", ".join(sorted(unexpected_keys))
-        return (
-            False,
-            f"Unexpected key(s) in SKILL.md frontmatter: {unexpected}. Allowed properties are: {allowed}",
-        )
+def check_allowed_keys(frontmatter: dict[str, object]) -> ValidationResult | None:
+    unexpected_keys = sorted(set(frontmatter) - ALLOWED_PROPERTIES)
+    if not unexpected_keys:
+        return None
+    allowed = ", ".join(sorted(ALLOWED_PROPERTIES))
+    return (
+        False,
+        (
+            f"Unexpected key(s) in SKILL.md frontmatter: {', '.join(unexpected_keys)}. "
+            f"Allowed properties are: {allowed}"
+        ),
+    )
 
+
+def check_name(frontmatter: dict[str, object]) -> ValidationResult | None:
     if "name" not in frontmatter:
         return False, "Missing 'name' in frontmatter"
-    if "description" not in frontmatter:
-        return False, "Missing 'description' in frontmatter"
-
-    name = frontmatter.get("name", "")
+    name = frontmatter["name"]
     if not isinstance(name, str):
         return False, f"Name must be a string, got {type(name).__name__}"
     name = name.strip()
-    if name:
-        if not re.match(r"^[a-z0-9-]+$", name):
-            return (
-                False,
-                f"Name '{name}' should be hyphen-case (lowercase letters, digits, and hyphens only)",
-            )
-        if name.startswith("-") or name.endswith("-") or "--" in name:
-            return (
-                False,
-                f"Name '{name}' cannot start/end with hyphen or contain consecutive hyphens",
-            )
-        if len(name) > MAX_SKILL_NAME_LENGTH:
-            return (
-                False,
+    if not name:
+        return None
+    if not SKILL_NAME_PATTERN.fullmatch(name):
+        return (
+            False,
+            (
+                f"Name '{name}' should be hyphen-case "
+                "(lowercase letters, digits, and hyphens only)"
+            ),
+        )
+    if name.startswith("-") or name.endswith("-") or "--" in name:
+        return (
+            False,
+            f"Name '{name}' cannot start/end with hyphen or contain consecutive hyphens",
+        )
+    if len(name) > MAX_SKILL_NAME_LENGTH:
+        return (
+            False,
+            (
                 f"Name is too long ({len(name)} characters). "
-                f"Maximum is {MAX_SKILL_NAME_LENGTH} characters.",
-            )
+                f"Maximum is {MAX_SKILL_NAME_LENGTH} characters."
+            ),
+        )
+    return None
 
-    description = frontmatter.get("description", "")
+
+def check_description(frontmatter: dict[str, object]) -> ValidationResult | None:
+    if "description" not in frontmatter:
+        return False, "Missing 'description' in frontmatter"
+    description = frontmatter["description"]
     if not isinstance(description, str):
         return False, f"Description must be a string, got {type(description).__name__}"
     description = description.strip()
-    if description:
-        if "<" in description or ">" in description:
-            return False, "Description cannot contain angle brackets (< or >)"
-        if len(description) > 1024:
-            return (
-                False,
-                f"Description is too long ({len(description)} characters). Maximum is 1024 characters.",
-            )
+    if not description:
+        return None
+    if "<" in description or ">" in description:
+        return False, "Description cannot contain angle brackets (< or >)"
+    if len(description) > MAX_DESCRIPTION_LENGTH:
+        return (
+            False,
+            (
+                f"Description is too long ({len(description)} characters). "
+                f"Maximum is {MAX_DESCRIPTION_LENGTH} characters."
+            ),
+        )
+    return None
 
+
+def validate_skill(skill_path: str) -> ValidationResult:
+    skill_md = Path(skill_path) / "SKILL.md"
+    if not skill_md.exists():
+        return False, "SKILL.md not found"
+
+    frontmatter, error = parse_frontmatter(skill_md.read_text())
+    if error is not None:
+        return error
+
+    for check in (check_allowed_keys, check_name, check_description):
+        error = check(frontmatter)
+        if error is not None:
+            return error
     return True, "Skill is valid!"
 
 
-if __name__ == "__main__":
+def main() -> int:
     if len(sys.argv) != 2:
-        print("Usage: python quick_validate.py <skill_directory>")
-        sys.exit(1)
-
+        print("Usage: ./quick_validate.py <skill_directory>")
+        return 1
     valid, message = validate_skill(sys.argv[1])
     print(message)
-    sys.exit(0 if valid else 1)
+    return 0 if valid else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

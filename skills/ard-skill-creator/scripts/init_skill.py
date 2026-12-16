@@ -1,10 +1,13 @@
+#!/usr/bin/env python3
+
 import argparse
 import re
-import sys
 from pathlib import Path
+from typing import Final
 
-MAX_SKILL_NAME_LENGTH = 64
-ALLOWED_RESOURCES = {"scripts", "references", "assets"}
+MAX_SKILL_NAME_LENGTH: Final = 64
+ALLOWED_RESOURCES: Final = frozenset({"scripts", "references", "assets"})
+EXECUTABLE_MODE: Final = 0o755
 
 SKILL_TEMPLATE = """+++
 name = '{skill_name}'
@@ -93,26 +96,16 @@ Files not intended to be loaded into context, but rather used within the output 
 **Not every skill requires all three types of resources.**
 """
 
-EXAMPLE_SCRIPT = '''#!/usr/bin/env python3
-"""
-Example helper script for {skill_name}
+EXAMPLE_SCRIPT = """#!/usr/bin/env python3
 
-This is a placeholder script that can be executed directly.
-Replace with actual implementation or delete if not needed.
-
-Example real scripts from other skills:
-- pdf/scripts/fill_fillable_fields.py - Fills PDF form fields
-- pdf/scripts/convert_pdf_to_images.py - Converts PDF pages to images
-"""
-
-def main():
+def main() -> int:
     print("This is an example script for {skill_name}")
-    # TODO: Add actual script logic here
-    # This could be data processing, file conversion, API calls, etc.
+    return 0
+
 
 if __name__ == "__main__":
-    main()
-'''
+    raise SystemExit(main())
+"""
 
 EXAMPLE_REFERENCE = """# Reference Documentation for {skill_title}
 
@@ -177,145 +170,11 @@ Note: This is a text placeholder. Actual assets can be any file type.
 """
 
 
-def normalize_skill_name(skill_name):
-    """Normalize a skill name to lowercase hyphen-case."""
-    normalized = skill_name.strip().lower()
-    normalized = re.sub(r"[^a-z0-9]+", "-", normalized)
-    normalized = normalized.strip("-")
-    normalized = re.sub(r"-{2,}", "-", normalized)
-    return normalized
+class SkillError(Exception):
+    """Raised when a skill cannot be initialized."""
 
 
-def title_case_skill_name(skill_name):
-    """Convert hyphenated skill name to Title Case for display."""
-    return " ".join(word.capitalize() for word in skill_name.split("-"))
-
-
-def parse_resources(raw_resources):
-    if not raw_resources:
-        return []
-    resources = [item.strip() for item in raw_resources.split(",") if item.strip()]
-    invalid = sorted({item for item in resources if item not in ALLOWED_RESOURCES})
-    if invalid:
-        allowed = ", ".join(sorted(ALLOWED_RESOURCES))
-        print(f"[ERROR] Unknown resource type(s): {', '.join(invalid)}")
-        print(f"   Allowed: {allowed}")
-        sys.exit(1)
-    deduped = []
-    seen = set()
-    for resource in resources:
-        if resource not in seen:
-            deduped.append(resource)
-            seen.add(resource)
-    return deduped
-
-
-def create_resource_dirs(
-    skill_dir, skill_name, skill_title, resources, include_examples
-):
-    for resource in resources:
-        resource_dir = skill_dir / resource
-        resource_dir.mkdir(exist_ok=True)
-        if resource == "scripts":
-            if include_examples:
-                example_script = resource_dir / "example.py"
-                example_script.write_text(EXAMPLE_SCRIPT.format(skill_name=skill_name))
-                example_script.chmod(0o755)
-                print("[OK] Created scripts/example.py")
-            else:
-                print("[OK] Created scripts/")
-        elif resource == "references":
-            if include_examples:
-                example_reference = resource_dir / "api_reference.md"
-                example_reference.write_text(
-                    EXAMPLE_REFERENCE.format(skill_title=skill_title)
-                )
-                print("[OK] Created references/api_reference.md")
-            else:
-                print("[OK] Created references/")
-        elif resource == "assets":
-            if include_examples:
-                example_asset = resource_dir / "example_asset.txt"
-                example_asset.write_text(EXAMPLE_ASSET)
-                print("[OK] Created assets/example_asset.txt")
-            else:
-                print("[OK] Created assets/")
-
-
-def init_skill(skill_name, path, resources, include_examples):
-    """
-    Initialize a new skill directory with template SKILL.md.
-
-    Args:
-        skill_name: Name of the skill
-        path: Path where the skill directory should be created
-        resources: Resource directories to create
-        include_examples: Whether to create example files in resource directories
-
-    Returns:
-        Path to created skill directory, or None if error
-    """
-    # Determine skill directory path
-    skill_dir = Path(path).resolve() / skill_name
-
-    # Check if directory already exists
-    if skill_dir.exists():
-        print(f"[ERROR] Skill directory already exists: {skill_dir}")
-        return None
-
-    # Create skill directory
-    try:
-        skill_dir.mkdir(parents=True, exist_ok=False)
-        print(f"[OK] Created skill directory: {skill_dir}")
-    except Exception as e:
-        print(f"[ERROR] Error creating directory: {e}")
-        return None
-
-    # Create SKILL.md from template
-    skill_title = title_case_skill_name(skill_name)
-    skill_content = SKILL_TEMPLATE.format(
-        skill_name=skill_name, skill_title=skill_title
-    )
-
-    skill_md_path = skill_dir / "SKILL.md"
-    try:
-        skill_md_path.write_text(skill_content)
-        print("[OK] Created SKILL.md")
-    except Exception as e:
-        print(f"[ERROR] Error creating SKILL.md: {e}")
-        return None
-
-    # Create resource directories if requested
-    if resources:
-        try:
-            create_resource_dirs(
-                skill_dir, skill_name, skill_title, resources, include_examples
-            )
-        except Exception as e:
-            print(f"[ERROR] Error creating resource directories: {e}")
-            return None
-
-    # Print next steps
-    print(f"\n[OK] Skill '{skill_name}' initialized successfully at {skill_dir}")
-    print("\nNext steps:")
-    print("1. Edit SKILL.md to complete the TODO items and update the description")
-    if resources:
-        if include_examples:
-            print(
-                "2. Customize or delete the example files in scripts/, references/, and assets/"
-            )
-        else:
-            print("2. Add resources to scripts/, references/, and assets/ as needed")
-    else:
-        print(
-            "2. Create resource directories only if needed (scripts/, references/, assets/)"
-        )
-    print("3. Run the validator when ready to check the skill structure")
-
-    return skill_dir
-
-
-def main():
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Create a new skill directory with a SKILL.md template.",
     )
@@ -331,46 +190,165 @@ def main():
         action="store_true",
         help="Create example files inside the selected resource directories",
     )
-    args = parser.parse_args()
+    return parser.parse_args()
 
-    raw_skill_name = args.skill_name
-    skill_name = normalize_skill_name(raw_skill_name)
+
+def normalize_skill_name(skill_name: str) -> str:
+    normalized = skill_name.strip().lower()
+    normalized = re.sub(r"[^a-z0-9]+", "-", normalized)
+    return re.sub(r"-{2,}", "-", normalized).strip("-")
+
+
+def title_case_skill_name(skill_name: str) -> str:
+    return " ".join(word.capitalize() for word in skill_name.split("-"))
+
+
+def prepare_skill_name(raw_name: str) -> str:
+    skill_name = normalize_skill_name(raw_name)
     if not skill_name:
-        print("[ERROR] Skill name must include at least one letter or digit.")
-        sys.exit(1)
+        raise SkillError("Skill name must include at least one letter or digit.")
     if len(skill_name) > MAX_SKILL_NAME_LENGTH:
-        print(
-            f"[ERROR] Skill name '{skill_name}' is too long ({len(skill_name)} characters). "
+        raise SkillError(
+            f"Skill name '{skill_name}' is too long ({len(skill_name)} characters). "
             f"Maximum is {MAX_SKILL_NAME_LENGTH} characters."
         )
-        sys.exit(1)
-    if skill_name != raw_skill_name:
-        print(f"Note: Normalized skill name from '{raw_skill_name}' to '{skill_name}'.")
+    if skill_name != raw_name:
+        print(f"Note: normalized skill name from '{raw_name}' to '{skill_name}'.")
+    return skill_name
 
-    resources = parse_resources(args.resources)
-    if args.examples and not resources:
-        print("[ERROR] --examples requires --resources to be set.")
-        sys.exit(1)
 
-    path = args.path
+def parse_resources(raw_resources: str) -> list[str]:
+    resources = [item.strip() for item in raw_resources.split(",") if item.strip()]
+    unknown = sorted(set(resources) - ALLOWED_RESOURCES)
+    if unknown:
+        allowed = ", ".join(sorted(ALLOWED_RESOURCES))
+        raise SkillError(
+            f"Unknown resource type(s): {', '.join(unknown)}. Allowed: {allowed}"
+        )
+    return list(dict.fromkeys(resources))
 
+
+def validate_examples_flag(resources: list[str], include_examples: bool) -> None:
+    if include_examples and not resources:
+        raise SkillError("--examples requires --resources to be set.")
+
+
+def print_plan(
+    skill_name: str,
+    output_path: str,
+    resources: list[str],
+    include_examples: bool,
+) -> None:
     print(f"Initializing skill: {skill_name}")
-    print(f"   Location: {path}")
+    print(f"   Location: {output_path}")
     if resources:
         print(f"   Resources: {', '.join(resources)}")
-        if args.examples:
-            print("   Examples: enabled")
     else:
         print("   Resources: none (create as needed)")
+    if include_examples:
+        print("   Examples: enabled")
     print()
 
-    result = init_skill(skill_name, path, resources, args.examples)
 
-    if result:
-        sys.exit(0)
+def create_skill_dir(output_path: str, skill_name: str) -> Path:
+    skill_dir = Path(output_path).resolve() / skill_name
+    if skill_dir.exists():
+        raise SkillError(f"Skill directory already exists: {skill_dir}")
+    skill_dir.mkdir(parents=True)
+    print(f"[OK] Created skill directory: {skill_dir}")
+    return skill_dir
+
+
+def write_text_lf(path: Path, content: str) -> None:
+    path.write_text(content, newline="\n")
+
+
+def write_skill_template(skill_dir: Path, skill_name: str, skill_title: str) -> None:
+    skill_md = skill_dir / "SKILL.md"
+    write_text_lf(
+        skill_md,
+        SKILL_TEMPLATE.format(skill_name=skill_name, skill_title=skill_title),
+    )
+    print("[OK] Created SKILL.md")
+
+
+def write_example(
+    resource_dir: Path,
+    resource: str,
+    skill_name: str,
+    skill_title: str,
+) -> Path:
+    if resource == "scripts":
+        path = resource_dir / "example.py"
+        write_text_lf(path, EXAMPLE_SCRIPT.format(skill_name=skill_name))
+        path.chmod(EXECUTABLE_MODE)
+        return path
+    if resource == "references":
+        path = resource_dir / "api_reference.md"
+        write_text_lf(path, EXAMPLE_REFERENCE.format(skill_title=skill_title))
+        return path
+    if resource == "assets":
+        path = resource_dir / "example_asset.txt"
+        write_text_lf(path, EXAMPLE_ASSET)
+        return path
+    raise SkillError(f"Unknown resource type: {resource}")
+
+
+def create_resources(
+    skill_dir: Path,
+    resources: list[str],
+    skill_name: str,
+    skill_title: str,
+    include_examples: bool,
+) -> None:
+    for resource in resources:
+        resource_dir = skill_dir / resource
+        resource_dir.mkdir()
+        if not include_examples:
+            print(f"[OK] Created {resource}/")
+            continue
+        example = write_example(resource_dir, resource, skill_name, skill_title)
+        print(f"[OK] Created {resource}/{example.name}")
+
+
+def print_next_steps(
+    skill_dir: Path,
+    resources: list[str],
+    include_examples: bool,
+) -> None:
+    print(f"\n[OK] Skill '{skill_dir.name}' initialized successfully at {skill_dir}")
+    print("\nNext steps:")
+    print("1. Edit SKILL.md to complete the TODO items and update the description")
+    if not resources:
+        print(
+            "2. Create resource directories only if needed (scripts/, references/, assets/)"
+        )
+    elif include_examples:
+        print(
+            "2. Customize or delete the example files in scripts/, references/, and assets/"
+        )
     else:
-        sys.exit(1)
+        print("2. Add resources to scripts/, references/, and assets/ as needed")
+    print("3. Run the validator when ready to check the skill structure")
+
+
+def main() -> int:
+    args = parse_args()
+    try:
+        skill_name = prepare_skill_name(args.skill_name)
+        resources = parse_resources(args.resources)
+        validate_examples_flag(resources, args.examples)
+        skill_title = title_case_skill_name(skill_name)
+        print_plan(skill_name, args.path, resources, args.examples)
+        skill_dir = create_skill_dir(args.path, skill_name)
+        write_skill_template(skill_dir, skill_name, skill_title)
+        create_resources(skill_dir, resources, skill_name, skill_title, args.examples)
+        print_next_steps(skill_dir, resources, args.examples)
+    except (SkillError, OSError) as error:
+        print(f"[ERROR] {error}")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
