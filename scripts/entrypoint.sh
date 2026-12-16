@@ -27,7 +27,10 @@ main() {
     # skills: enforced copy system skills
     for src in "$DEFAULTS_DIR"/skills/*/; do
         dst="$SKILLS_DIR/$(basename "$src")"
-        rm -rf "$dst"
+        if [ -e "$dst" ]; then
+            chmod -R u+w "$dst"
+            rm -rf "$dst"
+        fi
         cp -R "${src%/}" "$dst"
     done
 
