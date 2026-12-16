@@ -57,8 +57,11 @@ then sub agent need full request with clarificaton again.
 	sb.WriteString(instruction + "\n")
 	sb.WriteString("Profiles:\n")
 	for _, a := range profiles {
-		fmt.Fprintf(&sb, "%s - %s\n", string(a.ID()), a.Description())
-		fmt.Fprintf(&sb, "tools: %s\n\n", strings.Join(a.ToolServers(), ", "))
+		if a.ID() == profile.GlobalProfileID {
+			continue
+		}
+		fmt.Fprintf(&sb, "- **%s** %s\n", string(a.ID()), a.Description())
+		fmt.Fprintf(&sb, "  tools: %s\n\n", strings.Join(a.ToolServers(), ", "))
 	}
 
 	return sb.String()
