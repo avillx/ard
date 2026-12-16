@@ -24,11 +24,10 @@ main() {
     # docs: always rewrite
     cp -rf "$DEFAULTS_DIR"/docs/. "$DOCS_DIR"/
 
-    # skills: copy only unexisted
+    # skills: enforced copy system skills
     for src in "$DEFAULTS_DIR"/skills/*; do
         dst="$SKILLS_DIR/${src##*/}"
-        [[ -e "$dst" ]] && continue
-        cp -r --no-preserve=mode "$src" "$dst"
+        cp -f -r --no-preserve=mode "$src" "$dst"
     done
 
     exec "$DEFAULTS_DIR"/ard
