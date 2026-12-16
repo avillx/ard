@@ -212,7 +212,6 @@ func (t *Tool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.C
 }
 
 func resolveCWD(defaultCWD, providedCWD string) (string, error) {
-
 	// by default is system defined cwd plus provided cwd even if is empty
 	cwd := filepath.Join(defaultCWD, providedCWD)
 
