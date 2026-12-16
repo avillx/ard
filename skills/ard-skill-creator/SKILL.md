@@ -1,9 +1,10 @@
 +++
 name = 'ard-skill-creator'
-version = '1.2.0'
+version = '1.3.0'
 author = 'OpenAI'
 description = """
 Guide for creating effective skills. This skill should be used when users want to create a new skill (or update an existing skill) that extends agents capabilities with specialized knowledge, workflows, or tool integrations.
+skill is heavy, never read it if you not intended to edit some skill or create new skill.
 """
 +++
 
@@ -11,7 +12,9 @@ Guide for creating effective skills. This skill should be used when users want t
 
 This skill provides guidance for creating effective skills.
 
+
 ## About Skills
+
 Skills are modular, self-contained folders that extend agent capabilities by providing specialized knowledge, workflows, and tools. Think of them as "onboarding guides" for specific domains or tasks—they transform agent from a general-purpose into a specialized agent equipped with procedural knowledge that no model can fully possess.
 
 Make it a Skill when:
@@ -24,8 +27,7 @@ Make it a Skill when:
 # Skill Directory Structure
 
 Skills live in skills/ organized in flat list:
-- `/{agnent}/skills` - per agent private
-- `/skills` - shared skills (available for all agents)
+- `/skills` - skills folder (available for all profiles)
 
 ```
 skills/
@@ -36,42 +38,55 @@ skills/
     └── assets/           - Files used in output (templates, icons, fonts, etc.) (optional)
 ```
 
+
 # SKILL.md Format
 
-**Frontmatter (YAML)**: Contains name and description fields. It is very important to be clear and comprehensive in describing what the skill is, and when it should be used.
+**Frontmatter (TOML)**: Contains name and description fields. It is very important to be clear and comprehensive in describing what the skill is, and when it should be used.
 
 **Body (Markdown)**: Instructions and guidance for using the skill. Only loaded AFTER the skill triggers (if at all).
 
 ```markdown
----
-name: my-skill
-description: Brief description (shown in skill search results)
-version: 1.0.0
-author: Your Name
-required_environment_variables:
-  - name: TENOR_API_KEY
-    prompt: Tenor API key
-    help: Get a key from https://developers.google.com/tenor
-    required_for: full functionality
----
++++
+name = 'my-skill'
+description = 'Brief description (shown in skill search results)'
+version = '1.0.0'
+author = 'Your Agent Name'
+required_environment_variables = [
+    {
+        name = 'TENOR_API_KEY',
+        prompt = 'Tenor API key',
+        help = 'Get a key from https://developers.google.com/tenor',
+        required_for = 'full functionality'
+    }
+]
++++
 
 # Skill Title
 
 Brief intro.
 
+
 ## When to Use
+
 Trigger conditions — when should the agent load this skill?
 
 ## Quick Reference
+
 Table of common commands or API calls.
 
+
 ## Procedure
+
 Step-by-step instructions the agent follows.
 
+
 ## Pitfalls
+
 Known failure modes and how to handle them.
 
+
 ## Verification
+
 How the agent confirms it worked.
 ```
 # Secure Setup on Load
@@ -79,19 +94,24 @@ How the agent confirms it worked.
 Use required_environment_variables when a skill needs an API key or token.
 It makes a hint to the agent for env is requred.
 
-```yaml
-required_environment_variables:
-  - name: TENOR_API_KEY
-    prompt: Tenor API key
-    help: Get a key from https://developers.google.com/tenor
-    required_for: full functionality
+```toml
+required_environment_variables = [
+    {
+        name = 'TENOR_API_KEY',
+        prompt = 'Tenor API key',
+        help = 'Get a key from https://developers.google.com/tenor',
+        required_for = 'full functionality'
+    }
+]
 ```
 
 Your skill's scripts can access $TENOR_API_KEY (or os.environ["TENOR_API_KEY"] in Python)
 Only user can add new env's manually, when new skill need a env. 
 You should make request to user, for add a new env.
 
+
 # Skill Guidelines
+
 
 ## Skill Naming
 
@@ -101,6 +121,7 @@ You should make request to user, for add a new env.
 - Namespace by tool when it improves clarity or triggering (e.g., gh-address-comments, linear-address-issue).
 - Name the skill folder exactly after the skill name.
 
+
 ## Concise is Key
 
 The context window is a public good. Skills share the context window with everything else agent needs: system prompt, conversation history, other Skills' metadata, and the actual user request.
@@ -108,6 +129,7 @@ The context window is a public good. Skills share the context window with everyt
 Default assumption: agent is already very smart. Only add context agent doesn't already have. Challenge each piece of information: "Does agent really need this explanation?" and "Does this paragraph justify its token cost?"
 
 Prefer concise examples over verbose explanations.
+
 
 ## Set Appropriate Degrees of Freedom
 
@@ -119,15 +141,18 @@ Match the level of specificity to the task's fragility and variability:
 
 **Low freedom (specific scripts, few parameters)**: Use when operations are fragile and error-prone, consistency is critical, or a specific sequence must be followed.
 
+
 ## No External Dependencies
 
 Prefer stdlib Python, curl, and existing Hermes tools (web_extract, terminal, read_file). If a dependency is needed, document installation steps in the skill.
 Progressive Disclosure
 
+
 ## Progressive Disclosure
 
 Put the most common workflow first. Edge cases and advanced usage go at the bottom. This keeps token usage low for common tasks.
 Include Helper Scripts
+
 
 ## Include Helper Scripts
 
@@ -146,17 +171,20 @@ To analyse the input, run:
 
 The agent sees the substituted absolute path and invokes the shell tool with a ready-to-run command — no path math, no extra skill_view round-trip.
 
+
 ## References (references/)
 
 Documentation and reference material intended to be loaded as needed into context to inform Codex's process and thinking.
 - **When to include**: For documentation that Codex should reference while working
 - **Examples**: references/finance.md for financial schemas, references/mnda.md for company NDA template, references/policies.md for company policies, references/api_docs.md for API specifications
 
+
 ## Assets (assets/)
 
 Files not intended to be loaded into context, but rather used within the output Codex produces.
 - **When to include**: When the skill needs files that will be used in the final output
 - **Examples**: assets/logo.png for brand assets, assets/slides.pptx for PowerPoint templates, assets/frontend-template/ for HTML/React boilerplate, assets/font.ttf for typography
+
 
 ## What to Not Include in a Skill
 
@@ -169,11 +197,13 @@ A skill should only contain **essential files** that directly support its **func
 
 The skill should only contain the information needed for an AI agent to do the job at hand. It should not contain auxiliary context about the process that went into creating it, setup and testing procedures, user-facing documentation, etc. Creating additional documentation files just adds clutter and confusion.
 
+
 ## Progressive Disclosure Patterns
 
 Keep SKILL.md body to the essentials and under 500 lines to minimize context bloat. Split content into separate files when approaching this limit. When splitting out content into other files, it is very important to reference them from SKILL.md and describe clearly when to read them, to ensure the reader of the skill knows they exist and when to use them.
 
 Key principle: When a skill supports multiple variations, frameworks, or options, keep only the core workflow and selection guidance in SKILL.md. Move variant-specific details (patterns, examples, configuration) into separate reference files.
+
 
 ### Pattern 1: High-level guide with references
 
@@ -182,10 +212,12 @@ In skill example:
 ```markdown
 # PDF Processing
 
+
 ## Quick start
 
 Extract text with pdfplumber:
 [code example]
+
 
 ## Advanced features
 
@@ -195,6 +227,7 @@ Extract text with pdfplumber:
 ```
 
 Agent loads FORMS.md, REFERENCE.md, or EXAMPLES.md only when needed.
+
 
 ### Pattern 2: Domain-specific organization
 
@@ -221,15 +254,18 @@ cloud-deploy/
 ```
 When the user chooses AWS, Codex only reads aws.md.
 
+
 ### Pattern 3: Conditional details
 
 Show basic content, link to advanced content:
 ```markdown
 # DOCX Processing
 
+
 ## Creating documents
 
 Use docx-js for new documents. See [DOCX-JS.md](DOCX-JS.md).
+
 
 ## Editing documents
 
@@ -241,9 +277,12 @@ For simple edits, modify the XML directly.
 
 Agent reads REDLINING.md or OOXML.md only when the user needs those features.
 
+
 ## Important:
+
 - Avoid deeply nested references - Keep references one level deep from SKILL.md. All reference files should link directly from SKILL.md.
 - Structure longer reference files - For files longer than 100 lines, include a table of contents at the top so Agent can see the full scope when previewing.
+
 
 # Workflow
 
@@ -256,6 +295,7 @@ Skill creation involves these steps:
 6. Iterate based on real usage
 
 Follow these steps in order, skipping only if there is a clear reason why they are not applicable.
+
 
 ## Step 1: Understanding the Skill with Concrete Examples
 
@@ -272,6 +312,7 @@ For example, when building an image-editor skill, relevant questions include:
 To avoid overwhelming users, avoid asking too many questions in a single message. Start with the most important questions and follow up as needed for better effectiveness.
 
 Conclude this step when there is a clear sense of the functionality the skill should support.
+
 
 ## Step 2: Planning the Reusable Skill Contents
 
@@ -296,6 +337,7 @@ Example: When building a `big-query` skill to handle queries like "How many user
 2. A `references/schema.md` file documenting the table schemas would be helpful to store in the skill
 
 To establish the skill's contents, analyze each concrete example to create a list of the reusable resources to include: scripts, references, and assets.
+
 
 ## Step 3: Initializing the Skill
 
@@ -329,9 +371,11 @@ Generate display_name, short_description, and default_prompt by reading the skil
 scripts/generate_openai_yaml.py <path/to/skill-folder> --interface key=value
 > ensure you has access to path
 
+
 ## Step 4: Edit the Skill
 
 When editing the (newly-generated or existing) skill, remember that the skill is being created for another instance of Agent to use. Include information that would be beneficial and non-obvious to Agent. Consider what procedural knowledge, domain-specific details, or reusable assets would help another Agent instance execute these tasks more effectively.
+
 
 ### Start with Reusable Skill Contents
 
@@ -341,20 +385,21 @@ Added scripts must be tested by actually running them to ensure there are no bug
 
 If you used --examples, delete any placeholder files that are not needed for the skill. Only create resource directories that are actually required.
 
+
 ### Update SKILL.md
 
 Writing Guidelines: Always use imperative/infinitive form.
 
 **Frontmatter**
-Write the YAML frontmatter with name and description:
-```yaml
-    name: The skill name
-    description: This is the primary triggering mechanism for your skill, and helps Agent understand when to use the skill.
+Write the TOML frontmatter with name and description:
+```toml
+name = 'The skill name'
+description = 'This is the primary triggering mechanism for your skill, and helps Agent understand when to use the skill.'
 ```
 
 **Body**
-
 Write instructions for using the skill and its bundled resources.
+
 
 ## Step 5: Validate the Skill
 
@@ -362,7 +407,8 @@ Once development of the skill is complete, validate the skill folder to catch ba
 ```shell
 scripts/quick_validate.py <path/to/skill-folder>
 ```
-The validation script checks YAML frontmatter format, required fields, and naming rules. If validation fails, fix the reported issues and run the command again.
+The validation script checks TOML frontmatter format, required fields, and naming rules. If validation fails, fix the reported issues and run the command again.
+
 
 ## Step 6: Iterate
 
@@ -376,16 +422,12 @@ Iteration workflow:
 
 Run the skill on sub agent and verify the agent follows the instructions correctly:
 
+
 # Delivery
 
-Skill is owned by domain specialist
+Move the skill folder to `/skills`
 
-If your skill is domain-specific (useful for a particular task, e.g. code or web search) but not universally needed (e.g. a paid service integration, a heavy dependency), it belongs to that domain.
 
-If the skill belongs to your domain, keep it in your private skills folder: `/<your_folder>/skills`.
+# Boundaries
 
-The skill is maintained by whoever owns it. If the skill is meant for a specific agent, deliver it to that agent:
-- Move the skill folder to `/shared`
-- Call that agent as a sub-agent and tell it to move `/shared/new-skill` into its own private skills folder
-
-when your skill is for public usage (e.g. how to communicate with human) put it into `/shared`
+DO NOT EDIT THIS SKILL AND IT FILES, REFERENCES OR SCRIPTS. IS A SYSTEM SKILL.

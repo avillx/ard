@@ -34,4 +34,5 @@ System:
 Rules:
 - Keep `CWD` clean, follow introduced convetions.
 - Whenewer you need workspace use shared.
+- Prefer to avoid edit configs manually
 - Account you accessess.

@@ -5,9 +5,8 @@ Quick validation script for skills - minimal version
 
 import re
 import sys
+import tomllib
 from pathlib import Path
-
-import yaml
 
 MAX_SKILL_NAME_LENGTH = 64
 
@@ -21,23 +20,21 @@ def validate_skill(skill_path):
         return False, "SKILL.md not found"
 
     content = skill_md.read_text()
-    if not content.startswith("---"):
-        return False, "No YAML frontmatter found"
+    if not content.startswith("+++"):
+        return False, "No TOML frontmatter found"
 
-    match = re.match(r"^---\n(.*?)\n---", content, re.DOTALL)
+    match = re.match(r"^\+\+\+\n(.*?)\n\+\+\+", content, re.DOTALL)
     if not match:
         return False, "Invalid frontmatter format"
 
     frontmatter_text = match.group(1)
 
     try:
-        frontmatter = yaml.safe_load(frontmatter_text)
-        if not isinstance(frontmatter, dict):
-            return False, "Frontmatter must be a YAML dictionary"
-    except yaml.YAMLError as e:
-        return False, f"Invalid YAML in frontmatter: {e}"
+        frontmatter = tomllib.loads(frontmatter_text)
+    except tomllib.TOMLDecodeError as e:
+        return False, f"Invalid TOML in frontmatter: {e}"
 
-    allowed_properties = {"name", "description", "license", "allowed-tools", "metadata"}
+    allowed_properties = {"name", "description", "version", "author", "required_environment_variables"}
 
     unexpected_keys = set(frontmatter.keys()) - allowed_properties
     if unexpected_keys:
