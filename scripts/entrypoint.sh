@@ -25,9 +25,10 @@ main() {
     cp -rf "$DEFAULTS_DIR"/docs/. "$DOCS_DIR"/
 
     # skills: enforced copy system skills
-    for src in "$DEFAULTS_DIR"/skills/*; do
-        dst="$SKILLS_DIR/${src##*/}"
-        cp -f -r --no-preserve=mode "$src" "$dst"
+    for src in "$DEFAULTS_DIR"/skills/*/; do
+        dst="$SKILLS_DIR/$(basename "$src")"
+        rm -rf "$dst"
+        cp -R "${src%/}" "$dst"
     done
 
     exec "$DEFAULTS_DIR"/ard
