@@ -13,10 +13,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
 
-BASE_URL = os.environ.get("AGENT_API_URL", "http://localhost:8080")
 TIMEOUT_SECONDS = 10
 SNIPPET_LENGTH = 200
-
+AGENT_PORT = os.getenv("ARD_PORT")
+DEFAULT_AGENT_PORT = 8080
 HELP_EPILOG = """\
 task fields (JSON):
   name         unique task name
@@ -164,13 +164,15 @@ def describe_error(text: str) -> str:
     return str(detail or text[:SNIPPET_LENGTH])
 
 
+def get_url():
+    return (
+        f"http://localhost:{DEFAULT_AGENT_PORT if AGENT_PORT is None else AGENT_PORT}"
+    )
+
+
 def call(method: str, path: str, body: dict[str, Any] | None = None) -> object:
     """Send a request to the API and return the decoded JSON (None for an empty body)."""
-    url = urlsplit(BASE_URL)
-    if url.scheme not in {"http", "https"} or not url.netloc:
-        raise CliError(
-            f"AGENT_API_URL={BASE_URL!r} is invalid; expected e.g. http://localhost:8080"
-        )
+    url = urlsplit(get_url())
     connection_class = HTTPSConnection if url.scheme == "https" else HTTPConnection
     data = json.dumps(body).encode() if body is not None else None
     headers = {"Content-Type": "application/json"} if data else {}
@@ -184,8 +186,8 @@ def call(method: str, path: str, body: dict[str, Any] | None = None) -> object:
             text = response.read().decode("utf-8", errors="replace")
     except (OSError, HTTPException) as e:
         raise CliError(
-            f"{method} {path}: cannot reach the agent API at {BASE_URL} ({e}). "
-            "Check that the agent is running and AGENT_API_URL is correct.",
+            f"{method} {path}: cannot reach the agent API at {get_url()} ({e}). "
+            "Check that the agent is running and ARD_PORT is correct.",
         ) from e
     if status >= HTTPStatus.BAD_REQUEST:
         raise CliError(
@@ -274,15 +276,22 @@ def build_parser() -> argparse.ArgumentParser:
     ).set_defaults(
         run=cmd_profiles,
     )
+
     add = commands.add_parser("add", help="create a task from a JSON object")
-    add.add_argument("task", help="task as a JSON object")
+    add.add_argument("task", help="full task as a JSON object")
     add.set_defaults(run=cmd_add)
+
     update = commands.add_parser("update", help="change fields of a task")
-    update.add_argument("name", help="name of the task to change")
+    update.add_argument(
+        "name", help="name of the task to change (name as is not as JSON)"
+    )
     update.add_argument("patch", help="fields to change as a JSON object")
     update.set_defaults(run=cmd_update)
+
     delete = commands.add_parser("delete", help="delete a task")
-    delete.add_argument("name", help="name of the task to delete")
+    delete.add_argument(
+        "name", help="name of the task to delete (name as is. Not as JSON)"
+    )
     delete.set_defaults(run=cmd_delete)
     return parser
 
