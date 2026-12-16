@@ -1,73 +1,29 @@
 #!/usr/bin/env python3
 
 import argparse
+import json
 import os
-import re
-import tomllib
-from pathlib import Path
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import (
+    Any,
+)
 
 CONSOLIDATION_TASK_NAME = "system_memory_consolidation"
-CRON_REGEX = r"^(?:\*|[0-5]?\d(?:-[0-5]?\d)?)(?:\/\d+)?(?:,(?:\*|[0-5]?\d(?:-[0-5]?\d)?)(?:\/\d+)?)* (?:\*|(?:[01]?\d|2[0-3])(?:-(?:[01]?\d|2[0-3]))?)(?:\/\d+)?(?:,(?:\*|(?:[01]?\d|2[0-3])(?:-(?:[01]?\d|2[0-3]))?)(?:\/\d+)?)* (?:\*|(?:[1-9]|[12]\d|3[01])(?:-(?:[1-9]|[12]\d|3[01]))?)(?:\/\d+)?(?:,(?:\*|(?:[1-9]|[12]\d|3[01])(?:-(?:[1-9]|[12]\d|3[01]))?)(?:\/\d+)?)* (?:\*|(?:[1-9]|1[0-2])(?:-(?:[1-9]|1[0-2]))?)(?:\/\d+)?(?:,(?:\*|(?:[1-9]|1[0-2])(?:-(?:[1-9]|1[0-2]))?)(?:\/\d+)?)* (?:\*|[0-7](?:-[0-7])?)(?:\/\d+)?(?:,(?:\*|[0-7](?:-[0-7])?)(?:\/\d+)?)*$"
-
-
-class AlreadyInvalidConfigError(Exception):
-    def __init__(self, excetion: Exception):
-        super().__init__(f"Config is already invalid: {excetion}")
-
-
-class EditConfigError(Exception):
-    def __init__(self, excetion: Exception):
-        super().__init__(f"Edit config failed: {excetion}")
-
-
-class ReadConfigError(Exception):
-    def __init__(self, excetion: Exception):
-        super().__init__(f"Read config failed: {excetion}")
-
-
-class ConsolidationAlreadyEnabledError(Exception):
-    def __init__(self):
-        super().__init__(
-            "Consolidation already in config, script is init only. Edit it manually"
-        )
-
-
-class NoAgentDataPathError(ValueError):
-    def __init__(self):
-        super().__init__("agent folder path in env 'ARD_DATAPATH' required")
-
-
-class InvalidCronError(ValueError):
-    def __init__(self, expression: str):
-        super().__init__(f"cron expression '{expression}' is invalid")
-
-
-def validate_cron_expression(cron_expression):
-    if not re.match(CRON_REGEX, cron_expression):
-        raise InvalidCronError(cron_expression)
-
-
-def get_agent_folder() -> str:
-    agent_folder = os.getenv("ARD_DATAPATH")
-    if agent_folder is None or agent_folder == "":
-        raise NoAgentDataPathError
-    return agent_folder
-
-
-def create_consolidation_task(cron_expression: str) -> str:
-    return f"""
-[{CONSOLIDATION_TASK_NAME}]
-description = "System task. Run memory consolidation. DO NOT DELETE IF NOT DIRECTLY ASKED"
-recipients = ['default']
-schedule = '{cron_expression}'
-once = false
-request = \"\"\"
+CONSOLIDATION_RECIPIENT = "default"
+CONSOLIDATION_CRON = "0 23 * * *"
+CONSOLIDATION_DESCRIPTION = (
+    "System task. Run memory consolidation. DO NOT DELETE IF NOT DIRECTLY ASKED"
+)
+CONSOLIDATION_REQUEST = """
 You must read ard-memory-consolidation skill and perform consolidation for today.
 
 Don't do anything else, do not report it to user. Just ensure your memory consistency.
 Read consolidation protocol is skill and follow for it.
-\"\"\"
 """
+DEFAULT_ARD_PORT = "8080"
+DEFAULT_REQUEST_TIMEOUT = 100
 
 
 def parse_args() -> argparse.Namespace:
@@ -75,51 +31,128 @@ def parse_args() -> argparse.Namespace:
         description="Init consolidation task",
     )
     parser.add_argument(
-        "--schedule",
-        default="0 23 * * *",
-        help="valid cron expression (default 0 23 * * *)",
+        "--profile",
+        default=CONSOLIDATION_RECIPIENT,
+        help="agent profile as recipient of consolidation task (default profile: 'default')",
+    )
+    parser.add_argument(
+        "--cron",
+        default=CONSOLIDATION_CRON,
+        help=f"valid cron expression (default: '{CONSOLIDATION_CRON}')",
     )
     return parser.parse_args()
 
 
-def main():
+def build_create_request_body(cron: str, profile: str) -> dict[str, Any]:
+    return {
+        "name": CONSOLIDATION_TASK_NAME,
+        "description": CONSOLIDATION_DESCRIPTION,
+        "recipients": [profile],
+        "schedule": cron,
+        "request": CONSOLIDATION_REQUEST,
+        "oneshot": False,
+    }
+
+
+def build_patch_request_body(cron: str, profile: str) -> dict[str, Any]:
+    return {
+        "recipients": [profile],
+        "schedule": cron,
+    }
+
+
+def build_url(task_name: str | None) -> str:
+    agent_port = os.getenv("ARD_PORT")
+    if agent_port is None or agent_port == "":
+        agent_port = DEFAULT_ARD_PORT
+
+    raw_url = f"http://localhost:{agent_port}/task"
+    raw_url += f"/{task_name}" if isinstance(task_name, str) else ""
+    try:
+        urllib.parse.urlparse(raw_url)
+    except Exception as err:
+        raise ValueError("bad url") from err
+    return raw_url
+
+
+def build_request(
+    method: str, task: str | None = None, req: dict[str, Any] | None = None
+) -> urllib.request.Request:
+    data = json.dumps(req).encode()
+    headers = {"Accept": "application/json"}
+    if req != None:
+        headers["Content-Type"] = "application/json"
+
+    return urllib.request.Request(
+        build_url(task),
+        data=data,
+        method=method,
+        headers=headers,
+    )
+
+
+def create_request(cron: str, profile: str) -> urllib.request.Request:
+    req = build_create_request_body(cron, profile)
+    return build_request("POST", CONSOLIDATION_TASK_NAME, req)
+
+
+def update_request(cron: str, profile: str) -> urllib.request.Request:
+    req = build_patch_request_body(cron, profile)
+    return build_request("PATCH", CONSOLIDATION_TASK_NAME, req)
+
+
+def list_request() -> urllib.request.Request:
+    return build_request("GET")
+
+
+def do_request(req: urllib.request.Request) -> dict[str, Any]:
+    try:
+        with urllib.request.urlopen(req, timeout=DEFAULT_REQUEST_TIMEOUT) as resp:
+            http_status = resp.status
+            response_data = resp.read().decode(errors="replace")
+    except urllib.error.HTTPError as e:
+        http_status = e.code
+        response_data = e.read().decode(errors="replace")
+    except urllib.error.URLError as e:
+        http_status = "network error"
+        response_data = e.reason
+
+    return {"http_status": http_status, "response": response_data}
+
+
+def task_is_exist() -> bool:
+    task_list_response = do_request(list_request())
+    http_status = task_list_response.get("http_status")
+    if http_status is None or http_status != 200:
+        raise RuntimeError(task_list_response)
+
+    task_list_response: str | None = task_list_response.get("response")
+    if task_list_response is None:
+        raise ValueError("unexpected agent response")
+
+    try:
+        task_list: list[dict[str, Any]] = json.loads(task_list_response)
+    except Exception as e:
+        raise ValueError(f"unexpected agent response: {e}") from e
+
+    for task in task_list:
+        task_name = task.get("name")
+        if isinstance(task_name, str) and task_name == CONSOLIDATION_TASK_NAME:
+            return True
+
+    return False
+
+
+def main() -> int:
     args = parse_args()
 
-    agent_folder = get_agent_folder()
-    tasks_path = Path(agent_folder) / "conf" / "tasks.toml"
+    req = create_request(args.cron, args.profile)
+    if task_is_exist():
+        req = update_request(args.cron, args.profile)
 
-    try:
-        config_text = tasks_path.read_text()
-    except Exception as err:
-        raise ReadConfigError(err) from err
-
-    try:
-        config_entry = tomllib.loads(config_text)
-    except tomllib.TOMLDecodeError as err:
-        raise AlreadyInvalidConfigError(err) from err
-
-    if config_entry.get(CONSOLIDATION_TASK_NAME) is not None:
-        raise ConsolidationAlreadyEnabledError
-
-    cron_expression = args.schedule
-    validate_cron_expression(cron_expression)
-    task = create_consolidation_task(cron_expression)
-    config_text += f"\n\n{task}"
-
-    try:
-        # validation
-        tomllib.loads(config_text)
-    except tomllib.TOMLDecodeError as err:
-        raise SystemExit("script is broken fix required") from err
-
-    try:
-        tasks_path.write_text(config_text)
-    except Exception as err:
-        raise EditConfigError(err) from err
+    print(do_request(req))
+    return 0
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception as err:  # noqa: BLE001
-        print(f"error {err!s}")
+    raise SystemExit(main())

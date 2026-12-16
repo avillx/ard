@@ -73,6 +73,10 @@ func (s *Service) All() ([]Profile, error) {
 }
 
 func (s *Service) IsExist(id ID) (bool, error) {
+	if id == DefaultProfileID || id == "" {
+		return true, nil
+	}
+
 	m, err := s.storage.Load()
 	if err != nil {
 		return false, err

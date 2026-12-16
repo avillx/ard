@@ -3,7 +3,7 @@ name = 'ard-memory-consolidation'
 version = '1.0.0'
 author = 'Avillx'
 description = """
-Heavy skill for memory consolidation. Never read it to manage or explore memory;
+System skill for memory consolidation. Never read it to manage or explore memory;
 only when explicitly asked to consolidate your memory.
 If you are not working autonomously, you must ask the user to use this skill.
 """
@@ -22,22 +22,15 @@ add new memory files, eliminate contradictions, and delete deprecated informatio
 
 Use this skill in two cases:
 - When the user asks you to enable memory and perform consolidations periodically
+- When user asks you to make some changes in consolidation statements
 - When you are asked to perform consolidation immediately
 
 
-## How to enable
+## Manage
 
-Consolidation should run as an autonomous task on a cron schedule.
-To check whether consolidation is enabled, read `conf/tasks.toml`:
-if it contains the task, consolidation is enabled.
+Consolidation run as an autonomous task on a cron schedule.
+If you need to enable this task or change task statement read [guide](./references/managment.md)
 
-If the user directly asks you to consolidate your memory periodically, create a task for consolidation
-The schedule (`schedule`) should be defined by the user, so ask for it. Default: `'0 23 * * *'`.
-No need to read `tasks.toml` and edit. You can run init [script](./scripts/init.py):
-```bash
-./scripts/init.py --schedule "0 23 * * *"
-```
-and then check `sys.log` for tasks succecceful load. that's enough
 
 ## Perform
 
@@ -45,14 +38,7 @@ If you are already running autonomously and are asked to perform consolidation,
 read [the protocol](./references/perform-protocol.md) and follow it.
 
 
-## Changes
-
-If you need to edit some behaveiour in protocol you must never edit protocol.
-Manually edit task request in `conf/tasks.toml` add some details or requirements or rules
-For change schedule you also must manually edit `conf/tasks.toml` 
-
-
 ## Boundaries
 
+DO NOT EDIT THIS SKILL AND IT FILES, REFERENCES OR SCRIPTS. IS A SYSTEM SKILL.
 Never read the protocol until directly asked to perform consolidation now.
-Never edit this skill it scripts or protocol
