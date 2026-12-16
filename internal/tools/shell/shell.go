@@ -3,6 +3,7 @@ package shell
 import (
 	"ard/internal/agent"
 	"ard/internal/tools"
+	"ard/internal/types"
 	"bytes"
 	"cmp"
 	"context"
@@ -10,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	rt "runtime"
 	"strings"
 	"time"
@@ -149,10 +151,12 @@ func (t *Tool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.C
 		ctx,
 		t.shell,
 		append(t.shellAttributes, args.Command)...)
-	cmd.Dir = t.cwd
-	if args.Cwd != "" {
-		cmd.Dir = args.Cwd
+
+	cwd, err := resolveCWD(t.cwd, args.Cwd)
+	if err != nil {
+		return nil, err
 	}
+	cmd.Dir = cwd
 	cmd.Env = envs
 	cmd.SysProcAttr = platformSpecificSysProcAttr()
 	cmd.WaitDelay = waitDelayAfterShellExit
@@ -205,6 +209,25 @@ func (t *Tool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.C
 
 	formattedOutput := formatCommandOutput(ctx, cmdErr, output.String(), to)
 	return tools.Result(formattedOutput), nil
+}
+
+func resolveCWD(defaultCWD, providedCWD string) (string, error) {
+
+	// by default is system defined cwd plus provided cwd even if is empty
+	cwd := filepath.Join(defaultCWD, providedCWD)
+
+	// if args cwd is absolute path then it becomes cwd
+	if providedCWD != "" && filepath.IsAbs(providedCWD) {
+		cwd = providedCWD
+	}
+
+	// it use system wide os for keep agent capable
+	// act out of it folder
+	if _, err := os.Stat(cwd); err != nil {
+		return "", types.NewAgentMistakeErrorf("cwd %q: %v", cwd, err)
+	}
+
+	return cwd, nil
 }
 
 // helpers.
