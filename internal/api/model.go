@@ -13,14 +13,14 @@ type providerHandler struct {
 }
 
 func (h *providerHandler) AddProvider(_ http.ResponseWriter, r *http.Request) Response {
-	cfg, err := decode[model.ProviderConfig](r)
+	cfg, err := decodeValid[model.ProviderConfig](r)
 	if err != nil {
-		return NewInvalidRequest(err)
+		return NewBadRequest(err.Error())
 	}
 
 	if err := h.providerSvc.AddProvider(cfg); err != nil {
 		if errors.Is(err, model.ErrProviderExist) {
-			return NewInvalidRequest(err)
+			return NewBadRequest(err.Error())
 		}
 		return NewInternalError(err)
 	}
@@ -57,9 +57,9 @@ func (h *providerHandler) GetProvider(_ http.ResponseWriter, r *http.Request) Re
 func (h *providerHandler) UpdateProvider(_ http.ResponseWriter, r *http.Request) Response {
 	providerID := model.ProviderID(r.PathValue("name"))
 
-	patch, err := decode[model.ProviderConfigPatch](r)
+	patch, err := decodeValid[model.ProviderConfigPatch](r)
 	if err != nil {
-		return NewInvalidRequest(err)
+		return NewBadRequest(err.Error())
 	}
 
 	if err := h.providerSvc.UpdateProvider(providerID, patch); err != nil {
@@ -92,7 +92,7 @@ func (h *providerHandler) SetModel(_ http.ResponseWriter, r *http.Request) Respo
 
 	modelCfg, err := decode[model.Config](r)
 	if err != nil {
-		return NewInvalidRequest(err)
+		return NewBadRequest(err.Error())
 	}
 
 	if err := h.providerSvc.SetModel(providerID, string(modelNameData), modelCfg); err != nil {

@@ -38,7 +38,7 @@ func (h *memoryHandler) Get(_ http.ResponseWriter, r *http.Request) Response {
 	content, err := h.memoryRepo.GetMemory(memoryName)
 	if err != nil {
 		if errors.Is(err, agent.ErrMemoryIsNotExist) {
-			return NewInvalidRequest(err)
+			return NewBadRequest(err.Error())
 		}
 		return NewInternalError(err)
 	}

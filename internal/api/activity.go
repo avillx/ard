@@ -14,9 +14,9 @@ type activityHandler struct {
 }
 
 func (h *activityHandler) Activity(_ http.ResponseWriter, r *http.Request) Response {
-	request, err := decode[ActivityRequestDTO](r)
+	request, err := decodeValid[ActivityRequestDTO](r)
 	if err != nil {
-		return NewInvalidRequest(err)
+		return NewBadRequest(err.Error())
 	}
 
 	logs, err := h.store.GetRange(request.From, request.To)
@@ -45,11 +45,11 @@ func (h *activityHandler) Config(_ http.ResponseWriter, _ *http.Request) Respons
 func (h *activityHandler) SetConfig(_ http.ResponseWriter, r *http.Request) Response {
 	newCfg, err := decode[memory.ActivityConfig](r)
 	if err != nil {
-		return NewInvalidRequest(err)
+		return NewBadRequest(err.Error())
 	}
 	if err := h.activitySvc.SaveConfig(newCfg); err != nil {
 		if errors.Is(err, model.ErrModelNotExist) {
-			return NewInvalidRequest(err)
+			return NewBadRequest(err.Error())
 		}
 		return NewInternalError(err)
 	}

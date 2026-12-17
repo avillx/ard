@@ -17,7 +17,7 @@ func (h *sessionHandler) Get(_ http.ResponseWriter, r *http.Request) Response {
 	sess, err := h.sessSvc.Session(sessID)
 	if err != nil {
 		if errors.Is(err, session.ErrSessionNotExist) {
-			return NewInvalidRequest(err)
+			return NewBadRequest(err.Error())
 		}
 		return NewInternalError(err)
 	}
@@ -60,13 +60,13 @@ func (h *sessionHandler) Sessions(_ http.ResponseWriter, _ *http.Request) Respon
 func (h *sessionHandler) Create(_ http.ResponseWriter, r *http.Request) Response {
 	requestDTO, err := decode[SessionCreateDTO](r)
 	if err != nil {
-		return NewInvalidRequest(err)
+		return NewBadRequest(err.Error())
 	}
 
 	sessID, err := h.sessSvc.Create(requestDTO.ProfileID, requestDTO.Instruction)
 	if err != nil {
 		if errors.Is(err, profile.ErrProfileIsNotExist) {
-			return NewInvalidRequest(err)
+			return NewBadRequest(err.Error())
 		}
 		return NewInternalError(err)
 	}
@@ -83,7 +83,7 @@ func (h *sessionHandler) Delete(_ http.ResponseWriter, r *http.Request) Response
 
 	if err := h.sessSvc.Delete(sessID); err != nil {
 		if errors.Is(err, session.ErrSessionNotExist) {
-			return NewInvalidRequest(err)
+			return NewBadRequest(err.Error())
 		}
 		return NewInternalError(err)
 	}

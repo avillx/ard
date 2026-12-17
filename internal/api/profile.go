@@ -62,15 +62,15 @@ func (h *profileHandler) Update(_ http.ResponseWriter, r *http.Request) Response
 }
 
 func (h *profileHandler) saveAgt(agentID profile.ID, r *http.Request) Response {
-	profileDTO, err := decode[ProfileDTO](r)
+	profileDTO, err := decodeValid[ProfileDTO](r)
 	if err != nil {
-		return NewInvalidRequest(err)
+		return NewBadRequest(err.Error())
 	}
 
 	if err := h.svc.Save(dtoToProfile(agentID, profileDTO)); err != nil {
 		if errors.Is(err, agent.ErrToolServerIsNotExist) ||
 			errors.Is(err, model.ErrModelNotExist) {
-			return NewInvalidRequest(err)
+			return NewBadRequest(err.Error())
 		}
 
 		return NewInternalError(err)

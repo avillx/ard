@@ -7,6 +7,7 @@ import (
 	"ard/internal/session"
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 )
 
@@ -168,9 +169,7 @@ type ProfileDTO struct {
 
 func (d ProfileDTO) Validate(_ context.Context) error {
 	if d.Model == "" {
-		return NewValidationError(map[string]string{
-			"model": "must specified",
-		})
+		return errors.New("must specified")
 	}
 	return nil
 }
@@ -215,18 +214,12 @@ type ActivityRequestDTO struct {
 }
 
 func (r ActivityRequestDTO) Validate(_ context.Context) error {
-	problems := map[string]string{}
-
 	if r.From.IsZero() {
-		problems["from"] = "from is required"
+		return errors.New("from is required")
 	}
 
 	if !r.To.IsZero() && r.To.Before(r.From) {
-		problems["to"] = "'to' must be after 'from'"
-	}
-
-	if len(problems) > 0 {
-		return NewValidationError(problems)
+		return errors.New("'to' must be after 'from'")
 	}
 
 	return nil
@@ -255,6 +248,13 @@ type ProvidedToolResultDTO struct {
 
 	// error message for agent
 	ErrMessage string `json:"error_message"`
+}
+
+func (r ProvidedToolResultDTO) Validate(_ context.Context) error {
+	if r.Result == nil {
+		return errors.New("result content parts required")
+	}
+	return nil
 }
 
 type ProvidedToolDTO struct {

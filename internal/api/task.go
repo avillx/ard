@@ -23,16 +23,19 @@ func (s *taskHandler) List(_ http.ResponseWriter, _ *http.Request) Response {
 
 // POST /task/{name}.
 func (s *taskHandler) Create(_ http.ResponseWriter, r *http.Request) Response {
+
+	// it is not decodeValid cause config for validation requre cron factory
+	// service inject and validate it by self
 	cfg, err := decode[task.Config](r)
 	if err != nil {
-		return NewInvalidRequest(err)
+		return NewBadRequest(err.Error())
 	}
 
 	if err := s.taskSvc.Add(cfg); err != nil {
 		if errors.Is(err, task.ErrInvalidConfig) ||
 			errors.Is(err, task.ErrRecipientNotExist) ||
 			errors.Is(err, task.ErrTaskExist) {
-			return NewInvalidRequest(err)
+			return NewBadRequest(err.Error())
 		}
 
 		return NewInternalError(err)
@@ -47,7 +50,7 @@ func (s *taskHandler) Patch(_ http.ResponseWriter, r *http.Request) Response {
 
 	patch, err := decode[task.Patch](r)
 	if err != nil {
-		return NewInvalidRequest(err)
+		return NewBadRequest(err.Error())
 	}
 
 	if err := s.taskSvc.Patch(taskName, patch); err != nil {
@@ -58,7 +61,7 @@ func (s *taskHandler) Patch(_ http.ResponseWriter, r *http.Request) Response {
 		if errors.Is(err, task.ErrInvalidConfig) ||
 			errors.Is(err, task.ErrRecipientNotExist) ||
 			errors.Is(err, task.ErrTaskExist) {
-			return NewInvalidRequest(err)
+			return NewBadRequest(err.Error())
 		}
 
 		return NewInternalError(err)

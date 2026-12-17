@@ -54,7 +54,7 @@ func (h *chatHandler) Chat(w http.ResponseWriter, r *http.Request) Response {
 		return nil
 	}
 
-	providedToolServers, releaseProvidedTools := registerProvidedToolServers(
+	providedToolServers, releaseProvidedTools := resolveProvidedToolServers(
 		h.provToolRegister,
 		stream,
 		chatReqDTO.ProvidedToolServers,

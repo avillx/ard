@@ -3,42 +3,10 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"sync"
 )
-
-type Validator interface {
-	Validate(context.Context) error
-}
-
-type ValidationError struct {
-	problems map[string]string
-}
-
-func NewValidationError(problems map[string]string) error {
-	return &ValidationError{problems: problems}
-}
-
-func (e *ValidationError) Error() string               { return "validation failed" }
-func (e *ValidationError) Problems() map[string]string { return e.problems }
-func (e *ValidationError) Message() string {
-	var sb strings.Builder
-	for k, v := range e.Problems() {
-		fmt.Fprintf(&sb, "problem with %s - %s\n", k, v)
-	}
-
-	return sb.String()
-}
-
-func ResovleValidationProblems(err error) map[string]string {
-	if validationErr, ok := errors.AsType[*ValidationError](err); ok {
-		return validationErr.problems
-	}
-	return nil
-}
 
 type Response interface {
 	StatusCode() int
@@ -110,24 +78,6 @@ func NewBadRequest[T string | map[string]any](msg T) Response {
 	return NewJSONResponse(http.StatusBadRequest, msg)
 }
 
-func NewInvalidRequest(err error) Response {
-	var r map[string]any
-
-	if problems := ResovleValidationProblems(err); len(problems) > 0 {
-		r = map[string]any{
-			"problems": problems,
-		}
-	}
-
-	if r == nil {
-		r = map[string]any{
-			"problems": err.Error(),
-		}
-	}
-
-	return NewJSONResponse(http.StatusBadRequest, r)
-}
-
 func NewNotFound(cause string) Response {
 	if cause != "" {
 		return NewJSONResponse(http.StatusNotFound, cause)
@@ -140,11 +90,21 @@ func decode[T any](r *http.Request) (T, error) {
 	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
 		return v, fmt.Errorf("broken json")
 	}
+	return v, nil
+}
 
-	if validator, ok := any(v).(Validator); ok {
-		if err := validator.Validate(r.Context()); err != nil {
-			return v, err
-		}
+type Validator interface {
+	Validate(context.Context) error
+}
+
+func decodeValid[T Validator](r *http.Request) (T, error) {
+	var v T
+	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+		return v, fmt.Errorf("broken json")
+	}
+
+	if err := v.Validate(r.Context()); err != nil {
+		return v, err
 	}
 
 	return v, nil
