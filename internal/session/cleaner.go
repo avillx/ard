@@ -1,29 +1,43 @@
-package cleanup
+package session
 
 import (
-	"ard/internal/session"
+	"ard/internal/agent"
+	"context"
 	"errors"
 	"log/slog"
 	"sync"
 	"time"
 )
 
+const maintenceCronExpression = "0 12/2 * * *"
+
 type SessionsCleaner struct {
-	sessRepo session.SessionsRepo
-	logger   *slog.Logger
+	sessRepo           SessionsRepo
+	sessRetention      time.Duration
+	logger             *slog.Logger
+	maintenceScheduler agent.Cron
 
 	mu sync.Mutex
 }
 
 func NewSessionsCleaner(
-	sessRepo session.SessionsRepo,
+	sessRepo SessionsRepo,
+	sessRetention time.Duration,
+	cronFactory agent.CronFactory,
 
 	logger *slog.Logger,
-) *SessionsCleaner {
-	return &SessionsCleaner{
-		sessRepo: sessRepo,
-		logger:   logger.WithGroup("session_cleaner"),
+) (*SessionsCleaner, error) {
+	scheduler, err := cronFactory(maintenceCronExpression)
+	if err != nil {
+		return nil, err
 	}
+
+	return &SessionsCleaner{
+		sessRepo:           sessRepo,
+		maintenceScheduler: scheduler,
+		sessRetention:      sessRetention,
+		logger:             logger.WithGroup("session_cleaner"),
+	}, nil
 }
 
 func (c *SessionsCleaner) Clean(retention time.Duration) error {
@@ -32,7 +46,7 @@ func (c *SessionsCleaner) Clean(retention time.Duration) error {
 
 	headers, err := c.sessRepo.Headers()
 	if err != nil {
-		if brokenHeadersErr, ok := errors.AsType[*session.BrokenHeadersError](err); ok {
+		if brokenHeadersErr, ok := errors.AsType[*BrokenHeadersError](err); ok {
 			c.logger.Info("broken sessions finded")
 			c.handleBrokenSessions(brokenHeadersErr)
 		}
@@ -43,7 +57,7 @@ func (c *SessionsCleaner) Clean(retention time.Duration) error {
 	return nil
 }
 
-func (c *SessionsCleaner) handleBrokenSessions(brokenHeadersErr *session.BrokenHeadersError) {
+func (c *SessionsCleaner) handleBrokenSessions(brokenHeadersErr *BrokenHeadersError) {
 	for _, brokenHeaderErr := range brokenHeadersErr.Errors {
 		logger := c.logger.With(
 			"session", brokenHeaderErr.SessID,
@@ -61,7 +75,7 @@ func (c *SessionsCleaner) handleBrokenSessions(brokenHeadersErr *session.BrokenH
 
 func (c *SessionsCleaner) eliminateDepricatedSessions(
 	retention time.Duration,
-	headers []session.Header,
+	headers []Header,
 ) {
 	cutDate := time.Now().Add(-retention)
 	for _, h := range headers {
@@ -76,5 +90,18 @@ func (c *SessionsCleaner) eliminateDepricatedSessions(
 			continue
 		}
 		logger.Info("deprecated session deleted")
+	}
+}
+
+func (c *SessionsCleaner) Run(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(c.maintenceScheduler.NextTime()):
+			if err := c.Clean(c.sessRetention); err != nil {
+				c.logger.Error("session cleaner", "error", err)
+			}
+		}
 	}
 }

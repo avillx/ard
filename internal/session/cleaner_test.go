@@ -1,7 +1,6 @@
-package cleanup_test
+package session_test
 
 import (
-	"ard/internal/cleanup"
 	"ard/internal/session"
 	"errors"
 	"log/slog"
@@ -11,8 +10,75 @@ import (
 	"time"
 )
 
-func newCleaner(sessRepo *mockSessionsRepo) *cleanup.SessionsCleaner {
-	return cleanup.NewSessionsCleaner(sessRepo, slog.New(slog.DiscardHandler))
+const (
+	testRetention   = 10 * time.Hour
+	testInterval    = 5 * time.Hour
+	testMaxLogLines = 5
+)
+
+var errNotImplemented = errors.New("not implemented in test")
+
+type mockSessionsRepo struct {
+	headers    []session.Header
+	headersErr error
+	deleteErr  error
+
+	mu                sync.Mutex
+	deleteAttempts    []session.ID
+	deleted           []session.ID
+	headersCallsCount int
+}
+
+func (m *mockSessionsRepo) Session(session.ID) (session.Session, error) {
+	return nil, errNotImplemented
+}
+
+func (m *mockSessionsRepo) Save(session.Session) error {
+	return errNotImplemented
+}
+
+func (m *mockSessionsRepo) Delete(sessID session.ID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.deleteAttempts = append(m.deleteAttempts, sessID)
+	if m.deleteErr != nil {
+		return m.deleteErr
+	}
+
+	m.deleted = append(m.deleted, sessID)
+	return nil
+}
+
+func (m *mockSessionsRepo) Headers() ([]session.Header, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.headersCallsCount++
+
+	return m.headers, m.headersErr
+}
+
+func (m *mockSessionsRepo) deleteAttemptCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return len(m.deleteAttempts)
+}
+
+func (m *mockSessionsRepo) headersCalls() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.headersCallsCount
+}
+
+func oldHeader(id session.ID, updatedAt time.Time) session.Header {
+	return session.NewHeader(id, 0, 0, updatedAt, updatedAt, "test-profile", nil)
+}
+
+func newCleaner(sessRepo *mockSessionsRepo) *session.SessionsCleaner {
+	return session.NewSessionsCleaner(sessRepo, slog.New(slog.DiscardHandler))
 }
 
 func TestClean_DeletesDeprecatedSessions(t *testing.T) {

@@ -1,11 +1,11 @@
 package task
 
 import (
+	"ard/internal/agent"
 	"ard/internal/profile"
 	"ard/internal/types"
 	"errors"
 	"slices"
-	"time"
 )
 
 const Required = "required"
@@ -18,11 +18,6 @@ var (
 )
 
 type ValidationError types.ValidationError
-
-type Cron interface {
-	NextTime() time.Duration
-	Expression() string
-}
 
 type Repo interface {
 	All() (map[string]Config, error)
@@ -86,7 +81,7 @@ func applyPatch(cfg Config, patch Patch) Config {
 	return cfg
 }
 
-func validateConfig(cfg Config, cronFactory func(string) (Cron, error)) error {
+func validateConfig(cfg Config, cronFactory func(string) (agent.Cron, error)) error {
 	problems := make(map[string]string)
 	if cfg.Name == "" {
 		problems["name"] = Required

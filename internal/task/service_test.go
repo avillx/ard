@@ -1,6 +1,7 @@
 package task_test
 
 import (
+	"ard/internal/agent"
 	"ard/internal/profile"
 	"ard/internal/task"
 	"ard/internal/types"
@@ -42,8 +43,8 @@ func (c *stubCron) NextTime() time.Duration {
 
 func (c *stubCron) Expression() string { return c.expr }
 
-func okCronFactory(d time.Duration) func(string) (task.Cron, error) {
-	return func(expr string) (task.Cron, error) {
+func okCronFactory(d time.Duration) func(string) (agent.Cron, error) {
+	return func(expr string) (agent.Cron, error) {
 		return &stubCron{next: d, expr: expr}, nil
 	}
 }
@@ -217,7 +218,7 @@ func newService(
 	repo task.Repo,
 	profiles profile.Repo,
 	exec task.Executor,
-	cronFactory func(string) (task.Cron, error),
+	cronFactory func(string) (agent.Cron, error),
 ) *task.Service {
 	t.Helper()
 
@@ -282,7 +283,7 @@ func TestValidate_UnknownRecipient(t *testing.T) {
 
 func TestValidate_BadCronOnAdd(t *testing.T) {
 	repo := newRepoStub()
-	badCronFactory := func(string) (task.Cron, error) { return nil, task.ErrCron }
+	badCronFactory := func(string) (agent.Cron, error) { return nil, task.ErrCron }
 	svc := newService(t, repo, newProfileRepoStub("agent-a"), newExecutorStub(), badCronFactory)
 
 	err := svc.Add(validTask("task"))
@@ -297,7 +298,7 @@ func TestValidate_BadCronOnAdd(t *testing.T) {
 func TestValidate_BadCronOnPatch(t *testing.T) {
 	repo := newRepoStub()
 	repo.seed(validTask("task"))
-	badCronFactory := func(string) (task.Cron, error) { return nil, task.ErrCron }
+	badCronFactory := func(string) (agent.Cron, error) { return nil, task.ErrCron }
 	svc := newService(t, repo, newProfileRepoStub("agent-a"), newExecutorStub(), badCronFactory)
 
 	err := svc.Patch("task", task.Patch{Reglament: new("bad")})
@@ -402,7 +403,7 @@ func TestPlannedTask_RunsWithoutSaves(t *testing.T) {
 	repo.seed(cfg)
 
 	exec := newExecutorStub()
-	factory := func(expr string) (task.Cron, error) {
+	factory := func(expr string) (agent.Cron, error) {
 		calls := 0
 		return &stubCron{
 			nextFn: func() time.Duration {

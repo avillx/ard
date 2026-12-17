@@ -1,35 +1,60 @@
 package logging
 
 import (
+	"ard/internal/agent"
 	"ard/internal/files"
 	"bytes"
+	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"sync"
+	"time"
 )
 
 const (
-	AgentLogFile = "sys.log"
-	logFilePerm  = 0o640
+	AgentLogFile            = "sys.log"
+	logFilePerm             = 0o640
+	maintenceCronExpression = "0 12/2 * * *"
 )
 
-var _ io.Writer = (*LogFile)(nil)
+var _ io.Writer = (*MaintainedLogFile)(nil)
 
-type LogFile struct {
-	storage  files.OpenFileStorage
-	fileName string
+type MaintainedLogFile struct {
+	storage            files.OpenFileStorage
+	fileName           string
+	maintenceScheduler agent.Cron
+	maxLines           int
+
+	// this logger is expected as core logger
+	// over LogFile. That created for flush logs for files only
+	logger *slog.Logger
 
 	mu sync.Mutex
 }
 
-func NewLogFile(storage files.OpenFileStorage) *LogFile {
-	return &LogFile{
-		storage:  storage,
-		fileName: AgentLogFile,
+func NewMaintainedLogFile(
+	storage files.OpenFileStorage,
+	maxLines int,
+	cronFactory agent.CronFactory,
+	logger *slog.Logger,
+) (*MaintainedLogFile, error) {
+
+	schedulder, err := cronFactory(maintenceCronExpression)
+	if err != nil {
+		return nil, err
 	}
+
+	return &MaintainedLogFile{
+		storage:            storage,
+		fileName:           AgentLogFile,
+		maintenceScheduler: schedulder,
+		maxLines:           maxLines,
+		logger:             logger,
+	}, nil
 }
 
-func (s *LogFile) Write(p []byte) (int, error) {
+func (s *MaintainedLogFile) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -42,7 +67,22 @@ func (s *LogFile) Write(p []byte) (int, error) {
 	return f.Write(p)
 }
 
-func (s *LogFile) Trim(maxLines int) error {
+func (s *MaintainedLogFile) Run(ctx context.Context) {
+
+	for {
+		select {
+		case <-time.After(s.maintenceScheduler.NextTime()):
+			if err := s.Trim(); err != nil {
+				s.logger.Error("log file", "error", err)
+			}
+		case <-ctx.Done():
+			return
+		}
+
+	}
+}
+
+func (s *MaintainedLogFile) Trim() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -59,11 +99,11 @@ func (s *LogFile) Trim(maxLines int) error {
 	linesCount := bytes.Count(data, []byte{'\n'})
 
 	// no need to truncate
-	if linesCount < maxLines {
+	if linesCount < s.maxLines {
 		return nil
 	}
 
-	truncation := linesCount - maxLines
+	truncation := linesCount - s.maxLines
 	idx := 0
 	lines := bytes.SplitN(data, []byte{'\n'}, truncation+1)
 	for _, line := range lines[:truncation] {

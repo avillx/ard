@@ -1,8 +1,8 @@
 package server
 
 import (
+	"ard/internal/agent"
 	"ard/internal/chat"
-	"ard/internal/cleanup"
 	"ard/internal/cron"
 	"ard/internal/files"
 	"ard/internal/hooks"
@@ -40,7 +40,6 @@ type Server struct {
 	ToolSvc           *tools.Service
 	ProfileSvc        *profile.Service
 	SessSvc           *session.Service
-	CleanupSvc        *cleanup.Service
 	MCPSvc            *mcp.Service
 	ActivitySvc       *memory.ActivityService
 	ChatSvc           *chat.Service
@@ -50,6 +49,8 @@ type Server struct {
 	MemoryFiles       *files.MemoryFiles
 	ActivityFiles     *files.ActivityFiles
 	ProfileFiles      *files.ProfileFiles
+	SessionsCleaner   *session.SessionsCleaner
+	LogFileMaintence  *logging.MaintainedLogFile
 }
 
 //nolint:funlen // Is a long DI
@@ -76,11 +77,19 @@ func New(
 		return nil, err
 	}
 
+	maintainedLogFile, err := logging.NewMaintainedLogFile(
+		fileStorage,
+		maxLogLines,
+		cronFactory,
+		logger,
+	)
+	if err != nil {
+		return nil, err
+	}
 	// wraps common handler to intercept logs and sink in into agent available file
-	logFile := logging.NewLogFile(fileStorage)
 	fileHandler := logging.WithAgentLog(
 		logger.Handler(),
-		logFile,
+		maintainedLogFile,
 	)
 
 	// Override logger with handler that flush logs in agent readable file
@@ -132,18 +141,9 @@ func New(
 	)
 	profileSvc.AttachSyncer(sessSvc)
 
-	cleanupSvc, err := cleanup.NewService(
-		cleanup.Config{
-			MaxLogLines:     maxLogLines,
-			SessRetention:   sessRetention,
-			CleanUpInterval: cleanUpInterval,
-		},
-		cleanup.NewSessionsCleaner(sessFiles, logger),
-		logFile,
-		logger,
-	)
+	SessionsCleaner, err := session.NewSessionsCleaner(sessFiles, sessRetention, cronFactory, logger)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("session cleaner bad cron: %w", err)
 	}
 
 	// MCP service
@@ -230,7 +230,8 @@ func New(
 		ToolSvc:           toolSvc,
 		ProfileSvc:        profileSvc,
 		SessSvc:           sessSvc,
-		CleanupSvc:        cleanupSvc,
+		SessionsCleaner:   SessionsCleaner,
+		LogFileMaintence:  maintainedLogFile,
 		MCPSvc:            mcpSvc,
 		ActivitySvc:       activitySvc,
 		TaskSvc:           taskSvc,
@@ -264,7 +265,7 @@ func buildTaskService(
 	taskSvc, err := task.NewService(
 		taskRepo,
 		executor,
-		func(s string) (task.Cron, error) { return cron.NewRobfigCron(s) },
+		cronFactory,
 		profileSvc,
 		logger,
 	)
@@ -348,8 +349,10 @@ func buildSentinels(
 
 func (s *Server) Run(ctx context.Context) {
 	go s.TMPFiles.Run(ctx)
-	go s.CleanupSvc.Run(ctx)
+	go s.LogFileMaintence.Run(ctx)
 	for _, sent := range s.Sentinels {
 		go sent.Run(ctx)
 	}
 }
+
+func cronFactory(expression string) (agent.Cron, error) { return cron.NewRobfigCron(expression) }

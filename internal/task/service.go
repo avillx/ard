@@ -1,6 +1,7 @@
 package task
 
 import (
+	"ard/internal/agent"
 	"ard/internal/profile"
 	"ard/internal/types"
 	"context"
@@ -29,7 +30,7 @@ type Service struct {
 	repo        Repo
 	runtimes    map[string]*taskRuntime
 	executor    Executor
-	cronFactory func(string) (Cron, error)
+	cronFactory agent.CronFactory
 	profilesSvc *profile.Service
 	logger      *slog.Logger
 }
@@ -37,7 +38,7 @@ type Service struct {
 func NewService(
 	repo Repo,
 	executor Executor,
-	cronFactory func(string) (Cron, error),
+	cronFactory agent.CronFactory,
 	profilesSvc *profile.Service,
 	logger *slog.Logger,
 ) (*Service, error) {
@@ -172,7 +173,7 @@ func (s *Service) start(cfg Config) error {
 	return nil
 }
 
-func runLoop(ctx context.Context, cron Cron, cfg Config, onExecute func(context.Context, Config)) {
+func runLoop(ctx context.Context, cron agent.Cron, cfg Config, onExecute func(context.Context, Config)) {
 	for {
 		select {
 		case <-ctx.Done():
