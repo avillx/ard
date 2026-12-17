@@ -50,6 +50,7 @@ func (c *SessionsCleaner) Clean(retention time.Duration) error {
 			c.logger.Info("broken sessions finded")
 			c.handleBrokenSessions(brokenHeadersErr)
 		}
+		return err
 	}
 
 	c.eliminateDepricatedSessions(retention, headers)
@@ -100,7 +101,7 @@ func (c *SessionsCleaner) Run(ctx context.Context) {
 			return
 		case <-time.After(c.maintenceScheduler.NextTime()):
 			if err := c.Clean(c.sessRetention); err != nil {
-				c.logger.ErrorContext(ctx, "session cleaner", "error", err)
+				c.logger.ErrorContext(ctx, "clean session", "error", err)
 			}
 		}
 	}

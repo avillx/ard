@@ -8,8 +8,6 @@ import (
 	"slices"
 )
 
-const Required = "required"
-
 var (
 	ErrTaskNotExist      = errors.New("task is not exist")
 	ErrTaskExist         = errors.New("task already exist")

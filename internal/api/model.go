@@ -33,7 +33,7 @@ func (h *providerHandler) DeleteProvider(_ http.ResponseWriter, r *http.Request)
 
 	if err := h.providerSvc.DeleteProvider(providerID); err != nil {
 		if errors.Is(err, model.ErrProviderNotExist) {
-			return NewInvalidRequest(err)
+			return NewNotFound("provider is already not exist")
 		}
 		return NewInternalError(err)
 	}
@@ -46,7 +46,7 @@ func (h *providerHandler) GetProvider(_ http.ResponseWriter, r *http.Request) Re
 	cfg, err := h.providerSvc.GetProvider(providerID)
 	if err != nil {
 		if errors.Is(err, model.ErrProviderNotExist) {
-			return NewInvalidRequest(err)
+			return NewNotFound("provider is not exist")
 		}
 		return NewInternalError(err)
 	}
@@ -64,7 +64,7 @@ func (h *providerHandler) UpdateProvider(_ http.ResponseWriter, r *http.Request)
 
 	if err := h.providerSvc.UpdateProvider(providerID, patch); err != nil {
 		if errors.Is(err, model.ErrProviderNotExist) {
-			return NewInvalidRequest(err)
+			return NewNotFound("can't update, provider is not exist")
 		}
 		return NewInternalError(err)
 	}
@@ -100,7 +100,7 @@ func (h *providerHandler) SetModel(_ http.ResponseWriter, r *http.Request) Respo
 		case errors.Is(err, model.ErrEmptyModelName):
 			return NewBadRequest("empty model name")
 		case errors.Is(err, model.ErrProviderNotExist):
-			return NewBadRequest("provider is not exist")
+			return NewNotFound("provider is not exist")
 		case errors.Is(err, model.ErrUnsupportedAPI):
 			return NewBadRequest("api is not supported")
 		default:
@@ -122,7 +122,7 @@ func (h *providerHandler) DeleteModel(_ http.ResponseWriter, r *http.Request) Re
 
 	if err := h.providerSvc.DeleteModel(providerID, string(modelNameData)); err != nil {
 		if errors.Is(err, model.ErrProviderNotExist) {
-			return NewBadRequest("provider is not exist")
+			return NewNotFound("provider is not exist")
 		}
 		return NewInternalError(err)
 	}

@@ -47,16 +47,8 @@ func (r *FileSystemToolServer) Instruction() string {
 
 func mapErrs(err error) error {
 	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
-		return agent.NewAgentMistakeErrorf("path %s is not found, ensure path existence", pathErr.Path)
-	}
-	if errors.Is(err, fs.ErrPermission) {
-		return agent.NewAgentMistakeError(err.Error())
-	}
-	if errors.Is(err, fs.ErrExist) {
-		return agent.NewAgentMistakeError(err.Error())
-	}
-	if errors.Is(err, fs.ErrNotExist) {
-		return agent.NewAgentMistakeError(err.Error())
+		// PathError has aleady path and explanation
+		return agent.NewAgentMistakeError(pathErr.Error())
 	}
 	return err
 }

@@ -13,34 +13,6 @@ import (
 	"sync"
 )
 
-var _ runtime.CompletionHook = (*OnlyValidMemoryFrontmatterHook)(nil)
-
-type OnlyValidMemoryFrontmatterHook struct {
-	indexer agent.MemoryIndexer
-}
-
-func (h *OnlyValidMemoryFrontmatterHook) Apply(
-	_ context.Context,
-	c *agent.Completion,
-) (*agent.Completion, error) {
-	if !c.Done {
-		return c, nil
-	}
-
-	if _, err := h.indexer.MemoryIndex(); err != nil {
-		if joinedErrs, ok := err.(interface{ Unwrap() []error }); ok {
-			var sb strings.Builder
-			for _, e := range joinedErrs.Unwrap() {
-				sb.WriteString(e.Error())
-			}
-			c.Done = false
-			return c, agent.NewAgentMistakeError(sb.String())
-		}
-	}
-
-	return c, nil
-}
-
 type todoStorage interface {
 	List(session.ID) []todo.Item
 }

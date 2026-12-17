@@ -17,7 +17,7 @@ func (h *sessionHandler) Get(_ http.ResponseWriter, r *http.Request) Response {
 	sess, err := h.sessSvc.Session(sessID)
 	if err != nil {
 		if errors.Is(err, session.ErrSessionNotExist) {
-			return NewBadRequest("session is not exist")
+			return NewInvalidRequest(err)
 		}
 		return NewInternalError(err)
 	}
@@ -83,7 +83,7 @@ func (h *sessionHandler) Delete(_ http.ResponseWriter, r *http.Request) Response
 
 	if err := h.sessSvc.Delete(sessID); err != nil {
 		if errors.Is(err, session.ErrSessionNotExist) {
-			return NewNotFound("session is not exist")
+			return NewInvalidRequest(err)
 		}
 		return NewInternalError(err)
 	}

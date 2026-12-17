@@ -68,11 +68,11 @@ func (f *MemoryFiles) MemoryIndex() (map[string]string, error) {
 		}](data)
 		if err != nil {
 			f.logger.Error("resolve frontmatter", "path", p, "error", err)
+			index[filepath.Clean(p)] = fmt.Sprintf("Has broken frontmatter: %v", err)
 			return nil
 		}
 
 		index[filepath.Clean(p)] = hook.Hook
-
 		return nil
 	})
 	if err != nil {

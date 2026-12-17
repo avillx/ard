@@ -190,7 +190,8 @@ func resolveToolServers(
 ) ([]agent.ToolServer, error) {
 	toolServers, err := reg.ToolServers(p.ToolServers()...)
 	if err != nil {
-		if err := distillErrToolNotExist(fmt.Sprintf("agent %s", err), err, logger); err != nil {
+		loggerWithProfile := logger.With("profile", p.ID())
+		if err := distillErrToolNotExist(err, loggerWithProfile); err != nil {
 			return nil, err
 		}
 	}
@@ -205,11 +206,11 @@ func extractTools(toolServers []agent.ToolServer) []agent.Tool {
 	return toolKit
 }
 
-func distillErrToolNotExist(msg string, err error, logger *slog.Logger) error {
+func distillErrToolNotExist(err error, logger *slog.Logger) error {
 	errWrapper, ok := err.(interface{ Unwrap() []error })
 	if !ok {
 		if errors.Is(err, agent.ErrToolServerIsNotExist) {
-			logger.Warn(msg, "error", err)
+			logger.Warn("profile contain unexisted tools", "error", err)
 			return nil
 		}
 		return err
@@ -218,11 +219,11 @@ func distillErrToolNotExist(msg string, err error, logger *slog.Logger) error {
 	var unExpectedErrs []error
 	for _, werr := range errWrapper.Unwrap() {
 		if errors.Is(werr, agent.ErrToolServerIsNotExist) {
-			logger.Warn(msg, "error", werr)
+			logger.Warn("profile contain unexisted tools", "error", werr)
 			continue
 		}
 
-		unExpectedErrs = append(unExpectedErrs, err)
+		unExpectedErrs = append(unExpectedErrs, werr)
 	}
 	return errors.Join(unExpectedErrs...)
 }

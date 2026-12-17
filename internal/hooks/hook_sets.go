@@ -1,7 +1,6 @@
 package hooks
 
 import (
-	"ard/internal/agent"
 	"ard/internal/files"
 	"ard/internal/logging"
 	"path/filepath"
@@ -11,7 +10,6 @@ const _24kb = 24 * 1024
 
 func NewAgentHooks(
 	todoStorage todoStorage,
-	indexer agent.MemoryIndexer,
 	r Replcaer,
 ) ([]any, error) {
 	agentFileAccessHook, err := newAgentFileAccessHook()
@@ -28,7 +26,6 @@ func NewAgentHooks(
 		agentFileAccessHook,
 		shellHook,
 		NewUndoneTodoHook(todoStorage),
-		&OnlyValidMemoryFrontmatterHook{indexer: indexer},
 		&ContentSizeLimitHook{limitBytes: _24kb},
 		&NeverReadSecretsHook{r},
 		&NeverToolCallSecretsHook{r},

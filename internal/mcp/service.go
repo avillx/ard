@@ -44,9 +44,7 @@ func NewService(
 		servers:       make(map[ServerID]Server),
 	}
 
-	if err := svc.load(ctx); err != nil {
-		return nil, err
-	}
+	svc.load(ctx)
 
 	return svc, nil
 }
@@ -102,13 +100,13 @@ func (s *Service) Reload(ctx context.Context) error {
 	return nil
 }
 
-func (s *Service) load(ctx context.Context) error {
+func (s *Service) load(ctx context.Context) {
 	cfgs, err := s.configRepo.Load()
 	if err != nil {
-		return err
+		s.logger.ErrorContext(ctx, "mcp servers is not loaded", "error", err)
+		return
 	}
 	s.connectServers(ctx, cfgs)
-	return nil
 }
 
 func (s *Service) connectServers(ctx context.Context, cfgs map[ServerID]ServerGatewayConfig) {

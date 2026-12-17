@@ -251,7 +251,7 @@ func (s *ActivityService) applyConfig(cfg ActivityConfig) error {
 }
 
 func (s *ActivityService) SaveConfig(cfg ActivityConfig) error {
-	_, err := s.modelRepo.Get(s.modelName)
+	_, err := s.modelRepo.Get(cfg.ModelName)
 	if err != nil {
 		return err
 	}
