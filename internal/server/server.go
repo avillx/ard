@@ -59,7 +59,6 @@ func New(
 	datapath string,
 	maxLogLines int,
 	sessRetention time.Duration,
-	cleanUpInterval time.Duration,
 	agentShell string,
 	agentShellAttributes []string,
 	logger *slog.Logger,
@@ -141,7 +140,7 @@ func New(
 	)
 	profileSvc.AttachSyncer(sessSvc)
 
-	SessionsCleaner, err := session.NewSessionsCleaner(sessFiles, sessRetention, cronFactory, logger)
+	sessionsCleaner, err := session.NewSessionsCleaner(sessFiles, sessRetention, cronFactory, logger)
 	if err != nil {
 		return nil, fmt.Errorf("session cleaner bad cron: %w", err)
 	}
@@ -230,7 +229,7 @@ func New(
 		ToolSvc:           toolSvc,
 		ProfileSvc:        profileSvc,
 		SessSvc:           sessSvc,
-		SessionsCleaner:   SessionsCleaner,
+		SessionsCleaner:   sessionsCleaner,
 		LogFileMaintence:  maintainedLogFile,
 		MCPSvc:            mcpSvc,
 		ActivitySvc:       activitySvc,

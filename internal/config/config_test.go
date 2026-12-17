@@ -101,9 +101,6 @@ func TestNewConfigDefaults(t *testing.T) {
 	if cfg.Port.Value != config.DefaultPort {
 		t.Errorf("Port = %d, want %d", cfg.Port.Value, config.DefaultPort)
 	}
-	if cfg.CleanupInterval.Value != (config.DefaultCleanUpInterval * time.Hour) {
-		t.Errorf("CleanupInterval = %v, want %v", cfg.CleanupInterval.Value, config.DefaultCleanUpInterval*time.Hour)
-	}
 	if cfg.SessRetention.Value != (config.DefaultSessionRetention * time.Hour) {
 		t.Errorf("SessRetention = %v, want %v", cfg.SessRetention.Value, config.DefaultSessionRetention*time.Hour)
 	}
@@ -152,9 +149,6 @@ func TestNewConfigOverrides(t *testing.T) {
 	}
 	if cfg.Port.Value != 9090 {
 		t.Errorf("Port = %d, want 9090", cfg.Port.Value)
-	}
-	if cfg.CleanupInterval.Value != 4*time.Hour {
-		t.Errorf("CleanupInterval = %v, want %v", cfg.CleanupInterval.Value, 4*time.Hour)
 	}
 	if cfg.SessRetention.Value != 720*time.Hour {
 		t.Errorf("SessRetention = %v, want %v", cfg.SessRetention.Value, 720*time.Hour)

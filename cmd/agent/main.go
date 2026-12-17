@@ -57,7 +57,7 @@ func run(ctx context.Context, envs []string) error {
 	// App composing
 	srv, err := server.New(ctx,
 		cfg.Datapath.Value, int(cfg.MaxLogLines.Value), cfg.SessRetention.Value,
-		cfg.CleanupInterval.Value, cfg.AgentShell.Value, cfg.AgentShellAttributes.Value,
+		cfg.AgentShell.Value, cfg.AgentShellAttributes.Value,
 		logger,
 	)
 	if err != nil {

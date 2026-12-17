@@ -25,7 +25,6 @@ type Config struct {
 	LogJSON              *BoolValue
 	Port                 *Int64Value
 	Datapath             *StringValue
-	CleanupInterval      *DurationValue
 	SessRetention        *DurationValue
 	MaxLogLines          *Int64Value
 	AgentShell           *StringValue
@@ -73,11 +72,6 @@ func initConfigValues() *Config {
 			envKey:    "ARD_DATAPATH",
 			required:  true,
 			validator: validateAbsPath,
-		},
-		CleanupInterval: &DurationValue{
-			envKey:       "ARD_CLEAN_UP_INTERVAL",
-			defaultValue: DefaultCleanUpInterval,
-			multiplier:   time.Hour,
 		},
 		SessRetention: &DurationValue{
 			envKey:       "ARD_SESSION_RETENTION",

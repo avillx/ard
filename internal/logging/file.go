@@ -39,7 +39,6 @@ func NewMaintainedLogFile(
 	cronFactory agent.CronFactory,
 	logger *slog.Logger,
 ) (*MaintainedLogFile, error) {
-
 	schedulder, err := cronFactory(maintenceCronExpression)
 	if err != nil {
 		return nil, err
@@ -68,17 +67,15 @@ func (s *MaintainedLogFile) Write(p []byte) (int, error) {
 }
 
 func (s *MaintainedLogFile) Run(ctx context.Context) {
-
 	for {
 		select {
 		case <-time.After(s.maintenceScheduler.NextTime()):
 			if err := s.Trim(); err != nil {
-				s.logger.Error("log file", "error", err)
+				s.logger.ErrorContext(ctx, "log file", "error", err)
 			}
 		case <-ctx.Done():
 			return
 		}
-
 	}
 }
 

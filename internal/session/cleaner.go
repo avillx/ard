@@ -100,7 +100,7 @@ func (c *SessionsCleaner) Run(ctx context.Context) {
 			return
 		case <-time.After(c.maintenceScheduler.NextTime()):
 			if err := c.Clean(c.sessRetention); err != nil {
-				c.logger.Error("session cleaner", "error", err)
+				c.logger.ErrorContext(ctx, "session cleaner", "error", err)
 			}
 		}
 	}
