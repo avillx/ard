@@ -10,16 +10,14 @@ import (
 	"os"
 	"path/filepath"
 
-	fstools "ard/internal/tools/fs"
-
 	doublestar "github.com/bmatcuk/doublestar/v4"
 )
 
 var (
-	readToolName     = (&fstools.ReadTool{}).Name()    //nolint: gochecknoglobals // for tool name consistency
-	editToolName     = (&fstools.EditTool{}).Name()    //nolint: gochecknoglobals // for tool name consistency
-	moveToolName     = (&fstools.MoveTool{}).Name()    //nolint: gochecknoglobals // for tool name consistency
-	writeToolName    = (&fstools.WriteTool{}).Name()   //nolint: gochecknoglobals // for tool name consistency
+	readToolName     = (&tools.ReadTool{}).Name()      //nolint: gochecknoglobals // for tool name consistency
+	editToolName     = (&tools.EditTool{}).Name()      //nolint: gochecknoglobals // for tool name consistency
+	moveToolName     = (&tools.MoveTool{}).Name()      //nolint: gochecknoglobals // for tool name consistency
+	writeToolName    = (&tools.WriteTool{}).Name()     //nolint: gochecknoglobals // for tool name consistency
 	errIsNotFileTool = errors.New("is not file tools") //nolint: gochecknoglobals // for tool name consistency
 )
 

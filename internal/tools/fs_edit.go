@@ -1,9 +1,8 @@
-package fstools
+package tools
 
 import (
 	"ard/internal/agent"
 	"ard/internal/files"
-	"ard/internal/tools"
 	"context"
 	"fmt"
 	"strings"
@@ -40,7 +39,7 @@ func (t *EditTool) Schema() map[string]any {
 }
 
 func (t *EditTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := tools.UnwrapArgs[struct {
+	args, err := UnwrapArgs[struct {
 		Path string `json:"path"`
 		Old  string `json:"old"`
 		New  string `json:"new"`
@@ -69,5 +68,5 @@ func (t *EditTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 		return nil, mapErrs(err)
 	}
 
-	return tools.Result(fmt.Sprintf("edited %s", args.Path)), nil
+	return Result(fmt.Sprintf("edited %s", args.Path)), nil
 }

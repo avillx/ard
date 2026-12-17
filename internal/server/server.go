@@ -19,8 +19,6 @@ import (
 	"ard/internal/subagent"
 	"ard/internal/task"
 	"ard/internal/tools"
-	"ard/internal/tools/shell"
-	"ard/internal/tools/todo"
 	"ard/internal/uuid"
 	"context"
 	"fmt"
@@ -28,8 +26,6 @@ import (
 	"path"
 	"path/filepath"
 	"time"
-
-	fstools "ard/internal/tools/fs"
 )
 
 type Server struct {
@@ -172,7 +168,7 @@ func New(
 
 	// chat service
 	secretReplacer := secrets.NewReplacer(secretSvc)
-	todoStorage := todo.NewInMemoryStore()
+	todoStorage := tools.NewInMemoryStore()
 	memoryFiles := files.NewMemoryFiles(fileStorage, logger)
 	agentHooks, err := hooks.NewAgentHooks(todoStorage, secretReplacer)
 	if err != nil {
@@ -284,20 +280,20 @@ func attachBuildinToolServers(
 	secretSvc *secrets.Service,
 	fileStorage files.FileStorage,
 	skipPatterns []string,
-	todoStorage todo.Store,
+	todoStorage tools.TodoStore,
 	chatExecutor chat.Executor,
 	sessSvc *session.Service,
 	logger *slog.Logger,
 	profileSvc *profile.Service,
 ) error {
-	fsToolSrv, err := fstools.NewFileSystemToolServer(fileStorage, skipPatterns)
+	fsToolSrv, err := tools.NewFileSystemToolServer(fileStorage, skipPatterns)
 	if err != nil {
 		return err
 	}
 	if err := toolSvc.Connect("filesystem", fsToolSrv); err != nil {
 		return err
 	}
-	if err := toolSvc.Connect("todo", todo.NewToolServer(todoStorage)); err != nil {
+	if err := toolSvc.Connect("todo", tools.NewTodoToolServer(todoStorage)); err != nil {
 		return err
 	}
 	if err := toolSvc.Connect("agent", tools.NewCallAgentToolServer(
@@ -307,7 +303,7 @@ func attachBuildinToolServers(
 	)); err != nil {
 		return err
 	}
-	return toolSvc.Connect("shell", shell.NewToolServer(
+	return toolSvc.Connect("shell", tools.NewShellToolServer(
 		datapath,
 		secretSvc,
 		agentShell,

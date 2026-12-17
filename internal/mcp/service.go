@@ -1,7 +1,7 @@
 package mcp
 
 import (
-	"ard/internal/tools"
+	"ard/internal/agent"
 	"context"
 	"fmt"
 	"log/slog"
@@ -21,7 +21,7 @@ type ConfigRepo interface {
 const serverConnectTimeout = 10 * time.Minute
 
 type Service struct {
-	toolSvc       *tools.Service
+	toolRegestry  agent.ToolRegistry
 	configRepo    ConfigRepo
 	logger        *slog.Logger
 	serverFactory func(context.Context, ServerID, ServerGatewayConfig) (Server, error)
@@ -32,12 +32,12 @@ type Service struct {
 
 func NewService(
 	ctx context.Context,
-	toolSvc *tools.Service,
+	toolRegestry agent.ToolRegistry,
 	repo ConfigRepo,
 	logger *slog.Logger,
 ) (*Service, error) {
 	svc := &Service{
-		toolSvc:       toolSvc,
+		toolRegestry:  toolRegestry,
 		configRepo:    repo,
 		logger:        logger.WithGroup("mcp"),
 		serverFactory: NewServer,
@@ -133,7 +133,7 @@ func (s *Service) connectServer(ctx context.Context, id ServerID, cfg ServerGate
 	}
 
 	// connect to tool service
-	if err := s.toolSvc.Connect(string(srv.ID()), srv); err != nil {
+	if err := s.toolRegestry.Connect(string(srv.ID()), srv); err != nil {
 		return fmt.Errorf("mcp: register tools: %w", err)
 	}
 	s.mu.Lock()
@@ -150,7 +150,7 @@ func (s *Service) connectServer(ctx context.Context, id ServerID, cfg ServerGate
 			srv.setErr(err)
 		}
 
-		s.toolSvc.Disconnect(string(srv.ID()))
+		s.toolRegestry.Disconnect(string(srv.ID()))
 
 		logger.InfoContext(ctx, "disconnected")
 	}()

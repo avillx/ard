@@ -1,20 +1,19 @@
-package todo
+package tools
 
 import (
 	"ard/internal/agent"
-	"ard/internal/tools"
 	"context"
 	"fmt"
 	"strings"
 )
 
-type ToolServer struct {
-	*tools.BuildInToolServer
+type TodoToolServer struct {
+	*BuildInToolServer
 }
 
-func NewToolServer(todoStorage Store) *ToolServer {
-	return &ToolServer{
-		BuildInToolServer: tools.NewBuildInToolServer(
+func NewTodoToolServer(todoStorage TodoStore) *TodoToolServer {
+	return &TodoToolServer{
+		BuildInToolServer: NewBuildInToolServer(
 			&CreateTodoTool{Store: todoStorage},
 			&ListTodoTool{Store: todoStorage},
 			&UpdateTodoTool{Store: todoStorage},
@@ -22,7 +21,7 @@ func NewToolServer(todoStorage Store) *ToolServer {
 	}
 }
 
-func (t *ToolServer) Instruction() string {
+func (t *TodoToolServer) Instruction() string {
 	return `## Todo managment:
 When your task is too complex create a plan with todo list and follow it step by step
 Use create_todo to plan steps before starting a multistep task.
@@ -45,7 +44,7 @@ var statusBadge = map[Status]string{ //nolint: gochecknoglobals // no need to cr
 	Declined:   "[-]",
 }
 
-func renderList(items []Item) string {
+func renderList(items []TodoItem) string {
 	if len(items) == 0 {
 		return "_No todos yet._"
 	}
@@ -56,7 +55,7 @@ func renderList(items []Item) string {
 	return sb.String()
 }
 
-type CreateTodoTool struct{ Store Store }
+type CreateTodoTool struct{ Store TodoStore }
 
 func (t *CreateTodoTool) Name() agent.ToolName { return "create_todo" }
 func (t *CreateTodoTool) Description() string  { return "Create one or more todos" }
@@ -78,26 +77,26 @@ func (t *CreateTodoTool) Schema() map[string]any {
 }
 
 func (t *CreateTodoTool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := tools.UnwrapArgs[struct {
+	args, err := UnwrapArgs[struct {
 		Titles []string `json:"titles"`
 	}](rawArgs)
 	if err != nil {
 		return nil, err
 	}
 
-	sessionID := tools.MustSessionID(ctx)
+	sessionID := MustSessionID(ctx)
 
-	items := make([]Item, len(args.Titles))
+	items := make([]TodoItem, len(args.Titles))
 	for i, title := range args.Titles {
-		items[i] = Item{Title: title}
+		items[i] = TodoItem{Title: title}
 	}
 	t.Store.Add(sessionID, items)
 
 	all := t.Store.List(sessionID)
-	return tools.Result("Todos created:\n" + renderList(all)), nil
+	return Result("Todos created:\n" + renderList(all)), nil
 }
 
-type UpdateTodoTool struct{ Store Store }
+type UpdateTodoTool struct{ Store TodoStore }
 
 func (t *UpdateTodoTool) Name() agent.ToolName { return "update_todo" }
 func (t *UpdateTodoTool) Description() string  { return "Update a todo's status by ID" }
@@ -121,7 +120,7 @@ func (t *UpdateTodoTool) Schema() map[string]any {
 }
 
 func (t *UpdateTodoTool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := tools.UnwrapArgs[struct {
+	args, err := UnwrapArgs[struct {
 		ID     int    `json:"id"`
 		Status Status `json:"status"`
 	}](rawArgs)
@@ -129,7 +128,7 @@ func (t *UpdateTodoTool) Call(ctx context.Context, rawArgs agent.ToolArguments) 
 		return nil, err
 	}
 
-	sessionID := tools.MustSessionID(ctx)
+	sessionID := MustSessionID(ctx)
 
 	if err := t.Store.Update(sessionID, args.ID, args.Status); err != nil {
 		return nil, err
@@ -138,10 +137,10 @@ func (t *UpdateTodoTool) Call(ctx context.Context, rawArgs agent.ToolArguments) 
 	all := t.Store.List(sessionID)
 
 	resulMessage := fmt.Sprintf("Todo #%d updated to **%s**:\n%s", args.ID, args.Status, renderList(all))
-	return tools.Result(resulMessage), nil
+	return Result(resulMessage), nil
 }
 
-type ListTodoTool struct{ Store Store }
+type ListTodoTool struct{ Store TodoStore }
 
 func (t *ListTodoTool) Name() agent.ToolName { return "list_todo" }
 func (t *ListTodoTool) Description() string {
@@ -156,8 +155,8 @@ func (t *ListTodoTool) Schema() map[string]any {
 }
 
 func (t *ListTodoTool) Call(ctx context.Context, _ agent.ToolArguments) ([]agent.ContentPart, error) {
-	sessionID := tools.MustSessionID(ctx)
+	sessionID := MustSessionID(ctx)
 
 	items := t.Store.List(sessionID)
-	return tools.Result("**Todo list:**\n" + renderList(items)), nil
+	return Result("**Todo list:**\n" + renderList(items)), nil
 }

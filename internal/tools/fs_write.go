@@ -1,9 +1,8 @@
-package fstools
+package tools
 
 import (
 	"ard/internal/agent"
 	"ard/internal/files"
-	"ard/internal/tools"
 	"context"
 	"fmt"
 )
@@ -48,7 +47,7 @@ e.g. 'shared/project-x/README.md', 'shared/non/exist/path/README.md'`,
 }
 
 func (t *WriteTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := tools.UnwrapArgs[struct {
+	args, err := UnwrapArgs[struct {
 		Path    string    `json:"path"`
 		Content string    `json:"content"`
 		Mode    WriteMode `json:"mode"`
@@ -75,7 +74,7 @@ func (t *WriteTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agen
 		}
 
 		msg := fmt.Sprintf("%d bytes appened to %s", len(data), args.Path)
-		return tools.Result(msg), nil
+		return Result(msg), nil
 	}
 
 	if err := t.storage.WriteFile(args.Path, data, files.ModeFilePerm); err != nil {
@@ -83,5 +82,5 @@ func (t *WriteTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agen
 	}
 
 	msg := fmt.Sprintf("wrote %d bytes to %s", len(data), args.Path)
-	return tools.Result(msg), nil
+	return Result(msg), nil
 }

@@ -1,9 +1,8 @@
-package fstools
+package tools
 
 import (
 	"ard/internal/agent"
 	"ard/internal/files"
-	"ard/internal/tools"
 	"context"
 	"fmt"
 )
@@ -35,7 +34,7 @@ func (t *MoveTool) Schema() map[string]any {
 }
 
 func (t *MoveTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := tools.UnwrapArgs[struct {
+	args, err := UnwrapArgs[struct {
 		Src string `json:"src"`
 		Dst string `json:"dst"`
 	}](rawArgs)
@@ -48,5 +47,5 @@ func (t *MoveTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 	}
 
 	msg := fmt.Sprintf("moved %s → %s", args.Src, args.Dst)
-	return tools.Result(msg), nil
+	return Result(msg), nil
 }

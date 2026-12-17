@@ -6,7 +6,7 @@ import (
 	"ard/internal/prompt"
 	"ard/internal/runtime"
 	"ard/internal/session"
-	"ard/internal/tools/todo"
+	"ard/internal/tools"
 	"context"
 	"fmt"
 	"strings"
@@ -14,7 +14,7 @@ import (
 )
 
 type todoStorage interface {
-	List(session.ID) []todo.Item
+	List(session.ID) []tools.TodoItem
 }
 
 const maxIncomplitedTodoAttempts = 3
@@ -73,10 +73,10 @@ func (h *UndoneTodoHook) Apply(
 	return c, nil
 }
 
-func (h *UndoneTodoHook) extractUndoneTodos(sessID session.ID) []todo.Item {
-	var undoneTodos []todo.Item
+func (h *UndoneTodoHook) extractUndoneTodos(sessID session.ID) []tools.TodoItem {
+	var undoneTodos []tools.TodoItem
 	for _, item := range h.storage.List(sessID) {
-		if item.Status != todo.Done && item.Status != todo.Declined {
+		if item.Status != tools.Done && item.Status != tools.Declined {
 			undoneTodos = append(undoneTodos, item)
 		}
 	}
@@ -104,7 +104,7 @@ func (h *UndoneTodoHook) isAgentCantHandle(sessID session.ID) bool {
 	return h.attemptCounter[sessID] >= maxIncomplitedTodoAttempts
 }
 
-func todoToList(todoItems []todo.Item) string {
+func todoToList(todoItems []tools.TodoItem) string {
 	var b strings.Builder
 	for _, t := range todoItems {
 		fmt.Fprintf(&b, "%s\n", t.String())

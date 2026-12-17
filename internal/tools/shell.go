@@ -1,8 +1,7 @@
-package shell
+package tools
 
 import (
 	"ard/internal/agent"
-	"ard/internal/tools"
 	"bytes"
 	"cmp"
 	"context"
@@ -31,18 +30,18 @@ type SecretsSource interface {
 	All() map[string]string
 }
 
-type ToolServer struct {
-	*tools.BuildInToolServer
+type ShellToolServer struct {
+	*BuildInToolServer
 
 	instruction string
 }
 
-func NewToolServer(
+func NewShellToolServer(
 	cwd string,
 	secretsSource SecretsSource,
 	shell string,
 	shellAttributes []string,
-) *ToolServer {
+) *ShellToolServer {
 	if shell == "" {
 		shell = defaultShell
 	}
@@ -51,10 +50,10 @@ func NewToolServer(
 		shellAttributes = defaultShellAttributes
 	}
 
-	return &ToolServer{
+	return &ShellToolServer{
 		instruction: renderInstruction(rt.GOOS, shell),
-		BuildInToolServer: tools.NewBuildInToolServer(
-			&Tool{
+		BuildInToolServer: NewBuildInToolServer(
+			&ShellTool{
 				secretsSource:   secretsSource,
 				cwd:             cwd,
 				shell:           shell,
@@ -64,7 +63,7 @@ func NewToolServer(
 	}
 }
 
-func (t *ToolServer) Instruction() string {
+func (t *ShellToolServer) Instruction() string {
 	return t.instruction
 }
 
@@ -81,29 +80,29 @@ func renderInstruction(os, shell string) string {
 - For file operations use specialized tools (read,write,edit,find,move), not a shell`
 }
 
-var _ agent.Tool = (*Tool)(nil)
+var _ agent.Tool = (*ShellTool)(nil)
 
-type Tool struct {
+type ShellTool struct {
 	secretsSource   SecretsSource
 	cwd             string
 	shell           string
 	shellAttributes []string
 }
 
-func (t *Tool) Name() agent.ToolName {
+func (t *ShellTool) Name() agent.ToolName {
 	return "shell"
 }
 
 // TimeOut this is edge timeout, sets in runtime.
-func (t *Tool) TimeOut() time.Duration {
+func (t *ShellTool) TimeOut() time.Duration {
 	return shellToolTimeout
 }
 
-func (t *Tool) Description() string {
+func (t *ShellTool) Description() string {
 	return "access to shell"
 }
 
-func (t *Tool) Schema() map[string]any {
+func (t *ShellTool) Schema() map[string]any {
 	return map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -126,8 +125,8 @@ func (t *Tool) Schema() map[string]any {
 
 const waitDelayAfterShellExit = 5 * time.Second
 
-func (t *Tool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := tools.UnwrapArgs[struct {
+func (t *ShellTool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
+	args, err := UnwrapArgs[struct {
 		Command string `json:"command"`
 		Timeout int    `json:"timeout,omitempty"`
 		Cwd     string `json:"cwd,omitempty"`
@@ -165,7 +164,7 @@ func (t *Tool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.C
 	cmd.Stderr = &output
 
 	if err := cmd.Start(); err != nil {
-		return tools.Result(fmt.Sprintf("Error starting command: %s", err)), err
+		return Result(fmt.Sprintf("Error starting command: %s", err)), err
 	}
 
 	pg, err := createProcessGroup(cmd.Process)
@@ -173,7 +172,7 @@ func (t *Tool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.C
 		// Successfully started the child but couldn't install it in its own
 		// process group: clean it up before bailing out.
 		reapSpawnedChild(cmd, pg)
-		return tools.Result(fmt.Sprintf("Error creating process group: %s", err)), err
+		return Result(fmt.Sprintf("Error creating process group: %s", err)), err
 	}
 
 	//
@@ -207,7 +206,7 @@ func (t *Tool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.C
 	}
 
 	formattedOutput := formatCommandOutput(ctx, cmdErr, output.String(), to)
-	return tools.Result(formattedOutput), nil
+	return Result(formattedOutput), nil
 }
 
 func resolveCWD(defaultCWD, providedCWD string) (string, error) {
@@ -270,8 +269,8 @@ func reapSpawnedChild(cmd *exec.Cmd, pg *processGroup) {
 }
 
 func metadataToEnv(ctx context.Context) []string {
-	profileID := tools.MustProfileID(ctx)
-	sessionID := tools.MustSessionID(ctx)
+	profileID := MustProfileID(ctx)
+	sessionID := MustSessionID(ctx)
 
 	return []string{
 		fmt.Sprintf("ARD_AGENT_PROFILE_ID=%s", profileID),

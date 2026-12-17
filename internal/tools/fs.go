@@ -1,17 +1,16 @@
-package fstools
+package tools
 
 import (
 	"ard/internal/agent"
 	"ard/internal/files"
 	"ard/internal/prompt"
-	"ard/internal/tools"
 	"bytes"
 	"errors"
 	"io/fs"
 )
 
 type FileSystemToolServer struct {
-	*tools.BuildInToolServer
+	*BuildInToolServer
 
 	storage files.FileStorage
 }
@@ -27,7 +26,7 @@ func NewFileSystemToolServer(storage files.FileStorage, skipPatterns []string) (
 		return nil, err
 	}
 
-	ts := tools.NewBuildInToolServer(
+	ts := NewBuildInToolServer(
 		readTool,
 		findTool,
 		&EditTool{storage: storage},

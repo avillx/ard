@@ -4,13 +4,12 @@ import (
 	"ard/internal/agent"
 	"ard/internal/runtime"
 	"ard/internal/tools"
-	"ard/internal/tools/shell"
 	"context"
 	"fmt"
 	"regexp"
 )
 
-var shellToolName = (&shell.Tool{}).Name() //nolint: gochecknoglobals // for tool name consistency
+var shellToolName = (&tools.ShellTool{}).Name() //nolint: gochecknoglobals // for tool name consistency
 
 type ShellPattern interface {
 	Match(string) bool

@@ -1,4 +1,4 @@
-package todo
+package tools
 
 import (
 	"ard/internal/session"
@@ -10,27 +10,27 @@ import (
 const todoTTL = 1 * time.Hour
 
 // Store manages todos per session+agent scope.
-type Store interface {
-	Add(session.ID, []Item)
+type TodoStore interface {
+	Add(session.ID, []TodoItem)
 	Update(session.ID, int, Status) error
-	List(session.ID) []Item
+	List(session.ID) []TodoItem
 }
 
-type Item struct {
+type TodoItem struct {
 	ID     int
 	Title  string
 	Status Status
 }
 
-func (i *Item) String() string {
+func (i *TodoItem) String() string {
 	return fmt.Sprintf("%d. - %s %s", i.ID, statusBadge[i.Status], i.Title)
 }
 
-var _ Store = (*InMemoryStore)(nil)
+var _ TodoStore = (*InMemoryStore)(nil)
 
 // InMemoryStore is a simple thread-safe in-memory Store.
 type InMemoryStore struct {
-	todos       map[session.ID][]Item
+	todos       map[session.ID][]TodoItem
 	cleanTimers map[session.ID]*time.Timer
 
 	mu sync.Mutex
@@ -38,12 +38,12 @@ type InMemoryStore struct {
 
 func NewInMemoryStore() *InMemoryStore {
 	return &InMemoryStore{
-		todos:       map[session.ID][]Item{},
+		todos:       map[session.ID][]TodoItem{},
 		cleanTimers: map[session.ID]*time.Timer{},
 	}
 }
 
-func (s *InMemoryStore) Add(sessID session.ID, items []Item) {
+func (s *InMemoryStore) Add(sessID session.ID, items []TodoItem) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -74,13 +74,13 @@ func (s *InMemoryStore) Update(sessID session.ID, todoID int, status Status) err
 	return nil
 }
 
-func (s *InMemoryStore) List(sessID session.ID) []Item {
+func (s *InMemoryStore) List(sessID session.ID) []TodoItem {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.touchTimer(sessID)
 
-	items := make([]Item, len(s.todos[sessID]))
+	items := make([]TodoItem, len(s.todos[sessID]))
 	copy(items, s.todos[sessID])
 
 	return items

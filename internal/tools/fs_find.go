@@ -1,9 +1,8 @@
-package fstools
+package tools
 
 import (
 	"ard/internal/agent"
 	"ard/internal/files"
-	"ard/internal/tools"
 	"bytes"
 	"context"
 	"fmt"
@@ -61,7 +60,7 @@ func (t *FindTool) Schema() map[string]any {
 }
 
 func (t *FindTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := tools.UnwrapArgs[struct {
+	args, err := UnwrapArgs[struct {
 		Glob  string  `json:"glob"`
 		Regex *string `json:"regex"`
 	}](rawArgs)
@@ -77,7 +76,7 @@ func (t *FindTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 
 	if args.Regex == nil {
 		repr := strings.Join(globResult, "\n")
-		return tools.Result(repr), nil
+		return Result(repr), nil
 	}
 
 	regex, err := regexp.Compile(*args.Regex)
@@ -99,7 +98,7 @@ func (t *FindTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 		fmt.Fprintf(&sb, "%s\n", fileRepr)
 	}
 
-	return tools.Result(sb.String()), nil
+	return Result(sb.String()), nil
 }
 
 func (t *FindTool) regexMatchedLines(path string, regex *regexp.Regexp) ([]string, error) {

@@ -11,6 +11,8 @@ type ToolName string
 
 type ToolRegistry interface {
 	ToolServers(...string) ([]ToolServer, error)
+	Connect(string, ToolServer) error
+	Disconnect(serverName string)
 }
 
 type ToolServer interface {

@@ -1,9 +1,8 @@
-package fstools
+package tools
 
 import (
 	"ard/internal/agent"
 	"ard/internal/files"
-	"ard/internal/tools"
 	"bytes"
 	"context"
 	"fmt"
@@ -66,7 +65,7 @@ func (t *ReadTool) Schema() map[string]any {
 }
 
 func (t *ReadTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := tools.UnwrapArgs[struct {
+	args, err := UnwrapArgs[struct {
 		Path      string `json:"path"`
 		StartLine *int   `json:"start_line,omitempty"`
 		EndLine   *int   `json:"end_line,omitempty"`
@@ -85,7 +84,7 @@ func (t *ReadTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 		if err != nil {
 			return nil, mapErrs(err)
 		}
-		return tools.Result(repr), nil
+		return Result(repr), nil
 	}
 
 	// if is image
@@ -107,7 +106,7 @@ func (t *ReadTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 	if err != nil {
 		return nil, mapErrs(err)
 	}
-	return tools.Result(text), nil
+	return Result(text), nil
 }
 
 func (t *ReadTool) ReadTextFile(p string, start, end *int) (string, error) {
