@@ -99,13 +99,13 @@ func (h *providerHandler) SetModel(_ http.ResponseWriter, r *http.Request) Respo
 		switch {
 		case errors.Is(err, model.ErrEmptyModelName):
 			return NewBadRequest("empty model name")
-		case errors.Is(err, model.ErrProviderExist):
+		case errors.Is(err, model.ErrProviderNotExist):
 			return NewBadRequest("provider is not exist")
 		case errors.Is(err, model.ErrUnsupportedAPI):
 			return NewBadRequest("api is not supported")
+		default:
+			return NewInternalError(err)
 		}
-
-		return NewInternalError(err)
 	}
 
 	return NewResponse(http.StatusOK)
@@ -121,7 +121,7 @@ func (h *providerHandler) DeleteModel(_ http.ResponseWriter, r *http.Request) Re
 	}
 
 	if err := h.providerSvc.DeleteModel(providerID, string(modelNameData)); err != nil {
-		if errors.Is(err, model.ErrModelNotExist) {
+		if errors.Is(err, model.ErrProviderNotExist) {
 			return NewBadRequest("provider is not exist")
 		}
 		return NewInternalError(err)
