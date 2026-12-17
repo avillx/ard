@@ -3,7 +3,6 @@ package files
 import (
 	"ard/internal/model"
 	"ard/internal/sentinel"
-	"ard/internal/types"
 	"bytes"
 	"context"
 	"path/filepath"
@@ -126,7 +125,7 @@ func (f *ProviderFiles) Get(id model.ProviderID) (model.ProviderConfig, error) {
 
 	provDTO, ok := cfg[id]
 	if !ok {
-		return model.ProviderConfig{}, types.ErrIsNotExist
+		return model.ProviderConfig{}, model.ErrProviderNotExist
 	}
 
 	return model.ProviderConfig{

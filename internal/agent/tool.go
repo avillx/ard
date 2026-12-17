@@ -2,7 +2,10 @@ package agent
 
 import (
 	"context"
+	"errors"
 )
+
+var ErrToolServerIsNotExist = errors.New("tool server is not exist")
 
 type ToolName string
 

@@ -3,7 +3,6 @@ package files
 import (
 	"ard/internal/mcp"
 	"ard/internal/sentinel"
-	"ard/internal/types"
 	"bytes"
 	"context"
 	"fmt"
@@ -137,42 +136,25 @@ type ServerConfigDTO struct {
 	Env     map[string]string `json:"env,omitempty"   toml:"env,omitempty"`
 }
 
-func ValidateServerConfigDTO(data []byte) error {
-	var cfg map[mcp.ServerID]ServerConfigDTO
-	dec := toml.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
+func ValidateServerConfigDTO(cfg map[mcp.ServerID]ServerConfigDTO) error {
 
-	if err := dec.Decode(&cfg); err != nil {
-		return err
-	}
-
-	problems := map[string]string{}
 	for k, dto := range cfg {
 		if dto.Command != "" && dto.URL != "" {
-			p := "allowed only one transport 'url' for http or 'command' for stdio"
-			problems[string(k)] = p
-			continue
+			return fmt.Errorf("%s: %w. expect 'url' or 'command'", k, mcp.ErrTwoGateways)
 		}
 
 		if dto.URL != "" {
 			if dto.Args != nil {
-				p := "field 'args' not allowed for http transport"
-				problems[string(k)] = p
+				return fmt.Errorf("%s: field 'args' not allowed for http transport", k)
 			}
 			if dto.Env != nil {
-				p := "table 'env' not allowed for http transport"
-				problems[string(k)] = p
+				return fmt.Errorf("%s: table 'env' not allowed for http transport", k)
 			}
 		}
 
 		if dto.Command != "" && dto.Token != "" {
-			p := "field 'token' allowed only for 'http' transport, but used with 'command'"
-			problems[string(k)] = p
+			return fmt.Errorf("%s: field 'token' allowed only for 'http' transport, but used with 'command'", k)
 		}
-	}
-
-	if len(problems) > 0 {
-		return types.NewValidationError(problems)
 	}
 
 	return nil
@@ -211,7 +193,14 @@ func MarshalMCPConfig(config map[mcp.ServerID]mcp.ServerGatewayConfig) ([]byte, 
 
 func UnmarshalMCPConfig(data []byte) (map[mcp.ServerID]mcp.ServerGatewayConfig, error) {
 	var dto map[mcp.ServerID]ServerConfigDTO
-	if err := toml.Unmarshal(data, &dto); err != nil {
+	dec := toml.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+
+	if err := dec.Decode(&dto); err != nil {
+		return nil, err
+	}
+
+	if err := ValidateServerConfigDTO(dto); err != nil {
 		return nil, err
 	}
 

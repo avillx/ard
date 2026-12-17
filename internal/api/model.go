@@ -2,7 +2,6 @@ package api
 
 import (
 	"ard/internal/model"
-	"ard/internal/types"
 	"encoding/base64"
 	"errors"
 	"net/http"
@@ -20,8 +19,8 @@ func (h *providerHandler) AddProvider(_ http.ResponseWriter, r *http.Request) Re
 	}
 
 	if err := h.providerSvc.AddProvider(cfg); err != nil {
-		if errors.Is(err, types.ErrAlreadyExist) {
-			return NewBadRequest("provider already exist")
+		if errors.Is(err, model.ErrProviderExist) {
+			return NewInvalidRequest(err)
 		}
 		return NewInternalError(err)
 	}
@@ -33,8 +32,8 @@ func (h *providerHandler) DeleteProvider(_ http.ResponseWriter, r *http.Request)
 	providerID := model.ProviderID(r.PathValue("name"))
 
 	if err := h.providerSvc.DeleteProvider(providerID); err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
-			return NewNotFound("provider is not exist")
+		if errors.Is(err, model.ErrProviderNotExist) {
+			return NewInvalidRequest(err)
 		}
 		return NewInternalError(err)
 	}
@@ -46,8 +45,8 @@ func (h *providerHandler) GetProvider(_ http.ResponseWriter, r *http.Request) Re
 
 	cfg, err := h.providerSvc.GetProvider(providerID)
 	if err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
-			return NewNotFound("provider is not exist")
+		if errors.Is(err, model.ErrProviderNotExist) {
+			return NewInvalidRequest(err)
 		}
 		return NewInternalError(err)
 	}
@@ -64,8 +63,8 @@ func (h *providerHandler) UpdateProvider(_ http.ResponseWriter, r *http.Request)
 	}
 
 	if err := h.providerSvc.UpdateProvider(providerID, patch); err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
-			return NewNotFound("provider is not exist")
+		if errors.Is(err, model.ErrProviderNotExist) {
+			return NewInvalidRequest(err)
 		}
 		return NewInternalError(err)
 	}
@@ -98,10 +97,10 @@ func (h *providerHandler) SetModel(_ http.ResponseWriter, r *http.Request) Respo
 
 	if err := h.providerSvc.SetModel(providerID, string(modelNameData), modelCfg); err != nil {
 		switch {
-		// NOTE: So it error is already closed by architecture but it can changed
-		// so i leave it here
 		case errors.Is(err, model.ErrEmptyModelName):
 			return NewBadRequest("empty model name")
+		case errors.Is(err, model.ErrProviderExist):
+			return NewBadRequest("provider is not exist")
 		case errors.Is(err, model.ErrUnsupportedAPI):
 			return NewBadRequest("api is not supported")
 		}
@@ -122,7 +121,7 @@ func (h *providerHandler) DeleteModel(_ http.ResponseWriter, r *http.Request) Re
 	}
 
 	if err := h.providerSvc.DeleteModel(providerID, string(modelNameData)); err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
+		if errors.Is(err, model.ErrModelNotExist) {
 			return NewBadRequest("provider is not exist")
 		}
 		return NewInternalError(err)

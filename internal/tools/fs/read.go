@@ -4,7 +4,6 @@ import (
 	"ard/internal/agent"
 	"ard/internal/files"
 	"ard/internal/tools"
-	"ard/internal/types"
 	"bytes"
 	"context"
 	"fmt"
@@ -98,7 +97,7 @@ func (t *ReadTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 
 		content, err := agent.NewImageContent(imageType, data)
 		if err != nil {
-			return nil, types.NewAgentMistakeError(err.Error())
+			return nil, agent.NewAgentMistakeError(err.Error())
 		}
 
 		return []agent.ContentPart{content}, nil
@@ -118,7 +117,7 @@ func (t *ReadTool) ReadTextFile(p string, start, end *int) (string, error) {
 	}
 
 	if isBinary(data) {
-		return "", types.NewAgentMistakeError("you can't read binary file")
+		return "", agent.NewAgentMistakeError("you can't read binary file")
 	}
 
 	if start != nil || end != nil {

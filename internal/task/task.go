@@ -3,21 +3,19 @@ package task
 import (
 	"ard/internal/agent"
 	"ard/internal/profile"
-	"ard/internal/types"
 	"errors"
+	"fmt"
 	"slices"
 )
 
 const Required = "required"
 
 var (
-	ErrIsNotExist   = types.ErrIsNotExist
-	ErrAlreadyExist = types.ErrAlreadyExist
-	ErrCron         = errors.New("cron is not support this expression")
-	ErrNoRecipients = errors.New("must contain at least one recipient")
+	ErrTaskNotExist      = errors.New("task is not exist")
+	ErrTaskExist         = errors.New("task already exist")
+	ErrRecipientNotExist = errors.New("recipient is not exist")
+	ErrInvalidConfig     = errors.New("invalid config")
 )
-
-type ValidationError types.ValidationError
 
 type Repo interface {
 	All() (map[string]Config, error)
@@ -82,24 +80,20 @@ func applyPatch(cfg Config, patch Patch) Config {
 }
 
 func validateConfig(cfg Config, cronFactory func(string) (agent.Cron, error)) error {
-	problems := make(map[string]string)
 	if cfg.Name == "" {
-		problems["name"] = Required
+		return fmt.Errorf("%w: name is required", ErrInvalidConfig)
 	}
 	if cfg.Description == "" {
-		problems["description"] = Required
+		return fmt.Errorf("%w: description is required", ErrInvalidConfig)
 	}
 	if len(cfg.Recipients) == 0 {
-		problems["recipients"] = ErrNoRecipients.Error()
+		return fmt.Errorf("%w: must contain at least one recipient", ErrInvalidConfig)
 	}
 	if _, err := cronFactory(cfg.Reglament); err != nil {
-		problems["schedule"] = "invalid cron"
+		return fmt.Errorf("%w: invalid cron", ErrInvalidConfig)
 	}
 	if cfg.Request == "" {
-		problems["request"] = Required
-	}
-	if len(problems) > 0 {
-		return types.NewValidationError(problems)
+		return fmt.Errorf("%w: request required", ErrInvalidConfig)
 	}
 
 	return nil

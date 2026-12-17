@@ -1,12 +1,13 @@
 package fstools
 
 import (
+	"ard/internal/agent"
 	"ard/internal/files"
 	"ard/internal/prompt"
 	"ard/internal/tools"
-	"ard/internal/types"
 	"bytes"
 	"errors"
+	"io/fs"
 )
 
 type FileSystemToolServer struct {
@@ -45,8 +46,17 @@ func (r *FileSystemToolServer) Instruction() string {
 }
 
 func mapErrs(err error) error {
-	if errors.Is(err, types.ErrIsNotExist) {
-		return types.NewAgentMistakeError("path is not found, ensure path existence")
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		return agent.NewAgentMistakeErrorf("path %s is not found, ensure path existence", pathErr.Path)
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return agent.NewAgentMistakeError(err.Error())
+	}
+	if errors.Is(err, fs.ErrExist) {
+		return agent.NewAgentMistakeError(err.Error())
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return agent.NewAgentMistakeError(err.Error())
 	}
 	return err
 }

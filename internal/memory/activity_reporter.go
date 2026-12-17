@@ -6,8 +6,8 @@ import (
 	"ard/internal/prompt"
 	"ard/internal/runtime"
 	"ard/internal/session"
-	"ard/internal/types"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -15,7 +15,11 @@ import (
 	"time"
 )
 
-var _ chat.ActivityLogger = (*ActivityService)(nil)
+var (
+	ErrMessageBufferNotExist = errors.New("message buffer is not exist")
+
+	_ chat.ActivityLogger = (*ActivityService)(nil)
+)
 
 const defaultFlushInterval = 120 // multiplies on seconds
 
@@ -128,7 +132,7 @@ func (s *ActivityService) releaseBuffer(sessID session.ID) (*messageBuffer, erro
 
 	buf, ok := s.messageBuffers[sessID]
 	if !ok {
-		return nil, types.ErrIsNotExist
+		return nil, ErrMessageBufferNotExist
 	}
 
 	delete(s.flushTimer, sessID)

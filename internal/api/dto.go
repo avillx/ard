@@ -5,7 +5,6 @@ import (
 	"ard/internal/mcp"
 	"ard/internal/profile"
 	"ard/internal/session"
-	"ard/internal/types"
 	"context"
 	"encoding/json"
 	"time"
@@ -169,7 +168,7 @@ type ProfileDTO struct {
 
 func (d ProfileDTO) Validate(_ context.Context) error {
 	if d.Model == "" {
-		return types.NewValidationError(map[string]string{
+		return NewValidationError(map[string]string{
 			"model": "must specified",
 		})
 	}
@@ -208,7 +207,7 @@ type MemoryDTO struct {
 
 // Activity.
 
-var _ types.Validator = ActivityRequestDTO{}
+var _ Validator = ActivityRequestDTO{}
 
 type ActivityRequestDTO struct {
 	From time.Time `json:"from"`
@@ -227,7 +226,7 @@ func (r ActivityRequestDTO) Validate(_ context.Context) error {
 	}
 
 	if len(problems) > 0 {
-		return types.NewValidationError(problems)
+		return NewValidationError(problems)
 	}
 
 	return nil

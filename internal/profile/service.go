@@ -3,7 +3,6 @@ package profile
 import (
 	"ard/internal/agent"
 	"ard/internal/prompt"
-	"ard/internal/types"
 	"errors"
 	"maps"
 	"slices"
@@ -108,7 +107,7 @@ func (s *Service) Get(id ID) (Profile, error) {
 	if id != DefaultProfileID {
 		selectedProfile, ok := storedProfiles[id]
 		if !ok {
-			return nil, types.ErrIsNotExist
+			return nil, ErrProfileIsNotExist
 		}
 		p.Patch(selectedProfile)
 	}

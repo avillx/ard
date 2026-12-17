@@ -22,26 +22,40 @@ type UUIDGenerator interface {
 	New() string
 }
 
+type ProfileExistChecker interface {
+	IsExist(profile.ID) (bool, error)
+}
+
 type Service struct {
-	repo   SessionsRepo
-	uuid   UUIDGenerator
+	repo                SessionsRepo
+	uuid                UUIDGenerator
+	profileExistChecker ProfileExistChecker
+
 	logger *slog.Logger
 }
 
 func NewService(
 	repo SessionsRepo,
 	uuid UUIDGenerator,
+	profileExistChecker ProfileExistChecker,
 	logger *slog.Logger,
 ) *Service {
 	return &Service{
-		repo:   repo,
-		uuid:   uuid,
-		logger: logger.WithGroup("sessions"),
+		repo:                repo,
+		uuid:                uuid,
+		profileExistChecker: profileExistChecker,
+		logger:              logger.WithGroup("sessions"),
 	}
 }
 
 func (s *Service) Create(profileID profile.ID, instruction string) (ID, error) {
-	// TODO: Check profile existence
+	ok, err := s.profileExistChecker.IsExist(profileID)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", profile.ErrProfileIsNotExist
+	}
 
 	newSessionID := ID(s.uuid.New())
 	newSession := NewSession(newSessionID, profileID)

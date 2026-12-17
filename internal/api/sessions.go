@@ -1,8 +1,8 @@
 package api
 
 import (
+	"ard/internal/profile"
 	"ard/internal/session"
-	"ard/internal/types"
 	"errors"
 	"net/http"
 )
@@ -16,7 +16,7 @@ func (h *sessionHandler) Get(_ http.ResponseWriter, r *http.Request) Response {
 
 	sess, err := h.sessSvc.Session(sessID)
 	if err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
+		if errors.Is(err, session.ErrSessionNotExist) {
 			return NewBadRequest("session is not exist")
 		}
 		return NewInternalError(err)
@@ -35,11 +35,6 @@ func (h *sessionHandler) Sessions(_ http.ResponseWriter, _ *http.Request) Respon
 
 	sessions, err := h.sessSvc.Headers()
 	if err != nil {
-		// this route reaches only on agent is not exist
-		if errors.Is(err, types.ErrIsNotExist) {
-			return NewBadRequest("agent is not exist")
-		}
-
 		var brokenHeadersError *session.BrokenHeadersError
 		// if is not a broken headers then is some the real internal problem
 		if !errors.As(err, &brokenHeadersError) {
@@ -70,8 +65,8 @@ func (h *sessionHandler) Create(_ http.ResponseWriter, r *http.Request) Response
 
 	sessID, err := h.sessSvc.Create(requestDTO.ProfileID, requestDTO.Instruction)
 	if err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
-			return NewBadRequest("agent is not exist")
+		if errors.Is(err, profile.ErrProfileIsNotExist) {
+			return NewInvalidRequest(err)
 		}
 		return NewInternalError(err)
 	}
@@ -87,8 +82,8 @@ func (h *sessionHandler) Delete(_ http.ResponseWriter, r *http.Request) Response
 	sessID := session.ID(r.PathValue("session"))
 
 	if err := h.sessSvc.Delete(sessID); err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
-			return NewBadRequest("session is not exist")
+		if errors.Is(err, session.ErrSessionNotExist) {
+			return NewNotFound("session is not exist")
 		}
 		return NewInternalError(err)
 	}

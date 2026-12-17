@@ -3,7 +3,7 @@ package api
 import (
 	"ard/internal/agent"
 	"ard/internal/memory"
-	"ard/internal/types"
+	"ard/internal/model"
 	"errors"
 	"net/http"
 )
@@ -21,9 +21,6 @@ func (h *activityHandler) Activity(_ http.ResponseWriter, r *http.Request) Respo
 
 	logs, err := h.store.GetRange(request.From, request.To)
 	if err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
-			return NewNotFound("agent is not found")
-		}
 		return NewInternalError(err)
 	}
 
@@ -51,8 +48,8 @@ func (h *activityHandler) SetConfig(_ http.ResponseWriter, r *http.Request) Resp
 		return NewInvalidRequest(err)
 	}
 	if err := h.activitySvc.SaveConfig(newCfg); err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
-			return NewBadRequest(err.Error())
+		if errors.Is(err, model.ErrModelNotExist) {
+			return NewInvalidRequest(err)
 		}
 		return NewInternalError(err)
 	}

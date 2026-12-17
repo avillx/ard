@@ -3,7 +3,6 @@ package api
 import (
 	"ard/internal/agent"
 	"ard/internal/chat"
-	"ard/internal/types"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -135,7 +134,7 @@ func (t *ProvidedTool) Call(ctx context.Context, args agent.ToolArguments) ([]ag
 
 	if args != nil {
 		if err := json.Unmarshal(args, &parsedArgs); err != nil {
-			return nil, types.NewAgentMistakeError("invalid parameters, broken json")
+			return nil, agent.NewAgentMistakeError("invalid parameters, broken json")
 		}
 	}
 
@@ -160,12 +159,12 @@ func (t *ProvidedTool) Call(ctx context.Context, args agent.ToolArguments) ([]ag
 	select {
 	case <-ctx.Done():
 		msg := "timeout exceed, if tool can work longer than 30s - system anyway drop this toolcall after 30s"
-		return nil, types.NewAgentMistakeError(msg)
+		return nil, agent.NewAgentMistakeError(msg)
 	case res := <-t.resultCh:
 
 		var agentErrMsg error
 		if res.ErrMessage != "" {
-			agentErrMsg = types.NewAgentMistakeError(res.ErrMessage)
+			agentErrMsg = agent.NewAgentMistakeError(res.ErrMessage)
 		}
 
 		return res.Result, agentErrMsg

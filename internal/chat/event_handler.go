@@ -6,7 +6,6 @@ import (
 	"ard/internal/prompt"
 	"ard/internal/runtime"
 	"ard/internal/session"
-	"ard/internal/types"
 	"context"
 	"errors"
 	"log/slog"
@@ -73,7 +72,7 @@ func (h *ChatEventHandler) HandleLoopExitEvent(ctx context.Context, ev *runtime.
 
 func (h *ChatEventHandler) HandleToolCallErrEvent(ctx context.Context, ev *runtime.ToolCallErrEvent) error {
 	err := ev.Err()
-	if _, ok := errors.AsType[*types.AgentMistakeError](err); ok {
+	if _, ok := errors.AsType[*agent.AgentMistakeError](err); ok {
 		h.logger.WarnContext(ctx, "bad tool call",
 			"tool", ev.ToolName(),
 		)

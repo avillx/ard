@@ -4,7 +4,6 @@ import (
 	"ard/internal/agent"
 	"ard/internal/files"
 	"ard/internal/tools"
-	"ard/internal/types"
 	"bytes"
 	"context"
 	"fmt"
@@ -83,7 +82,7 @@ func (t *FindTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 
 	regex, err := regexp.Compile(*args.Regex)
 	if err != nil {
-		return nil, types.NewAgentMistakeError("bad regex, allowed only Golang regexp syntax")
+		return nil, agent.NewAgentMistakeError("bad regex, allowed only Golang regexp syntax")
 	}
 
 	var sb strings.Builder

@@ -2,9 +2,9 @@ package model
 
 import (
 	"ard/internal/agent"
-	"ard/internal/types"
 	"context"
 	"errors"
+	"fmt"
 )
 
 type (
@@ -15,8 +15,11 @@ type (
 const APITypeOpenAI APIType = "openai"
 
 var (
-	ErrUnsupportedAPI = errors.New("this api is not supported")
-	ErrEmptyModelName = errors.New("model name is required")
+	ErrUnsupportedAPI   = errors.New("this api is not supported")
+	ErrEmptyModelName   = errors.New("model name is required")
+	ErrProviderNotExist = errors.New("provider is not exist")
+	ErrProviderExist    = errors.New("provider already exist")
+	ErrModelNotExist    = errors.New("model is not exist")
 )
 
 type TypedFactory interface {
@@ -36,8 +39,6 @@ type ProviderID string
 
 type Config map[string]any
 
-var _ types.Validator = ProviderConfig{}
-
 type ProviderConfig struct {
 	Name         ProviderID        `json:"name"`
 	BaseURL      string            `json:"base_url"`
@@ -47,21 +48,16 @@ type ProviderConfig struct {
 }
 
 func (c ProviderConfig) Validate(_ context.Context) error {
-	problems := map[string]string{}
 	if c.APIType != APITypeOpenAI {
-		problems["api_type"] = ErrUnsupportedAPI.Error()
+		return ErrUnsupportedAPI
 	}
 
 	if c.Name == "" {
-		problems["name"] = "must be not empty"
+		return fmt.Errorf("name must be not empty")
 	}
 
 	if c.BaseURL == "" {
-		problems["base_url"] = "empty field"
-	}
-
-	if len(problems) > 0 {
-		return types.NewValidationError(problems)
+		return fmt.Errorf("base_url must be not empty")
 	}
 
 	return nil
@@ -74,8 +70,6 @@ type ProviderConfigRepo interface {
 	Delete(ProviderID) error
 }
 
-var _ types.Validator = ProviderConfigPatch{}
-
 type ProviderConfigPatch struct {
 	Name         *ProviderID `json:"name"`
 	BaseURL      *string     `json:"base_url"`
@@ -84,21 +78,16 @@ type ProviderConfigPatch struct {
 }
 
 func (c ProviderConfigPatch) Validate(_ context.Context) error {
-	problems := map[string]string{}
 	if c.APIType != nil && *c.APIType != APITypeOpenAI {
-		problems["api_type"] = ErrUnsupportedAPI.Error()
+		return ErrUnsupportedAPI
 	}
 
 	if c.Name != nil && *c.Name == "" {
-		problems["name"] = "must be not empty"
+		return fmt.Errorf("name must be not empty")
 	}
 
 	if c.BaseURL != nil && *c.BaseURL == "" {
-		problems["base_url"] = "empty field"
-	}
-
-	if len(problems) > 0 {
-		return types.NewValidationError(problems)
+		return fmt.Errorf("base_url must be not empty")
 	}
 
 	return nil

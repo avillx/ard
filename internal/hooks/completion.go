@@ -7,7 +7,6 @@ import (
 	"ard/internal/runtime"
 	"ard/internal/session"
 	"ard/internal/tools/todo"
-	"ard/internal/types"
 	"context"
 	"fmt"
 	"strings"
@@ -35,7 +34,7 @@ func (h *OnlyValidMemoryFrontmatterHook) Apply(
 				sb.WriteString(e.Error())
 			}
 			c.Done = false
-			return c, types.NewAgentMistakeError(sb.String())
+			return c, agent.NewAgentMistakeError(sb.String())
 		}
 	}
 
@@ -94,7 +93,7 @@ func (h *UndoneTodoHook) Apply(
 		c.Done = false
 
 		caution := prompt.UndoneTodosCaution(taskList)
-		return c, types.NewAgentMistakeError(caution)
+		return c, agent.NewAgentMistakeError(caution)
 	}
 
 	h.dropAttempts(sessID)

@@ -1,10 +1,10 @@
 package hooks
 
 import (
+	"ard/internal/agent"
 	"ard/internal/runtime"
 	"ard/internal/tools"
 	"ard/internal/tools/shell"
-	"ard/internal/types"
 	"context"
 	"fmt"
 	"regexp"
@@ -101,7 +101,7 @@ func (h *ShellHook) Apply(
 	for _, p := range h.patterns {
 		if p.Match(args.Command) {
 			tc.Result = nil
-			return tc, types.NewAgentMistakeErrorf("<error>%s</error>", p.Message())
+			return tc, agent.NewAgentMistakeErrorf("<error>%s</error>", p.Message())
 		}
 	}
 

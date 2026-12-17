@@ -3,9 +3,9 @@ package task
 import (
 	"ard/internal/agent"
 	"ard/internal/profile"
-	"ard/internal/types"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
@@ -128,7 +128,7 @@ func (s *Service) stopRuntime(name string) {
 func (s *Service) start(cfg Config) error {
 	cron, err := s.cronFactory(cfg.Reglament)
 	if err != nil {
-		return ErrCron
+		return err
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -295,32 +295,26 @@ func (s *Service) DeleteProfile(id profile.ID) error {
 }
 
 func (s *Service) validateRecipients(recipients []profile.ID) error {
-	problems := map[string]string{}
-	for _, r := range recipients {
-		exist, err := s.profilesSvc.IsExist(r)
+	for _, profileID := range recipients {
+		exist, err := s.profilesSvc.IsExist(profileID)
 		if err != nil {
 			return err
 		}
 
 		if !exist {
-			problems[string(r)] = "is not exist"
+			return fmt.Errorf("%s: %w", profileID, ErrRecipientNotExist)
 		}
-	}
-
-	if len(problems) > 0 {
-		return types.NewValidationError(problems)
 	}
 
 	return nil
 }
 
 func (s *Service) validateIdentity(id string) error {
-	_, err := s.repo.Get(id)
-	if err != nil {
-		if errors.Is(err, ErrIsNotExist) {
+	if _, err := s.repo.Get(id); err != nil {
+		if errors.Is(err, ErrTaskNotExist) {
 			return nil
 		}
 		return err
 	}
-	return types.NewValidationError(map[string]string{id: "already exist"})
+	return fmt.Errorf("task %s: %w", id, ErrTaskExist)
 }

@@ -4,7 +4,6 @@ package runtime
 
 import (
 	"ard/internal/agent"
-	"ard/internal/types"
 	"context"
 	"errors"
 	"fmt"
@@ -136,7 +135,7 @@ func resolveCompletionWithMistakeHandling(
 		if err == nil {
 			return messages, completion, nil
 		}
-		mistakeErr, ok := errors.AsType[*types.AgentMistakeError](err)
+		mistakeErr, ok := errors.AsType[*agent.AgentMistakeError](err)
 		// return on unknown error in hook
 		if !ok {
 			return nil, nil, err
@@ -226,7 +225,7 @@ func explainToolCallErr(tc *agent.ToolCall, evCh chan Event, err error) string {
 		err = nil
 	}
 
-	if agentMistakeErr, ok := errors.AsType[*types.AgentMistakeError](err); ok {
+	if agentMistakeErr, ok := errors.AsType[*agent.AgentMistakeError](err); ok {
 		msgs = append(msgs, agentMistakeErr.Message())
 		err = nil
 	}

@@ -1,6 +1,8 @@
 package cron
 
 import (
+	"ard/internal/agent"
+	"fmt"
 	"time"
 
 	robcron "github.com/robfig/cron/v3"
@@ -22,7 +24,7 @@ func NewRobfigCron(expr string) (*RobfigCron, error) {
 
 	sched, err := parser.Parse(expr)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("expression %q: %w. %w", expr, err, agent.ErrCron)
 	}
 
 	return &RobfigCron{

@@ -2,7 +2,6 @@ package files
 
 import (
 	"ard/internal/sentinel"
-	"ard/internal/types"
 	"context"
 	"errors"
 	"io/fs"
@@ -63,7 +62,7 @@ func (f *TemporaryFiles) Run(ctx context.Context) {
 func (f *TemporaryFiles) stageEntry() error {
 	entry, err := fs.ReadDir(f.storage.FS(), TMPDir)
 	if err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return f.storage.MkdirAll(TMPDir, TMPDirMode)
 		}
 		return err
@@ -97,7 +96,7 @@ func (f *TemporaryFiles) watchFor(p string) {
 		logger := f.logger.With("path", p)
 		logger.Info("deletion")
 		if err := f.storage.RemoveAll(p); err != nil {
-			if !errors.Is(err, types.ErrIsNotExist) {
+			if !errors.Is(err, fs.ErrNotExist) {
 				logger.Error("deletion", "error", err)
 			}
 		}

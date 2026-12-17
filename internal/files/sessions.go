@@ -3,7 +3,6 @@ package files
 import (
 	"ard/internal/profile"
 	"ard/internal/session"
-	"ard/internal/types"
 	"bufio"
 	"bytes"
 	"encoding/json"
@@ -59,14 +58,19 @@ func (r *SessionFiles) Save(s session.Session) error {
 func (r *SessionFiles) Delete(sessionID session.ID) error {
 	sessionFilePath := resolveSessionPath(sessionID)
 
-	return r.storage.Remove(sessionFilePath)
+	err := r.storage.Remove(sessionFilePath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return session.ErrSessionNotExist
+	}
+
+	return err
 }
 
 func (r *SessionFiles) Headers() ([]session.Header, error) {
 	files, err := fs.ReadDir(r.storage.FS(), SessionsFolder)
 	if err != nil {
-		// if session folder or agent is not exist well it nil count of headers
-		if errors.Is(err, types.ErrIsNotExist) {
+		// if session folder is not exist well it nil count of headers
+		if errors.Is(err, fs.ErrNotExist) {
 			return []session.Header{}, nil
 		}
 		return nil, err

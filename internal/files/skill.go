@@ -2,7 +2,6 @@ package files
 
 import (
 	"ard/internal/chat"
-	"ard/internal/types"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -63,7 +62,7 @@ func (f *SkillFiles) loadSkills(p string) (map[string]string, error) {
 
 	// missing folder means no skills
 	if _, err := fs.Stat(f.storage.FS(), p); err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return skillIndex, nil
 		}
 		return nil, err

@@ -2,8 +2,8 @@ package api
 
 import (
 	"ard/internal/agent"
-	"ard/internal/types"
 	"errors"
+	"io/fs"
 	"net/http"
 )
 
@@ -26,9 +26,6 @@ func NewMemoryHandler(
 func (h *memoryHandler) List(_ http.ResponseWriter, _ *http.Request) Response {
 	idx, err := h.memoryIndexer.MemoryIndex()
 	if err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
-			return NewNotFound("agent memory is not found")
-		}
 		return NewInternalError(err)
 	}
 
@@ -41,7 +38,7 @@ func (h *memoryHandler) Get(_ http.ResponseWriter, r *http.Request) Response {
 
 	content, err := h.memoryRepo.GetMemory(memoryName)
 	if err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return NewBadRequest("this memory is not exist")
 		}
 		return NewInternalError(err)

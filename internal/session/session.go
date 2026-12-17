@@ -3,6 +3,7 @@ package session
 import (
 	"ard/internal/agent"
 	"ard/internal/profile"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -10,6 +11,10 @@ import (
 )
 
 const TokenLimit = 20000
+
+var (
+	ErrSessionNotExist = errors.New("session is not exist")
+)
 
 var _ error = (*BrokenHeadersError)(nil)
 

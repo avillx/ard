@@ -2,7 +2,6 @@ package model
 
 import (
 	"ard/internal/agent"
-	"ard/internal/types"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -80,9 +79,9 @@ func (s *ProviderService) AddProvider(cfg ProviderConfig) error {
 
 	_, err := s.repo.Get(cfg.Name)
 	if err == nil {
-		return types.ErrAlreadyExist
+		return ErrProviderExist
 	}
-	if !errors.Is(err, types.ErrIsNotExist) {
+	if !errors.Is(err, ErrProviderNotExist) {
 		return err
 	}
 

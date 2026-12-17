@@ -2,7 +2,6 @@ package api
 
 import (
 	"ard/internal/task"
-	"ard/internal/types"
 	"errors"
 	"net/http"
 )
@@ -30,7 +29,9 @@ func (s *taskHandler) Create(_ http.ResponseWriter, r *http.Request) Response {
 	}
 
 	if err := s.taskSvc.Add(cfg); err != nil {
-		if p := types.ResovleValidationProblems(err); len(p) > 0 {
+		if errors.Is(err, task.ErrInvalidConfig) ||
+			errors.Is(err, task.ErrRecipientNotExist) ||
+			errors.Is(err, task.ErrTaskExist) {
 			return NewInvalidRequest(err)
 		}
 
@@ -50,11 +51,13 @@ func (s *taskHandler) Patch(_ http.ResponseWriter, r *http.Request) Response {
 	}
 
 	if err := s.taskSvc.Patch(taskName, patch); err != nil {
-		if errors.Is(err, task.ErrIsNotExist) {
+		if errors.Is(err, task.ErrTaskNotExist) {
 			return NewNotFound("task is not exist")
 		}
 
-		if p := types.ResovleValidationProblems(err); len(p) > 0 {
+		if errors.Is(err, task.ErrInvalidConfig) ||
+			errors.Is(err, task.ErrRecipientNotExist) ||
+			errors.Is(err, task.ErrTaskExist) {
 			return NewInvalidRequest(err)
 		}
 
@@ -68,7 +71,7 @@ func (s *taskHandler) Patch(_ http.ResponseWriter, r *http.Request) Response {
 func (s *taskHandler) Delete(_ http.ResponseWriter, r *http.Request) Response {
 	taskName := r.PathValue("name")
 	if err := s.taskSvc.Delete(taskName); err != nil {
-		if errors.Is(err, task.ErrIsNotExist) {
+		if errors.Is(err, task.ErrTaskNotExist) {
 			return NewNotFound("task is not exist")
 		}
 

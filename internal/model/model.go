@@ -2,7 +2,6 @@ package model
 
 import (
 	"ard/internal/agent"
-	"ard/internal/types"
 	"strings"
 	"sync"
 )
@@ -38,7 +37,7 @@ func (m *Service) Get(modelName string) (agent.Model, error) {
 		}
 	}
 
-	return nil, types.ErrIsNotExist
+	return nil, ErrModelNotExist
 }
 
 func (m *Service) delete(modelName ID) {

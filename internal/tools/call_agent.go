@@ -4,7 +4,6 @@ import (
 	"ard/internal/agent"
 	"ard/internal/profile"
 	"ard/internal/subagent"
-	"ard/internal/types"
 	"context"
 	"errors"
 	"fmt"
@@ -120,14 +119,14 @@ func (t *CallAgentTool) Call(ctx context.Context, rawArgs agent.ToolArguments) (
 	if err != nil {
 		if errors.Is(err, subagent.ErrCallStackOverflow) {
 			msg := "You already called as sub agent, solove problem by youself"
-			return nil, types.NewAgentMistakeError(msg)
+			return nil, agent.NewAgentMistakeError(msg)
 		}
 
-		if errors.Is(err, types.ErrIsNotExist) {
-			return nil, types.NewAgentMistakeError(err.Error())
+		if errors.Is(err, profile.ErrProfileIsNotExist) {
+			return nil, agent.NewAgentMistakeError(err.Error())
 		}
 
-		return nil, types.NewAgentMistakeError("problem to call agent %s")
+		return nil, err
 	}
 
 	msg := fmt.Sprintf("# Agent %s respones:\n%s", args.Name, res)

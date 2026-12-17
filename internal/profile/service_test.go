@@ -36,7 +36,7 @@ func newMockModelRegistry(names ...string) *mockModelRegistry {
 func (r *mockModelRegistry) Get(name string) (agent.Model, error) {
 	model, ok := r.models[name]
 	if !ok {
-		return nil, types.ErrIsNotExist
+		return nil, profile.ErrProfileIsNotExist
 	}
 	return model, nil
 }
@@ -424,8 +424,8 @@ func TestGet_ReturnsErrorForUnknownProfile(t *testing.T) {
 	storage := newTestStorage(t)
 	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
 
-	if _, err := svc.Get("missing"); !errors.Is(err, types.ErrIsNotExist) {
-		t.Fatalf("Get() error = %v, want %v", err, types.ErrIsNotExist)
+	if _, err := svc.Get("missing"); !errors.Is(err, profile.ErrProfileIsNotExist) {
+		t.Fatalf("Get() error = %v, want %v", err, profile.ErrProfileIsNotExist)
 	}
 }
 
@@ -515,8 +515,8 @@ func TestSave_RejectsUnknownModel(t *testing.T) {
 	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
 
 	p := profile.NewProfile("writer", "description", "system prompt", "ghost-model", []string{"filesystem"}, false)
-	if err := svc.Save(p); !errors.Is(err, types.ErrIsNotExist) {
-		t.Fatalf("Save() error = %v, want %v", err, types.ErrIsNotExist)
+	if err := svc.Save(p); !errors.Is(err, profile.ErrProfileIsNotExist) {
+		t.Fatalf("Save() error = %v, want %v", err, profile.ErrProfileIsNotExist)
 	}
 	if got := storage.savedCount(); got != 0 {
 		t.Fatalf("expected no save, got %d", got)
@@ -528,8 +528,8 @@ func TestSave_RejectsUnknownToolServer(t *testing.T) {
 	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
 
 	p := profile.NewProfile("writer", "description", "system prompt", "model-a", []string{"filesystem", "ghost"}, false)
-	if err := svc.Save(p); !errors.Is(err, types.ErrIsNotExist) {
-		t.Fatalf("Save() error = %v, want %v", err, types.ErrIsNotExist)
+	if err := svc.Save(p); !errors.Is(err, profile.ErrProfileIsNotExist) {
+		t.Fatalf("Save() error = %v, want %v", err, profile.ErrProfileIsNotExist)
 	}
 	if got := storage.savedCount(); got != 0 {
 		t.Fatalf("expected no save, got %d", got)

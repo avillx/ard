@@ -2,8 +2,8 @@ package mcp
 
 import (
 	"ard/internal/agent"
-	"ard/internal/types"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -17,9 +17,14 @@ const healthInterval = 30 * time.Second
 
 type ServerID string
 
-var _ agent.ToolServer = Server(nil)
+var (
+	ErrEmptyConfig                  = errors.New("config is empty. At least one gateway must be specified")
+	ErrTwoGateways                  = errors.New("expected only one gateway, specified both")
+	ErrHttpGatewayRequreURL         = errors.New("http_gateway requre url")
+	ErrCommandGatewayRequireCommand = errors.New("command_gateway requre command")
 
-var _ types.Validator = (*ServerGatewayConfig)(nil)
+	_ agent.ToolServer = Server(nil)
+)
 
 type ServerGatewayConfig struct {
 	HTTPGateway    *HTTPGatewayConfig    `json:"http_gateway,omitempty"`
@@ -28,27 +33,19 @@ type ServerGatewayConfig struct {
 
 func (c ServerGatewayConfig) Validate(_ context.Context) error {
 	if c.CommandGateway == nil && c.HTTPGateway == nil {
-		return types.NewValidationError(map[string]string{
-			"config": "config is empty. At least one gateway must be specified",
-		})
+		return ErrEmptyConfig
 	}
 
 	if c.CommandGateway != nil && c.HTTPGateway != nil {
-		return types.NewValidationError(map[string]string{
-			"config": "expected only one gateway, specified both",
-		})
+		return ErrTwoGateways
 	}
 
 	if c.HTTPGateway != nil && c.HTTPGateway.URL == "" {
-		return types.NewValidationError(map[string]string{
-			"http_gateway": "url is empty",
-		})
+		return ErrHttpGatewayRequreURL
 	}
 
 	if c.CommandGateway != nil && c.CommandGateway.Command == "" {
-		return types.NewValidationError(map[string]string{
-			"command_gateway": "command is empty",
-		})
+		return ErrCommandGatewayRequireCommand
 	}
 
 	return nil
@@ -84,26 +81,6 @@ func (c *CommandGatewayConfig) Equals(other *CommandGatewayConfig) bool {
 	return c.Command == other.Command &&
 		slices.Equal(c.Args, other.Args) &&
 		maps.Equal(c.Env, other.Env)
-}
-
-func validateConfig(cfg ServerGatewayConfig) error {
-	problems := map[string]string{}
-
-	if cfg.HTTPGateway != nil &&
-		cfg.CommandGateway != nil {
-		problems["config"] = "must be at least one gateway (http or command)"
-	}
-
-	if cfg.HTTPGateway == nil &&
-		cfg.CommandGateway == nil {
-		problems["config"] = "must be at least one gateway (http or command)"
-	}
-
-	if len(problems) > 0 {
-		return types.NewValidationError(problems)
-	}
-
-	return nil
 }
 
 type gateway interface {
@@ -150,7 +127,7 @@ func (s *mcpServer) Gateway() gateway            { return s.gateway }
 func (s *mcpServer) Config() ServerGatewayConfig { return s.cfg }
 
 func NewServer(ctx context.Context, id ServerID, cfg ServerGatewayConfig) (Server, error) {
-	if err := validateConfig(cfg); err != nil {
+	if err := cfg.Validate(ctx); err != nil {
 		return nil, err
 	}
 

@@ -3,7 +3,6 @@ package hooks
 import (
 	"ard/internal/agent"
 	"ard/internal/runtime"
-	"ard/internal/types"
 	"context"
 )
 
@@ -46,7 +45,7 @@ func (h *ContentSizeLimitHook) Apply(
 
 	// representation
 	keptPercent := h.limitBytes * percentScale / len(buf)
-	err := types.NewAgentMistakeErrorf(
+	err := agent.NewAgentMistakeErrorf(
 		"result is over %d kb, and was truncated to %d%%",
 		h.limitBytes/bytesPerKilobyte, // repr in kilobites
 		keptPercent,

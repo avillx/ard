@@ -4,7 +4,6 @@ import (
 	"ard/internal/profile"
 	"ard/internal/sentinel"
 	"ard/internal/task"
-	"ard/internal/types"
 	"bytes"
 	"context"
 	"fmt"
@@ -98,7 +97,7 @@ func (tf *TaskFiles) Get(id string) (task.Config, error) {
 
 	t, ok := tasks[id]
 	if !ok {
-		return task.Config{}, fmt.Errorf("task %s: %w", id, types.ErrIsNotExist)
+		return task.Config{}, fmt.Errorf("%s: %w", id, task.ErrTaskNotExist)
 	}
 
 	return t, nil
@@ -127,7 +126,7 @@ func (tf *TaskFiles) Delete(id string) error {
 	}
 
 	if _, ok := tasks[id]; !ok {
-		return task.ErrIsNotExist
+		return task.ErrTaskNotExist
 	}
 
 	delete(tasks, id)

@@ -5,12 +5,8 @@ import (
 	"ard/internal/chat"
 	"ard/internal/profile"
 	"ard/internal/session"
-	"ard/internal/types"
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"strings"
 )
 
 var _ agent.ToolServer = (*BuildInToolServer)(nil)
@@ -31,30 +27,8 @@ func UnwrapArgs[T any](raw agent.ToolArguments) (T, error) {
 	var args T
 
 	if err := json.Unmarshal(raw, &args); err != nil {
-		return args, types.NewAgentMistakeError("invalid json aguments")
+		return args, agent.NewAgentMistakeError("invalid json aguments")
 	}
-	return args, nil
-}
-
-func UnwrapValidArgs[T types.Validator](ctx context.Context, raw agent.ToolArguments) (T, error) {
-	var args T
-
-	if err := json.Unmarshal(raw, &args); err != nil {
-		return args, types.NewAgentMistakeError(err.Error())
-	}
-	if err := args.Validate(ctx); err != nil {
-		if validationError, ok := errors.AsType[*types.ValidationError](err); ok {
-			var sb strings.Builder
-			for k, v := range validationError.Problems() {
-				fmt.Fprintf(&sb, "problem with %s - %s", k, v)
-			}
-
-			return args, types.NewAgentMistakeError(sb.String())
-		}
-
-		return args, err
-	}
-
 	return args, nil
 }
 

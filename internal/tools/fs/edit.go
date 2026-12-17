@@ -4,7 +4,6 @@ import (
 	"ard/internal/agent"
 	"ard/internal/files"
 	"ard/internal/tools"
-	"ard/internal/types"
 	"context"
 	"fmt"
 	"strings"
@@ -60,9 +59,9 @@ func (t *EditTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 
 	switch {
 	case count == 0:
-		return nil, types.NewAgentMistakeErrorf("%s: 'old' not found", args.Path)
+		return nil, agent.NewAgentMistakeErrorf("%s: 'old' not found", args.Path)
 	case count > 1:
-		return nil, types.NewAgentMistakeErrorf("%s: 'old' found %d times, must be unique", args.Path, count)
+		return nil, agent.NewAgentMistakeErrorf("%s: 'old' found %d times, must be unique", args.Path, count)
 	}
 
 	updated := strings.Replace(content, args.Old, args.New, 1)

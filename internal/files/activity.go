@@ -2,9 +2,9 @@ package files
 
 import (
 	"ard/internal/agent"
-	"ard/internal/types"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -50,9 +50,6 @@ func (a *ActivityFiles) Log(r agent.ActivityRecord) error {
 func (a *ActivityFiles) GetActivity(date time.Time) (string, error) {
 	data, err := a.storage.ReadFile(resolveActivityFilePath(date))
 	if err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
-			return "", types.ErrIsNotExist
-		}
 		return "", err
 	}
 	return string(data), nil
@@ -64,9 +61,6 @@ func (a *ActivityFiles) GetRange(
 ) ([]agent.ActivityLog, error) {
 	_, err := a.storage.Stat(ActivityFolder)
 	if err != nil {
-		if _, ok := errors.AsType[*os.PathError](err); ok {
-			return nil, types.ErrIsNotExist
-		}
 		return nil, err
 	}
 
@@ -79,7 +73,7 @@ func (a *ActivityFiles) GetRange(
 	for i := from; !i.After(to); i = i.AddDate(0, 0, 1) {
 		p := resolveActivityFilePath(i)
 		data, err := a.storage.ReadFile(p)
-		if err != nil && !errors.Is(err, types.ErrIsNotExist) {
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
 		if data != nil {

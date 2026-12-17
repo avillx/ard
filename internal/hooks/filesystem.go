@@ -4,7 +4,6 @@ import (
 	"ard/internal/agent"
 	"ard/internal/runtime"
 	"ard/internal/tools"
-	"ard/internal/types"
 	"context"
 	"errors"
 	"fmt"
@@ -79,10 +78,10 @@ func (h *FileAccessHook) verifyPath(toolName agent.ToolName, p string) error {
 	// deny symlinks
 	foundSymlink, err := containsSymlink(p)
 	if err != nil {
-		return types.NewAgentMistakeError("bad path")
+		return agent.NewAgentMistakeError("bad path")
 	}
 	if foundSymlink {
-		return types.NewAgentMistakeError("path contain symlink: symlink is not allowed")
+		return agent.NewAgentMistakeError("path contain symlink: symlink is not allowed")
 	}
 
 	// ensure access
@@ -102,7 +101,7 @@ func (h *FileAccessHook) verifyPath(toolName agent.ToolName, p string) error {
 			exp = "read only access"
 		}
 
-		return types.NewAgentMistakeErrorf("%s: %s", p, exp)
+		return agent.NewAgentMistakeErrorf("%s: %s", p, exp)
 	}
 
 	return nil

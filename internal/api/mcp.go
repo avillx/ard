@@ -2,8 +2,6 @@ package api
 
 import (
 	"ard/internal/mcp"
-	"ard/internal/types"
-	"errors"
 	"net/http"
 )
 
@@ -52,9 +50,6 @@ func (h *mcpHandler) Connect(_ http.ResponseWriter, r *http.Request) Response {
 func (h *mcpHandler) Disconnect(_ http.ResponseWriter, r *http.Request) Response {
 	mcpID := mcp.ServerID(r.PathValue("mcp"))
 	if err := h.mcpSvc.DeleteServer(mcpID); err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
-			return NewBadRequest(err.Error())
-		}
 		return NewInternalError(err)
 	}
 	return NewResponse(http.StatusOK)

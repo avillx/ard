@@ -2,8 +2,8 @@ package files
 
 import (
 	"ard/internal/agent"
-	"ard/internal/types"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"path/filepath"
@@ -37,7 +37,7 @@ func (f *MemoryFiles) MemoryIndex() (map[string]string, error) {
 
 	// missing folder means no memories
 	if _, err := fs.Stat(f.storage.FS(), MemoryFolder); err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
+		if _, ok := errors.AsType[*fs.PathError](err); ok {
 			return index, nil
 		}
 		return nil, err
@@ -98,5 +98,5 @@ func (f *MemoryFiles) GetMemory(name string) (string, error) {
 		}
 	}
 
-	return "", types.ErrIsNotExist
+	return "", fmt.Errorf("memory %s is not exist", name)
 }

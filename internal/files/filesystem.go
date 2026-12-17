@@ -1,7 +1,6 @@
 package files
 
 import (
-	"ard/internal/types"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -103,7 +102,7 @@ type fileStorage struct {
 func NewFileStorage(dir string) (*fileStorage, error) {
 	info, err := os.Stat(dir)
 	if err != nil {
-		if !errors.Is(err, types.ErrIsNotExist) {
+		if _, ok := errors.AsType[*fs.PathError](err); !ok {
 			return nil, err
 		}
 		if err = os.MkdirAll(dir, ModeDirPerm); err != nil {
@@ -324,7 +323,7 @@ func ensureFilePlaceholder(
 	mode FileMode,
 ) error {
 	if _, err := root.ReadFile(pathToFile); err != nil {
-		if !errors.Is(err, types.ErrIsNotExist) {
+		if _, ok := errors.AsType[*fs.PathError](err); !ok {
 			return err
 		}
 		if err := root.WriteFile(pathToFile, defaultEntry, mode); err != nil {
@@ -340,7 +339,7 @@ func ensureFolderPlaceHolder(
 	mode FileMode,
 ) error {
 	if _, err := root.Stat(pathToFolder); err != nil {
-		if !errors.Is(err, types.ErrIsNotExist) {
+		if _, ok := errors.AsType[*fs.PathError](err); !ok {
 			return err
 		}
 		if err := root.MkdirAll(pathToFolder, mode); err != nil {

@@ -1,6 +1,11 @@
 package agent
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+var ErrCron = errors.New("cron is not support this expression")
 
 type Cron interface {
 	NextTime() time.Duration

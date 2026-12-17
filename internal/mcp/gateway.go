@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"ard/internal/types"
 	"context"
 	"errors"
 	"fmt"
@@ -78,7 +77,7 @@ func newProcessGateway(command string, args []string, env map[string]string) (*p
 	_, err := exec.LookPath(command)
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
-			return nil, fmt.Errorf("command %s: %w", command, types.ErrIsNotExist)
+			return nil, fmt.Errorf("unknown command %s", command)
 		}
 		return nil, fmt.Errorf("%s: %w", command, err)
 	}

@@ -4,8 +4,8 @@ import (
 	"ard/internal/agent"
 	"ard/internal/profile"
 	"ard/internal/session"
-	"ard/internal/types"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 )
@@ -190,7 +190,7 @@ func resolveToolServers(
 ) ([]agent.ToolServer, error) {
 	toolServers, err := reg.ToolServers(p.ToolServers()...)
 	if err != nil {
-		if err := types.DistillErrNotExist(fmt.Sprintf("agent %s", err), err, logger); err != nil {
+		if err := distillErrToolNotExist(fmt.Sprintf("agent %s", err), err, logger); err != nil {
 			return nil, err
 		}
 	}
@@ -203,4 +203,26 @@ func extractTools(toolServers []agent.ToolServer) []agent.Tool {
 		toolKit = append(toolKit, ts.Tools()...)
 	}
 	return toolKit
+}
+
+func distillErrToolNotExist(msg string, err error, logger *slog.Logger) error {
+	errWrapper, ok := err.(interface{ Unwrap() []error })
+	if !ok {
+		if errors.Is(err, agent.ErrToolServerIsNotExist) {
+			logger.Warn(msg, "error", err)
+			return nil
+		}
+		return err
+	}
+
+	var unExpectedErrs []error
+	for _, werr := range errWrapper.Unwrap() {
+		if errors.Is(werr, agent.ErrToolServerIsNotExist) {
+			logger.Warn(msg, "error", werr)
+			continue
+		}
+
+		unExpectedErrs = append(unExpectedErrs, err)
+	}
+	return errors.Join(unExpectedErrs...)
 }

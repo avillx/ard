@@ -104,7 +104,7 @@ func (h *profileHandler) Delete(_ http.ResponseWriter, r *http.Request) Response
 	id := profile.ID(r.PathValue("id"))
 
 	if err := h.svc.Delete(id); err != nil {
-		if errors.Is(err, types.ErrIsNotExist) {
+		if errors.Is(err, profile.ErrProfileIsNotExist) {
 			return NewBadRequest(err.Error())
 		}
 		return NewInternalError(err)

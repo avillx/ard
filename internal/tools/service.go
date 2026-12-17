@@ -2,11 +2,16 @@ package tools
 
 import (
 	"ard/internal/agent"
-	"ard/internal/types"
 	"errors"
 	"fmt"
 	"sync"
 )
+
+var (
+	ErrToolServerAlreadyConnected = errors.New("tool server aleady connected")
+)
+
+var _ agent.ToolRegistry = (*Service)(nil)
 
 type Service struct {
 	servers map[string]agent.ToolServer
@@ -39,7 +44,7 @@ func (s *Service) ToolServers(names ...string) ([]agent.ToolServer, error) {
 			servers = append(servers, srv)
 			continue
 		}
-		errs = append(errs, fmt.Errorf("tool service: %s : %w", n, types.ErrIsNotExist))
+		errs = append(errs, fmt.Errorf("tool server %s: %w", n, agent.ErrToolServerIsNotExist))
 	}
 
 	return servers, errors.Join(errs...)
@@ -50,7 +55,7 @@ func (s *Service) Connect(serverName string, server agent.ToolServer) error {
 	defer s.mu.Unlock()
 
 	if _, exists := s.servers[serverName]; exists {
-		return fmt.Errorf("server %s already connected", serverName)
+		return fmt.Errorf("tool server %s: %w", serverName, ErrToolServerAlreadyConnected)
 	}
 	s.servers[serverName] = server
 

@@ -1,13 +1,18 @@
 package profile
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 )
 
 type ID string
 
-var _ Profile = (*profile)(nil)
+var (
+	ErrProfileIsNotExist = errors.New("profile is not exist")
+
+	_ Profile = (*profile)(nil)
+)
 
 // TODO: divide pathch and Merge for avoid saveing external modified profiles
 
