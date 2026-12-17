@@ -59,12 +59,17 @@ func (a *ActivityFiles) GetRange(
 	from time.Time,
 	to time.Time,
 ) ([]agent.ActivityLog, error) {
-	_, err := a.storage.Stat(ActivityFolder)
-	if err != nil {
-		return nil, err
-	}
 
 	logs := []agent.ActivityLog{}
+
+	if _, err := a.storage.Stat(ActivityFolder); err != nil {
+		// if activity folder is not exist this means in any range just has no logs
+		// is not a actually error
+		if errors.Is(err, fs.ErrNotExist) {
+			return logs, nil
+		}
+		return nil, err
+	}
 
 	if to.IsZero() {
 		to = time.Now()

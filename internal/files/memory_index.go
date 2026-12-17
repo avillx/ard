@@ -35,9 +35,9 @@ func NewMemoryFiles(
 func (f *MemoryFiles) MemoryIndex() (map[string]string, error) {
 	index := map[string]string{}
 
-	// missing folder means no memories
 	if _, err := fs.Stat(f.storage.FS(), MemoryFolder); err != nil {
-		if _, ok := errors.AsType[*fs.PathError](err); ok {
+		// no folder no memory
+		if errors.Is(err, fs.ErrNotExist) {
 			return index, nil
 		}
 		return nil, err
@@ -98,5 +98,5 @@ func (f *MemoryFiles) GetMemory(name string) (string, error) {
 		}
 	}
 
-	return "", fmt.Errorf("memory %s is not exist", name)
+	return "", fmt.Errorf("%s: %w", name, agent.ErrMemoryIsNotExist)
 }

@@ -102,7 +102,8 @@ type fileStorage struct {
 func NewFileStorage(dir string) (*fileStorage, error) {
 	info, err := os.Stat(dir)
 	if err != nil {
-		if _, ok := errors.AsType[*fs.PathError](err); !ok {
+		// if is non exist then return else mkdir
+		if !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
 		if err = os.MkdirAll(dir, ModeDirPerm); err != nil {
@@ -323,7 +324,8 @@ func ensureFilePlaceholder(
 	mode FileMode,
 ) error {
 	if _, err := root.ReadFile(pathToFile); err != nil {
-		if _, ok := errors.AsType[*fs.PathError](err); !ok {
+		// if is non exist then return else mkdir
+		if !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 		if err := root.WriteFile(pathToFile, defaultEntry, mode); err != nil {
@@ -339,7 +341,8 @@ func ensureFolderPlaceHolder(
 	mode FileMode,
 ) error {
 	if _, err := root.Stat(pathToFolder); err != nil {
-		if _, ok := errors.AsType[*fs.PathError](err); !ok {
+		// if is non exist then return else mkdir
+		if !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 		if err := root.MkdirAll(pathToFolder, mode); err != nil {

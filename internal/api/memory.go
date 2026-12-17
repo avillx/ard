@@ -3,7 +3,6 @@ package api
 import (
 	"ard/internal/agent"
 	"errors"
-	"io/fs"
 	"net/http"
 )
 
@@ -38,8 +37,8 @@ func (h *memoryHandler) Get(_ http.ResponseWriter, r *http.Request) Response {
 
 	content, err := h.memoryRepo.GetMemory(memoryName)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return NewBadRequest("this memory is not exist")
+		if errors.Is(err, agent.ErrMemoryIsNotExist) {
+			return NewInvalidRequest(err)
 		}
 		return NewInternalError(err)
 	}

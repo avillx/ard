@@ -35,6 +35,9 @@ func (r *SessionFiles) Session(sessionID session.ID) (session.Session, error) {
 
 	data, err := r.storage.ReadFile(sessionFilePath)
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, session.ErrSessionNotExist
+		}
 		return nil, err
 	}
 

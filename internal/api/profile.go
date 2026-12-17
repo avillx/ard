@@ -1,8 +1,9 @@
 package api
 
 import (
+	"ard/internal/agent"
+	"ard/internal/model"
 	"ard/internal/profile"
-	"ard/internal/types"
 	"errors"
 	"net/http"
 )
@@ -67,9 +68,9 @@ func (h *profileHandler) saveAgt(agentID profile.ID, r *http.Request) Response {
 	}
 
 	if err := h.svc.Save(dtoToProfile(agentID, profileDTO)); err != nil {
-		// On Model not exist or ToolServer not exist
-		if errors.Is(err, types.ErrIsNotExist) {
-			return NewBadRequest(err.Error())
+		if errors.Is(err, agent.ErrToolServerIsNotExist) ||
+			errors.Is(err, model.ErrModelNotExist) {
+			return NewInvalidRequest(err)
 		}
 
 		return NewInternalError(err)

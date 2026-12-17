@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"errors"
 	"fmt"
 	"time"
 )
@@ -22,6 +23,8 @@ type ActivityRepo interface {
 type ConsolidatorRepo interface {
 	GetMemory(string) (string, error)
 }
+
+var ErrMemoryIsNotExist = errors.New("memory is not exist")
 
 type MemoryIndexer interface {
 	MemoryIndex() (map[string]string, error)
