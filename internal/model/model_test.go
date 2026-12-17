@@ -9,7 +9,6 @@ import (
 
 	"ard/internal/agent"
 	"ard/internal/model"
-	"ard/internal/types"
 )
 
 type mockModel struct {
@@ -88,7 +87,7 @@ func (r *mockRepo) Get(id model.ProviderID) (model.ProviderConfig, error) {
 
 	cfg, ok := r.cfgs[id]
 	if !ok {
-		return model.ProviderConfig{}, types.ErrIsNotExist
+		return model.ProviderConfig{}, model.ErrProviderNotExist
 	}
 	return cfg, nil
 }
@@ -170,8 +169,8 @@ func TestGet_UnknownModelReturnsNotExist(t *testing.T) {
 	modelSvc := newServiceWithModel(t, "p", "m")
 
 	_, err := modelSvc.Get("ghost")
-	if !errors.Is(err, types.ErrIsNotExist) {
-		t.Fatalf("Get() error = %v, want %v", err, types.ErrIsNotExist)
+	if !errors.Is(err, model.ErrModelNotExist) {
+		t.Fatalf("Get() error = %v, want %v", err, model.ErrModelNotExist)
 	}
 }
 
@@ -219,6 +218,36 @@ func TestSetModel_RegistersWithProviderPrefixAndPlainSettings(t *testing.T) {
 	}
 }
 
+func TestAddProvider_SucceedsWhenProviderDoesNotExist(t *testing.T) {
+	modelSvc := model.NewService(&mockFactory{apiType: model.APITypeOpenAI})
+	repo := newMockRepo()
+	svc := newProviderService(t, modelSvc, repo)
+
+	cfg := providerConfig("p", map[string]model.Config{})
+	if err := svc.AddProvider(cfg); err != nil {
+		t.Fatalf("AddProvider() error = %v", err)
+	}
+
+	got, err := svc.GetProvider("p")
+	if err != nil {
+		t.Fatalf("GetProvider() error = %v", err)
+	}
+	if got.Name != cfg.Name {
+		t.Fatalf("expected provider name %q, got %q", cfg.Name, got.Name)
+	}
+}
+
+func TestAddProvider_ReturnsAlreadyExist(t *testing.T) {
+	modelSvc := model.NewService(&mockFactory{apiType: model.APITypeOpenAI})
+	repo := newMockRepo(providerConfig("p", map[string]model.Config{}))
+	svc := newProviderService(t, modelSvc, repo)
+
+	err := svc.AddProvider(providerConfig("p", map[string]model.Config{}))
+	if !errors.Is(err, model.ErrProviderExist) {
+		t.Fatalf("AddProvider() error = %v, want %v", err, model.ErrProviderExist)
+	}
+}
+
 func TestReload_LoadsModelsFromRepo(t *testing.T) {
 	modelSvc := model.NewService(&mockFactory{apiType: model.APITypeOpenAI})
 	repo := newMockRepo(providerConfig("p", map[string]model.Config{
@@ -260,7 +289,7 @@ func TestDeleteModel_RemovesModelFromRegistry(t *testing.T) {
 		t.Fatalf("DeleteModel() error = %v", err)
 	}
 
-	if _, err := modelSvc.Get("p/a"); !errors.Is(err, types.ErrIsNotExist) {
+	if _, err := modelSvc.Get("p/a"); !errors.Is(err, model.ErrModelNotExist) {
 		t.Fatalf("expected model p/a removed, got error %v", err)
 	}
 }
@@ -278,7 +307,7 @@ func TestDeleteProvider_RemovesAllProviderModels(t *testing.T) {
 	}
 
 	for _, name := range []string{"p/a", "p/b"} {
-		if _, err := modelSvc.Get(name); !errors.Is(err, types.ErrIsNotExist) {
+		if _, err := modelSvc.Get(name); !errors.Is(err, model.ErrModelNotExist) {
 			t.Fatalf("expected model %s removed, got error %v", name, err)
 		}
 	}
@@ -296,7 +325,7 @@ func TestUpdateProvider_RemovesProviderModels(t *testing.T) {
 		t.Fatalf("UpdateProvider() error = %v", err)
 	}
 
-	if _, err := modelSvc.Get("p/a"); !errors.Is(err, types.ErrIsNotExist) {
+	if _, err := modelSvc.Get("p/a"); !errors.Is(err, model.ErrModelNotExist) {
 		t.Fatalf("expected model p/a removed after update, got error %v", err)
 	}
 }

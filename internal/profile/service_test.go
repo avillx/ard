@@ -2,9 +2,9 @@ package profile_test
 
 import (
 	"ard/internal/agent"
+	"ard/internal/model"
 	"ard/internal/profile"
 	"ard/internal/prompt"
-	"ard/internal/types"
 	"context"
 	"errors"
 	"slices"
@@ -34,11 +34,11 @@ func newMockModelRegistry(names ...string) *mockModelRegistry {
 }
 
 func (r *mockModelRegistry) Get(name string) (agent.Model, error) {
-	model, ok := r.models[name]
+	registeredModel, ok := r.models[name]
 	if !ok {
-		return nil, profile.ErrProfileIsNotExist
+		return nil, model.ErrModelNotExist
 	}
-	return model, nil
+	return registeredModel, nil
 }
 
 type mockToolServer struct{}
@@ -62,7 +62,7 @@ func (r *mockToolRegistry) ToolServers(names ...string) ([]agent.ToolServer, err
 	for _, name := range names {
 		server, ok := r.servers[name]
 		if !ok {
-			return nil, types.ErrIsNotExist
+			return nil, agent.ErrToolServerIsNotExist
 		}
 		servers = append(servers, server)
 	}
@@ -515,8 +515,8 @@ func TestSave_RejectsUnknownModel(t *testing.T) {
 	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
 
 	p := profile.NewProfile("writer", "description", "system prompt", "ghost-model", []string{"filesystem"}, false)
-	if err := svc.Save(p); !errors.Is(err, profile.ErrProfileIsNotExist) {
-		t.Fatalf("Save() error = %v, want %v", err, profile.ErrProfileIsNotExist)
+	if err := svc.Save(p); !errors.Is(err, model.ErrModelNotExist) {
+		t.Fatalf("Save() error = %v, want %v", err, model.ErrModelNotExist)
 	}
 	if got := storage.savedCount(); got != 0 {
 		t.Fatalf("expected no save, got %d", got)
@@ -528,8 +528,8 @@ func TestSave_RejectsUnknownToolServer(t *testing.T) {
 	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
 
 	p := profile.NewProfile("writer", "description", "system prompt", "model-a", []string{"filesystem", "ghost"}, false)
-	if err := svc.Save(p); !errors.Is(err, profile.ErrProfileIsNotExist) {
-		t.Fatalf("Save() error = %v, want %v", err, profile.ErrProfileIsNotExist)
+	if err := svc.Save(p); !errors.Is(err, agent.ErrToolServerIsNotExist) {
+		t.Fatalf("Save() error = %v, want %v", err, agent.ErrToolServerIsNotExist)
 	}
 	if got := storage.savedCount(); got != 0 {
 		t.Fatalf("expected no save, got %d", got)

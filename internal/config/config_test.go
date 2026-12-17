@@ -11,13 +11,18 @@ import (
 	"ard/internal/config"
 )
 
-func NewDefaultConfig() *config.Config {
-	cfg, _ := config.NewConfig([]string{"ARD_DATAPATH=/var/lib/ard"}) // this checks by separated test
+func NewDefaultConfig(t *testing.T) *config.Config {
+	t.Helper()
+
+	cfg, err := config.NewConfig([]string{"ARD_DATAPATH=/var/lib/ard"}) // this checks by separated test
+	if err != nil {
+		t.Fatalf("NewConfig: %v", err)
+	}
 	return cfg
 }
 
 func TestMustResolveTypedElements(t *testing.T) {
-	cfg := NewDefaultConfig()
+	cfg := NewDefaultConfig(t)
 
 	err := func() (err error) {
 		defer func() {
@@ -123,7 +128,6 @@ func TestNewConfigOverrides(t *testing.T) {
 		"ARD_LOG_LEVEL=debug",
 		"ARD_LOG_JSON=true",
 		"ARD_PORT=9090",
-		"ARD_CLEAN_UP_INTERVAL=4",
 		"ARD_SESSION_RETENTION=720",
 		"ARD_MAX_LOGLINES=2000",
 		"ARD_SHELL=/bin/bash",

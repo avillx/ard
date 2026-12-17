@@ -45,7 +45,39 @@ func (m *mockSessionsRepo) Delete(sessID session.ID) error {
 	}
 
 	m.deleted = append(m.deleted, sessID)
+	m.removeHeader(sessID)
+	m.removeBrokenHeader(sessID)
+
 	return nil
+}
+
+func (m *mockSessionsRepo) removeHeader(sessID session.ID) {
+	kept := m.headers[:0]
+	for _, h := range m.headers {
+		if h.ID() != sessID {
+			kept = append(kept, h)
+		}
+	}
+	m.headers = kept
+}
+
+func (m *mockSessionsRepo) removeBrokenHeader(sessID session.ID) {
+	brokenErr, ok := m.headersErr.(*session.BrokenHeadersError)
+	if !ok {
+		return
+	}
+
+	kept := brokenErr.Errors[:0]
+	for _, broken := range brokenErr.Errors {
+		if broken.SessID != sessID {
+			kept = append(kept, broken)
+		}
+	}
+	brokenErr.Errors = kept
+
+	if len(kept) == 0 {
+		m.headersErr = nil
+	}
 }
 
 func (m *mockSessionsRepo) Headers() ([]session.Header, error) {
@@ -54,7 +86,7 @@ func (m *mockSessionsRepo) Headers() ([]session.Header, error) {
 
 	m.headersCallsCount++
 
-	return m.headers, m.headersErr
+	return append([]session.Header(nil), m.headers...), m.headersErr
 }
 
 func (m *mockSessionsRepo) deletedIDs() []session.ID {
@@ -207,7 +239,7 @@ func TestClean_DeletesBrokenAndDeprecatedSessions(t *testing.T) {
 	cleaner := newCleaner(t, sessRepo, fixedCronFactory(time.Hour))
 
 	if err := cleaner.Clean(testRetention); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+		t.Fatalf("cleanup must not fail after broken sessions are deleted: %v", err)
 	}
 
 	want := []session.ID{"broken-1", "sess-old"}
@@ -216,14 +248,16 @@ func TestClean_DeletesBrokenAndDeprecatedSessions(t *testing.T) {
 	}
 }
 
-func TestClean_IgnoresHeadersError(t *testing.T) {
+func TestClean_PropagatesHeadersError(t *testing.T) {
+	sentinel := errors.New("read failure")
 	sessRepo := &mockSessionsRepo{
-		headersErr: errors.New("read failure"),
+		headersErr: sentinel,
 	}
 	cleaner := newCleaner(t, sessRepo, fixedCronFactory(time.Hour))
 
-	if err := cleaner.Clean(testRetention); err != nil {
-		t.Fatalf("headers error must not fail cleanup: %v", err)
+	err := cleaner.Clean(testRetention)
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("expected headers error to be propagated, got %v", err)
 	}
 
 	if got := sessRepo.deletedIDs(); len(got) != 0 {
@@ -274,8 +308,12 @@ func TestClean_IsConcurrencySafe(t *testing.T) {
 	}
 	wg.Wait()
 
-	if got := sessRepo.deleteAttemptCount(); got != 4 {
-		t.Fatalf("expected 4 delete attempts (2 passes x 2 sessions), got %d", got)
+	want := []session.ID{"s1", "s2"}
+	if got := sessRepo.deletedIDs(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("deleted sessions %v, want %v", got, want)
+	}
+	if got := sessRepo.deleteAttemptCount(); got != len(want) {
+		t.Fatalf("expected %d delete attempts, got %d", len(want), got)
 	}
 }
 
@@ -295,7 +333,9 @@ func TestRun_CleansOnSchedule(t *testing.T) {
 		cleaner.Run(ctx)
 	}()
 
-	waitFor(t, func() bool { return len(sessRepo.deletedIDs()) >= 2 })
+	waitFor(t, func() bool {
+		return len(sessRepo.deletedIDs()) >= 1 && sessRepo.headersCalls() >= 2
+	})
 
 	cancel()
 	select {
@@ -306,9 +346,6 @@ func TestRun_CleansOnSchedule(t *testing.T) {
 
 	want := session.ID("sess-old")
 	deleted := sessRepo.deletedIDs()
-	if len(deleted) < 2 {
-		t.Fatalf("expected at least 2 cleanup passes, got %d", len(deleted))
-	}
 	for _, id := range deleted {
 		if id != want {
 			t.Fatalf("deleted session %q, want only %q", id, want)

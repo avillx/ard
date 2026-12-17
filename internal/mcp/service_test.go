@@ -223,19 +223,22 @@ func TestNewServiceEmptyRepo(t *testing.T) {
 	}
 }
 
-func TestNewServiceLoadError(t *testing.T) {
-	wantErr := errors.New("load failed")
+// A failed initial load is logged, not returned: NewService still yields a usable service with no servers.
+func TestNewServiceIgnoresLoadError(t *testing.T) {
 	repo := newMockConfigRepo(nil)
-	repo.loadErr = wantErr
+	repo.loadErr = errors.New("load failed")
 
-	_, err := NewService(
+	svc, err := NewService(
 		context.Background(),
 		tools.NewService(),
 		repo,
 		slog.New(slog.DiscardHandler),
 	)
-	if !errors.Is(err, wantErr) {
-		t.Fatalf("NewService() error = %v, want %v", err, wantErr)
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	if got := len(svc.List()); got != 0 {
+		t.Fatalf("expected no servers, got %d", got)
 	}
 }
 

@@ -6,17 +6,17 @@ import (
 	"ard/internal/profile"
 	"ard/internal/runtime"
 	"ard/internal/session"
-	"ard/internal/types"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+var errProfileRepoNotConfigured = errors.New("profile repo is not configured")
 
 // mockProfileRepo implements profile.Repo.
 type mockProfileRepo struct {
@@ -35,7 +35,7 @@ func newMockProfileRepo(profiles ...profile.Profile) *mockProfileRepo {
 
 func (m *mockProfileRepo) Load() (map[profile.ID]profile.Profile, error) {
 	if m == nil {
-		return nil, types.ErrIsNotExist
+		return nil, errProfileRepoNotConfigured
 	}
 	if m.loadErr != nil {
 		return nil, m.loadErr
@@ -414,7 +414,7 @@ func TestChat_ContextContainsSessionID(t *testing.T) {
 func TestChat_IgnoresMissingToolServers(t *testing.T) {
 	registry := &mockToolRegistry{
 		toolServersFn: func(names ...string) ([]agent.ToolServer, error) {
-			return nil, fmt.Errorf("tool server %q is not exist: %w", names[0], os.ErrNotExist)
+			return nil, fmt.Errorf("tool server %q is not exist: %w", names[0], agent.ErrToolServerIsNotExist)
 		},
 	}
 

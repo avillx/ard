@@ -73,12 +73,22 @@ func (u stubUUID) New() string {
 	return u.id
 }
 
+type stubProfileChecker struct {
+	exists bool
+	err    error
+}
+
+func (c stubProfileChecker) IsExist(profile.ID) (bool, error) {
+	return c.exists, c.err
+}
+
 func newTestService(t *testing.T, chatExec chat.Executor, repo session.SessionsRepo) *Service {
 	t.Helper()
 
 	sessService := session.NewService(
 		repo,
 		stubUUID{id: "session-1"},
+		stubProfileChecker{exists: true},
 		slog.New(slog.DiscardHandler),
 	)
 

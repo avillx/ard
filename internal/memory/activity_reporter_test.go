@@ -3,6 +3,7 @@ package memory_test
 import (
 	"ard/internal/agent"
 	"ard/internal/memory"
+	"ard/internal/model"
 	"ard/internal/session"
 	"context"
 	"errors"
@@ -44,10 +45,14 @@ func (m *stubModel) SupportedModalities() []agent.Modality {
 }
 
 type stubModelRegistry struct {
-	model agent.Model
+	model    agent.Model
+	modelErr error
 }
 
 func (r *stubModelRegistry) Get(string) (agent.Model, error) {
+	if r.modelErr != nil {
+		return nil, r.modelErr
+	}
 	if r.model == nil {
 		return nil, errors.New("model is not registered")
 	}
@@ -174,6 +179,38 @@ func TestActivityService_SaveConfigAppliesOnlyOnReload(t *testing.T) {
 	}
 	if got := svc.Config(); !reflect.DeepEqual(got, saved) {
 		t.Fatalf("Reload did not apply saved config: got %+v, want %+v", got, saved)
+	}
+}
+
+func TestActivityService_SaveConfigRejectsUnknownModel(t *testing.T) {
+	initial := memory.ActivityConfig{
+		Enabled:   true,
+		Interval:  30,
+		ModelName: testActivityRepoModelName,
+	}
+	cfgRepo := &stubActivityConfigRepo{cfg: initial}
+	svc := memory.NewActivityService(
+		&stubModelRegistry{modelErr: model.ErrModelNotExist},
+		cfgRepo,
+		&stubActivityRepo{},
+		slog.New(slog.DiscardHandler),
+	)
+
+	err := svc.SaveConfig(memory.ActivityConfig{
+		Enabled:   true,
+		Interval:  45,
+		ModelName: "unknown-model",
+	})
+	if !errors.Is(err, model.ErrModelNotExist) {
+		t.Fatalf("SaveConfig error = %v, want %v", err, model.ErrModelNotExist)
+	}
+
+	stored, err := cfgRepo.Load()
+	if err != nil {
+		t.Fatalf("load config: %v", err)
+	}
+	if !reflect.DeepEqual(stored, initial) {
+		t.Fatalf("stored config changed after failed save: got %+v, want %+v", stored, initial)
 	}
 }
 

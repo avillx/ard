@@ -4,30 +4,18 @@ import (
 	"context"
 	"errors"
 	"testing"
-
-	"ard/internal/types"
 )
-
-func validationProblem(t *testing.T, err error) map[string]string {
-	t.Helper()
-
-	var validationErr *types.ValidationError
-	if !errors.As(err, &validationErr) {
-		t.Fatalf("expected *types.ValidationError, got %T: %v", err, err)
-	}
-	return validationErr.Problems()
-}
 
 func TestServerGatewayConfigValidate(t *testing.T) {
 	tests := []struct {
-		name        string
-		cfg         ServerGatewayConfig
-		wantProblem string
+		name    string
+		cfg     ServerGatewayConfig
+		wantErr error
 	}{
 		{
-			name:        "empty config",
-			cfg:         ServerGatewayConfig{},
-			wantProblem: "config",
+			name:    "empty config",
+			cfg:     ServerGatewayConfig{},
+			wantErr: ErrEmptyConfig,
 		},
 		{
 			name: "both gateways",
@@ -35,17 +23,17 @@ func TestServerGatewayConfigValidate(t *testing.T) {
 				HTTPGateway:    &HTTPGatewayConfig{URL: "http://example.com"},
 				CommandGateway: &CommandGatewayConfig{Command: "npm"},
 			},
-			wantProblem: "config",
+			wantErr: ErrTwoGateways,
 		},
 		{
-			name:        "http url empty",
-			cfg:         ServerGatewayConfig{HTTPGateway: &HTTPGatewayConfig{}},
-			wantProblem: "http_gateway",
+			name:    "http url empty",
+			cfg:     ServerGatewayConfig{HTTPGateway: &HTTPGatewayConfig{}},
+			wantErr: ErrHttpGatewayRequreURL,
 		},
 		{
-			name:        "command empty",
-			cfg:         ServerGatewayConfig{CommandGateway: &CommandGatewayConfig{}},
-			wantProblem: "command_gateway",
+			name:    "command empty",
+			cfg:     ServerGatewayConfig{CommandGateway: &CommandGatewayConfig{}},
+			wantErr: ErrCommandGatewayRequireCommand,
 		},
 		{
 			name: "http valid",
@@ -60,60 +48,8 @@ func TestServerGatewayConfigValidate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := tt.cfg.Validate(context.Background())
-			if tt.wantProblem == "" {
-				if err != nil {
-					t.Fatalf("expected valid config, got %v", err)
-				}
-				return
-			}
-
-			problems := validationProblem(t, err)
-			if _, ok := problems[tt.wantProblem]; !ok {
-				t.Fatalf("expected problem field %q, got %v", tt.wantProblem, problems)
-			}
-		})
-	}
-}
-
-func TestValidateConfig(t *testing.T) {
-	tests := []struct {
-		name    string
-		cfg     ServerGatewayConfig
-		wantErr bool
-	}{
-		{
-			name:    "both gateways",
-			cfg:     ServerGatewayConfig{HTTPGateway: &HTTPGatewayConfig{}, CommandGateway: &CommandGatewayConfig{}},
-			wantErr: true,
-		},
-		{
-			name:    "no gateways",
-			cfg:     ServerGatewayConfig{},
-			wantErr: true,
-		},
-		{
-			name: "http only",
-			cfg:  ServerGatewayConfig{HTTPGateway: &HTTPGatewayConfig{}},
-		},
-		{
-			name: "command only",
-			cfg:  ServerGatewayConfig{CommandGateway: &CommandGatewayConfig{}},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := validateConfig(tt.cfg)
-			if !tt.wantErr {
-				if err != nil {
-					t.Fatalf("expected valid config, got %v", err)
-				}
-				return
-			}
-
-			problems := validationProblem(t, err)
-			if _, ok := problems["config"]; !ok {
-				t.Fatalf("expected problem field %q, got %v", "config", problems)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Validate() error = %v, want %v", err, tt.wantErr)
 			}
 		})
 	}

@@ -50,11 +50,14 @@ func (c *SessionsCleaner) Clean(retention time.Duration) error {
 			c.logger.Info("broken sessions finded")
 			c.handleBrokenSessions(brokenHeadersErr)
 		}
-		return err
+
+		// attempt to get headers after broken session elemination
+		headers, err = c.sessRepo.Headers()
+		if err != nil {
+			return err
+		}
 	}
-
 	c.eliminateDepricatedSessions(retention, headers)
-
 	return nil
 }
 

@@ -4,7 +4,6 @@ import (
 	"ard/internal/agent"
 	"ard/internal/prompt"
 	"ard/internal/runtime"
-	"ard/internal/types"
 	"context"
 	"errors"
 	"strings"
@@ -216,7 +215,7 @@ func TestRunAgentLoop_ToolAgentMistake(t *testing.T) {
 	tool := &mockTool{
 		name: "strict",
 		callFn: func(ctx context.Context, args agent.ToolArguments) ([]agent.ContentPart, error) {
-			return nil, types.NewAgentMistakeError("tool rejected arguments")
+			return nil, agent.NewAgentMistakeError("tool rejected arguments")
 		},
 	}
 
@@ -247,7 +246,7 @@ func TestRunAgentLoop_ToolAgentMistake(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected tool call error event, got %#v", events)
 	}
-	if _, ok := errors.AsType[*types.AgentMistakeError](toolErr.Err()); !ok {
+	if _, ok := errors.AsType[*agent.AgentMistakeError](toolErr.Err()); !ok {
 		t.Fatalf("expected agent mistake, got %v", toolErr.Err())
 	}
 
@@ -272,7 +271,7 @@ func TestRunAgentLoop_CompletionMistakesExceedLimit(t *testing.T) {
 	hook := &mockCompletionHook{
 		fn: func(ctx context.Context, c *agent.Completion) (*agent.Completion, error) {
 			c.Done = false
-			return c, types.NewAgentMistakeError("bad completion")
+			return c, agent.NewAgentMistakeError("bad completion")
 		},
 	}
 
@@ -314,7 +313,7 @@ func TestRunAgentLoop_CompletionMistakeAddsCaution(t *testing.T) {
 			hookCalls++
 			if hookCalls == 1 {
 				c.Done = false
-				return c, types.NewAgentMistakeError("model made a mistake")
+				return c, agent.NewAgentMistakeError("model made a mistake")
 			}
 			return c, nil
 		},

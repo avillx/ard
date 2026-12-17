@@ -4,12 +4,12 @@ import (
 	"ard/internal/agent"
 	"ard/internal/profile"
 	"ard/internal/task"
-	"ard/internal/types"
 	"context"
 	"errors"
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -95,7 +95,7 @@ func (r *taskRepoStub) Get(name string) (task.Config, error) {
 
 	cfg, ok := r.tasks[name]
 	if !ok {
-		return task.Config{}, types.ErrIsNotExist
+		return task.Config{}, task.ErrTaskNotExist
 	}
 	return cfg, nil
 }
@@ -234,19 +234,15 @@ func newService(
 	return svc
 }
 
-func validationProblem(t *testing.T, err error, key string) string {
+func requireErrorIs(t *testing.T, err, target error, contains string) {
 	t.Helper()
 
-	problems := types.ResovleValidationProblems(err)
-	if problems == nil {
-		t.Fatalf("expected validation error, got %v", err)
+	if !errors.Is(err, target) {
+		t.Fatalf("error = %v, want %v", err, target)
 	}
-
-	value, ok := problems[key]
-	if !ok {
-		t.Fatalf("expected validation problem for %q, got %v", key, problems)
+	if contains != "" && !strings.Contains(err.Error(), contains) {
+		t.Fatalf("error = %v, want message containing %q", err, contains)
 	}
-	return value
 }
 
 func TestValidate_NilRecipients(t *testing.T) {
@@ -257,9 +253,7 @@ func TestValidate_NilRecipients(t *testing.T) {
 	cfg.Recipients = nil
 
 	err := svc.Add(cfg)
-	if got := validationProblem(t, err, "recipients"); got != task.ErrNoRecipients.Error() {
-		t.Fatalf("recipients problem = %q, want %q", got, task.ErrNoRecipients.Error())
-	}
+	requireErrorIs(t, err, task.ErrInvalidConfig, "recipient")
 	if got := len(repo.saved()); got != 0 {
 		t.Fatalf("expected no saves, got %d", got)
 	}
@@ -273,9 +267,7 @@ func TestValidate_UnknownRecipient(t *testing.T) {
 	cfg.Recipients = []profile.ID{"missing"}
 
 	err := svc.Add(cfg)
-	if got := validationProblem(t, err, "missing"); got != "is not exist" {
-		t.Fatalf("recipient problem = %q, want %q", got, "is not exist")
-	}
+	requireErrorIs(t, err, task.ErrRecipientNotExist, "missing")
 	if got := len(repo.saved()); got != 0 {
 		t.Fatalf("expected no saves, got %d", got)
 	}
@@ -283,13 +275,11 @@ func TestValidate_UnknownRecipient(t *testing.T) {
 
 func TestValidate_BadCronOnAdd(t *testing.T) {
 	repo := newRepoStub()
-	badCronFactory := func(string) (agent.Cron, error) { return nil, task.ErrCron }
+	badCronFactory := func(string) (agent.Cron, error) { return nil, agent.ErrCron }
 	svc := newService(t, repo, newProfileRepoStub("agent-a"), newExecutorStub(), badCronFactory)
 
 	err := svc.Add(validTask("task"))
-	if got := validationProblem(t, err, "schedule"); got != "invalid cron" {
-		t.Fatalf("schedule problem = %q, want %q", got, "invalid cron")
-	}
+	requireErrorIs(t, err, task.ErrInvalidConfig, "invalid cron")
 	if got := len(repo.saved()); got != 0 {
 		t.Fatalf("expected no saves, got %d", got)
 	}
@@ -298,13 +288,11 @@ func TestValidate_BadCronOnAdd(t *testing.T) {
 func TestValidate_BadCronOnPatch(t *testing.T) {
 	repo := newRepoStub()
 	repo.seed(validTask("task"))
-	badCronFactory := func(string) (agent.Cron, error) { return nil, task.ErrCron }
+	badCronFactory := func(string) (agent.Cron, error) { return nil, agent.ErrCron }
 	svc := newService(t, repo, newProfileRepoStub("agent-a"), newExecutorStub(), badCronFactory)
 
 	err := svc.Patch("task", task.Patch{Reglament: new("bad")})
-	if got := validationProblem(t, err, "schedule"); got != "invalid cron" {
-		t.Fatalf("schedule problem = %q, want %q", got, "invalid cron")
-	}
+	requireErrorIs(t, err, task.ErrInvalidConfig, "invalid cron")
 	if got := len(repo.deleted()); got != 0 {
 		t.Fatalf("expected no deletes, got %v", got)
 	}
@@ -321,9 +309,7 @@ func TestValidate_EmptyRequest(t *testing.T) {
 	cfg.Request = ""
 
 	err := svc.Add(cfg)
-	if got := validationProblem(t, err, "request"); got != task.Required {
-		t.Fatalf("request problem = %q, want %q", got, task.Required)
-	}
+	requireErrorIs(t, err, task.ErrInvalidConfig, "request required")
 	if got := len(repo.saved()); got != 0 {
 		t.Fatalf("expected no saves, got %d", got)
 	}
@@ -338,9 +324,7 @@ func TestAdd_AllowsOnlyUniqueNames(t *testing.T) {
 	}
 
 	err := svc.Add(validTask("dup"))
-	if got := validationProblem(t, err, "dup"); got != "already exist" {
-		t.Fatalf("identity problem = %q, want %q", got, "already exist")
-	}
+	requireErrorIs(t, err, task.ErrTaskExist, "dup")
 	if got := len(repo.saved()); got != 1 {
 		t.Fatalf("expected one save, got %d", got)
 	}
@@ -361,8 +345,8 @@ func TestPatch_NewNameDeletesPreviousName(t *testing.T) {
 	if _, err := repo.Get("new"); err != nil {
 		t.Fatalf("Get(new) error = %v", err)
 	}
-	if _, err := repo.Get("old"); !errors.Is(err, types.ErrIsNotExist) {
-		t.Fatalf("Get(old) error = %v, want ErrIsNotExist", err)
+	if _, err := repo.Get("old"); !errors.Is(err, task.ErrTaskNotExist) {
+		t.Fatalf("Get(old) error = %v, want ErrTaskNotExist", err)
 	}
 	if got := repo.deleted(); !slices.Equal(got, []string{"old"}) {
 		t.Fatalf("deleted names = %v, want [old]", got)
@@ -383,7 +367,7 @@ func TestOneshotTask_DeletedAfterExecution(t *testing.T) {
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		_, err := repo.Get("once")
-		if errors.Is(err, types.ErrIsNotExist) {
+		if errors.Is(err, task.ErrTaskNotExist) {
 			break
 		}
 		if time.Now().After(deadline) {
