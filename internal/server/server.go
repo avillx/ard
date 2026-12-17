@@ -136,6 +136,7 @@ func New(
 	sessSvc := session.NewService(
 		sessFiles,
 		idGen,
+		profileSvc,
 		logger,
 	)
 	profileSvc.AttachSyncer(sessSvc)
@@ -173,7 +174,7 @@ func New(
 	secretReplacer := secrets.NewReplacer(secretSvc)
 	todoStorage := todo.NewInMemoryStore()
 	memoryFiles := files.NewMemoryFiles(fileStorage, logger)
-	agentHooks, err := hooks.NewAgentHooks(todoStorage, memoryFiles, secretReplacer)
+	agentHooks, err := hooks.NewAgentHooks(todoStorage, secretReplacer)
 	if err != nil {
 		return nil, err
 	}
