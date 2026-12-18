@@ -132,17 +132,12 @@ func oldHeader(id session.ID, updatedAt time.Time) session.Header {
 func newCleaner(t *testing.T, sessRepo *mockSessionsRepo, cronFactory agent.CronFactory) *session.SessionsCleaner {
 	t.Helper()
 
-	cleaner, err := session.NewSessionsCleaner(
+	return session.NewSessionsCleaner(
 		sessRepo,
 		testRetention,
 		cronFactory,
 		slog.New(slog.DiscardHandler),
 	)
-	if err != nil {
-		t.Fatalf("create sessions cleaner: %v", err)
-	}
-
-	return cleaner
 }
 
 func waitFor(t *testing.T, cond func() bool) {
@@ -157,18 +152,6 @@ func waitFor(t *testing.T, cond func() bool) {
 	}
 
 	t.Fatal("condition was not met in time")
-}
-
-func TestNewSessionsCleaner_ReturnsCronError(t *testing.T) {
-	_, err := session.NewSessionsCleaner(
-		&mockSessionsRepo{},
-		testRetention,
-		func(string) (agent.Cron, error) { return nil, errors.New("bad expression") },
-		slog.New(slog.DiscardHandler),
-	)
-	if err == nil {
-		t.Fatal("expected an error from the cron factory")
-	}
 }
 
 func TestClean_DeletesDeprecatedSessions(t *testing.T) {

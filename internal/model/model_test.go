@@ -121,11 +121,7 @@ func providerConfig(name model.ProviderID, models map[string]model.Config) model
 func newProviderService(t *testing.T, modelSvc *model.Service, repo *mockRepo) *model.ProviderService {
 	t.Helper()
 
-	svc, err := model.NewProviderService(modelSvc, repo, slog.New(slog.DiscardHandler))
-	if err != nil {
-		t.Fatalf("NewProviderService() error = %v", err)
-	}
-	return svc
+	return model.NewProviderService(modelSvc, repo, slog.New(slog.DiscardHandler))
 }
 
 // runStartup performs the initial load and stops right after, since Run blocks until the context is done.
