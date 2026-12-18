@@ -12,17 +12,17 @@ export PYTHONPYCACHEPREFIX="$HOME/.cache/pycache"
 # Entry point
 #   Copy docs and skills to agent folder, run migrations and server
 # Globals:
-#   SERVER_BIN          path to server binary
-#   MIGRATOR_BIN        path to migrator binary
-#   DEFAULT_SKILLS_DIR  path to default skills
-#   DEFAULT_DOCS_DIR    path to default docs
+#   ARD_SERVER_BIN    path to server binary
+#   ARD_MIGRATOR_BIN  path to migrator binary
+#   SKILL_DIR         path to skills
+#   DOCS_DIR          path to default docs
 ##########################
 main() {
 
     ard_server_bin="${ARD_SERVER_BIN:?ARD_SERVER_BIN is required}"
     ard_migrator_bin="${ARD_MIGRATOR_BIN:?ARD_MIGRATOR_BIN is required}"
-    default_skills_dir="${DEFAULT_SKILLS_DIR:?DEFAULT_SKILLS_DIR is required}"
-    default_docs_dir="${DEFAULT_DOCS_DIR:?DEFAULT_DOCS_DIR is required}"
+    default_skills_dir="${SKILL_DIR:?SKILL_DIR is required}"
+    default_docs_dir="${DOCS_DIR:?DOCS_DIR is required}"
 
     # run migration
     "$ard_migrator_bin" --datapath "$ARD_DATAPATH"
