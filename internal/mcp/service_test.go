@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"ard/internal/agent"
-	"ard/internal/tools"
 )
 
 type mockConfigRepo struct {
@@ -172,12 +171,55 @@ func (f *mockServerFactory) callCount() int {
 
 func newTestService(repo ConfigRepo, factory *mockServerFactory) *Service {
 	return &Service{
-		toolSvc:       tools.NewService(),
+		toolRegestry:  newMockToolRegistry(),
 		configRepo:    repo,
 		logger:        slog.New(slog.DiscardHandler),
 		serverFactory: factory.newServer,
 		servers:       make(map[ServerID]Server),
 	}
+}
+
+// mockToolRegistry implements agent.ToolRegistry.
+type mockToolRegistry struct {
+	mu      sync.Mutex
+	servers map[string]agent.ToolServer
+}
+
+func newMockToolRegistry() *mockToolRegistry {
+	return &mockToolRegistry{servers: make(map[string]agent.ToolServer)}
+}
+
+func (m *mockToolRegistry) ToolServers(names ...string) ([]agent.ToolServer, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	servers := make([]agent.ToolServer, 0, len(names))
+	for _, name := range names {
+		server, ok := m.servers[name]
+		if !ok {
+			return nil, agent.ErrToolServerIsNotExist
+		}
+		servers = append(servers, server)
+	}
+	return servers, nil
+}
+
+func (m *mockToolRegistry) Connect(name string, server agent.ToolServer) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if _, ok := m.servers[name]; ok {
+		return errors.New("tool server already connected")
+	}
+	m.servers[name] = server
+	return nil
+}
+
+func (m *mockToolRegistry) Disconnect(name string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	delete(m.servers, name)
 }
 
 func httpConfig(url string) ServerGatewayConfig {
@@ -188,7 +230,7 @@ func containsServer(servers []Server, want Server) bool {
 	return slices.Contains(servers, want)
 }
 
-func serverConnected(t *testing.T, toolSvc *tools.Service, id ServerID) bool {
+func serverConnected(t *testing.T, toolSvc agent.ToolRegistry, id ServerID) bool {
 	t.Helper()
 
 	_, err := toolSvc.ToolServers(string(id))
@@ -209,9 +251,10 @@ func waitFor(t *testing.T, cond func() bool) {
 }
 
 func TestNewServiceEmptyRepo(t *testing.T) {
+	toolsSvc := newMockToolRegistry()
 	svc, err := NewService(
 		context.Background(),
-		tools.NewService(),
+		toolsSvc,
 		newMockConfigRepo(map[ServerID]ServerGatewayConfig{}),
 		slog.New(slog.DiscardHandler),
 	)
@@ -230,7 +273,7 @@ func TestNewServiceIgnoresLoadError(t *testing.T) {
 
 	svc, err := NewService(
 		context.Background(),
-		tools.NewService(),
+		newMockToolRegistry(),
 		repo,
 		slog.New(slog.DiscardHandler),
 	)
@@ -255,13 +298,13 @@ func TestConnectServerRegistersAndDisconnects(t *testing.T) {
 	if srv.shutdownCount() != 0 {
 		t.Fatalf("expected no shutdown on connect, got %d", srv.shutdownCount())
 	}
-	if !serverConnected(t, svc.toolSvc, "srv") {
+	if !serverConnected(t, svc.toolRegestry, "srv") {
 		t.Fatal("expected server to be connected to tool service")
 	}
 
 	srv.Shutdown()
 	waitFor(t, func() bool {
-		return !serverConnected(t, svc.toolSvc, "srv")
+		return !serverConnected(t, svc.toolRegestry, "srv")
 	})
 }
 
@@ -284,7 +327,7 @@ func TestConnectServerInitError(t *testing.T) {
 func TestConnectServerToolServiceConflict(t *testing.T) {
 	svc := newTestService(newMockConfigRepo(map[ServerID]ServerGatewayConfig{}), newMockServerFactory())
 	existing := newMockServer("srv", httpConfig("http://example.com"))
-	if err := svc.toolSvc.Connect("srv", existing); err != nil {
+	if err := svc.toolRegestry.Connect("srv", existing); err != nil {
 		t.Fatalf("prepare tool service: %v", err)
 	}
 
@@ -321,7 +364,7 @@ func TestReloadAddsNewServers(t *testing.T) {
 	if srv.shutdownCount() != 0 {
 		t.Fatalf("expected no shutdown, got %d", srv.shutdownCount())
 	}
-	if !serverConnected(t, svc.toolSvc, "srv") {
+	if !serverConnected(t, svc.toolRegestry, "srv") {
 		t.Fatal("expected server to be connected to tool service")
 	}
 }

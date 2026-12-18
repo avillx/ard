@@ -69,6 +69,18 @@ func (r *mockToolRegistry) ToolServers(names ...string) ([]agent.ToolServer, err
 	return servers, nil
 }
 
+func (r *mockToolRegistry) Connect(name string, server agent.ToolServer) error {
+	if _, ok := r.servers[name]; ok {
+		return errors.New("tool server already connected")
+	}
+	r.servers[name] = server
+	return nil
+}
+
+func (r *mockToolRegistry) Disconnect(name string) {
+	delete(r.servers, name)
+}
+
 type mockRepo struct {
 	mu       sync.Mutex
 	profiles map[profile.ID]profile.Profile

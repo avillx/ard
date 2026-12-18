@@ -4,13 +4,12 @@ import (
 	"ard/internal/agent"
 	"ard/internal/hooks"
 	"ard/internal/runtime"
+	"ard/internal/tools"
 	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
-
-	fstools "ard/internal/tools/fs"
 )
 
 type pathArgs struct {
@@ -23,10 +22,10 @@ type moveArgs struct {
 }
 
 var (
-	readName  = (&fstools.ReadTool{}).Name()
-	editName  = (&fstools.EditTool{}).Name()
-	writeName = (&fstools.WriteTool{}).Name()
-	moveName  = (&fstools.MoveTool{}).Name()
+	readName  = (&tools.ReadTool{}).Name()
+	editName  = (&tools.EditTool{}).Name()
+	writeName = (&tools.WriteTool{}).Name()
+	moveName  = (&tools.MoveTool{}).Name()
 )
 
 func newPreToolCall(name agent.ToolName, data agent.ToolArguments) *runtime.PreToolCall {
