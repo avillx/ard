@@ -7,10 +7,8 @@ import (
 	"ard/internal/memory"
 	"ard/internal/model"
 	"ard/internal/profile"
-	"ard/internal/server"
 	"ard/internal/session"
 	"ard/internal/task"
-	"ard/internal/uuid"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -36,22 +34,32 @@ type HTTPHandler struct {
 
 func NewHTTPHandler(
 	logger *slog.Logger,
-	srv *server.Server,
+	idGen IDGenerator,
+	taskSvc *task.Service,
+	chatSvc *chat.Dispatcher,
+	sessSvc *session.Service,
+	mcpSvc *mcp.Service,
+	providerSvc *model.ProviderService,
+	activitySvc *memory.ActivityService,
+	profileSvc *profile.Service,
+	memoryIndexer agent.MemoryIndexer,
+	memoryRepo agent.ConsolidatorRepo,
+	activityStore agent.ActivityRepo,
 ) *HTTPHandler {
 	h := &HTTPHandler{
 		logger:        logger.WithGroup("api"),
 		ServeMux:      http.NewServeMux(),
-		taskSvc:       srv.TaskSvc,
-		chatSvc:       srv.ChatDispatcherSvc,
-		sessSvc:       srv.SessSvc,
-		mcpSvc:        srv.MCPSvc,
-		memoryRepo:    srv.MemoryFiles,
-		memoryIndexer: srv.MemoryFiles,
-		activityStore: srv.ActivityFiles,
-		profileSvc:    srv.ProfileSvc,
-		providerSvc:   srv.ProviderSvc,
-		activitySvc:   srv.ActivitySvc,
-		idGen:         uuid.NewGenerator(),
+		taskSvc:       taskSvc,
+		chatSvc:       chatSvc,
+		sessSvc:       sessSvc,
+		mcpSvc:        mcpSvc,
+		memoryRepo:    memoryRepo,
+		memoryIndexer: memoryIndexer,
+		activityStore: activityStore,
+		profileSvc:    profileSvc,
+		providerSvc:   providerSvc,
+		activitySvc:   activitySvc,
+		idGen:         idGen,
 	}
 
 	h.registerRoutes()

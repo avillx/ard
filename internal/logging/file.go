@@ -61,7 +61,7 @@ func (s *MaintainedLogFile) Write(p []byte) (int, error) {
 	return f.Write(p)
 }
 
-func (s *MaintainedLogFile) Run(ctx context.Context) {
+func (s *MaintainedLogFile) Run(ctx context.Context) error {
 	for {
 		select {
 		case <-time.After(s.maintenceScheduler.NextTime()):
@@ -69,7 +69,7 @@ func (s *MaintainedLogFile) Run(ctx context.Context) {
 				s.logger.ErrorContext(ctx, "log file", "error", err)
 			}
 		case <-ctx.Done():
-			return
+			return nil
 		}
 	}
 }

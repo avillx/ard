@@ -56,10 +56,34 @@
 package migrations
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"strconv"
 )
+
+const lockfile = "ard.lock"
+
+type migration struct {
+	name string
+	run  func(root Storage, logger *slog.Logger) error
+}
+
+var migrations = []migration{
+	{name: "rename shared folder to repos", run: migration1},
+	{name: "rename agent log to sys log", run: migration2},
+	{name: "move configs into conf folder", run: migration3},
+	{name: "move activity into root folder", run: migration4},
+	{name: "move memory into root folder", run: migration5},
+	{name: "move sessions into root folder", run: migration6},
+	{name: "convert agent markdown into agent toml", run: migration7},
+	{name: "clean agent folders", run: migration8},
+	{name: "convert agent toml into profiles", run: migration9},
+	{name: "clean root folder", run: migration10},
+	{name: "drop task active flag", run: migration11},
+	{name: "drop memory consolidation config", run: migration12},
+}
 
 // Storage is the frozen subset of the file storage used by migrations.
 // It duplicates the application port on purpose: migrations must not depend on code that can change.
@@ -71,35 +95,56 @@ type Storage interface {
 	Remove(name string) error
 	Rename(oldname, newname string) error
 	WriteFile(name string, data []byte, perm fs.FileMode) error
-}
-
-type migration struct {
-	name string
-	run  func(root Storage, logger *slog.Logger) error
+	Chmod(name string, mode fs.FileMode) error
 }
 
 // Apply runs every migration in sequence and stops at the first structural failure.
 func Apply(root Storage, logger *slog.Logger) error {
-	migrations := []migration{
-		{name: "1: rename shared folder to repos", run: migration1},
-		{name: "2: rename agent log to sys log", run: migration2},
-		{name: "3: move configs into conf folder", run: migration3},
-		{name: "4: move activity into root folder", run: migration4},
-		{name: "5: move memory into root folder", run: migration5},
-		{name: "6: move sessions into root folder", run: migration6},
-		{name: "7: convert agent markdown into agent toml", run: migration7},
-		{name: "8: clean agent folders", run: migration8},
-		{name: "9: convert agent toml into profiles", run: migration9},
-		{name: "10: clean root folder", run: migration10},
-		{name: "11: drop task active flag", run: migration11},
-		{name: "12: drop memory consolidation config", run: migration12},
+	logger = logger.WithGroup("migrations")
+	num, err := getMigrationNum(root)
+	if err != nil {
+		return fmt.Errorf("get migragion lock failed: %w", err)
 	}
 
-	for _, m := range migrations {
+	// already actual
+	if num == len(migrations) {
+		return nil
+	}
+
+	if num > len(migrations) || num < 0 {
+		return fmt.Errorf("broken lock file, allowed migrations: 0-%d, got: %d", len(migrations), num)
+	}
+
+	for i, m := range migrations[num:] {
 		if err := m.run(root, logger); err != nil {
-			return fmt.Errorf("%s: %w", m.name, err)
+			return fmt.Errorf("%d, %s: %w", num+i, m.name, err)
+		}
+		logger.Info("applied", "num", num+i, "migration", m.name)
+		if err := lockMigtation(root, num+i+1); err != nil {
+			return fmt.Errorf("lock migragion failed: %w", err)
 		}
 	}
 
 	return nil
+}
+
+func getMigrationNum(root Storage) (int, error) {
+	data, err := root.ReadFile(lockfile)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	return strconv.Atoi(string(data))
+}
+
+func lockMigtation(root Storage, num int) error {
+	if err := root.Chmod(lockfile, 0o644); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := root.WriteFile(lockfile, []byte(strconv.Itoa(num)), 0o444); err != nil {
+		return err
+	}
+	return root.Chmod(lockfile, 0o444)
 }

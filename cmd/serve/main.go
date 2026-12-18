@@ -12,7 +12,6 @@ import (
 	"ard/internal/logging"
 	"ard/internal/mcp"
 	"ard/internal/memory"
-	"ard/internal/migrations"
 	"ard/internal/model"
 	"ard/internal/openai"
 	"ard/internal/profile"
@@ -27,7 +26,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"net/http"
 	"os"
@@ -48,10 +46,11 @@ const (
 func main() {
 	ctx := context.Background()
 	if err := run(ctx, os.Environ()); err != nil {
-		log.Fatalf("run error: %v", err)
+		slog.Error("run error", "error", err) //nolint: sloglint // app can die before logging configured
 	}
 }
 
+//nolint:funlen // Is a long explicit DI
 func run(ctx context.Context, envs []string) error {
 	ctx, stop := signal.NotifyContext(
 		ctx,
@@ -72,13 +71,8 @@ func run(ctx context.Context, envs []string) error {
 	slog.SetDefault(logger)
 	logger.WarnContext(ctx, "Run with config", "config", cfg)
 
-	// Create FS and Apply migrations
-	fileStorage := files.NewFileStorage(cfg.Datapath.Value)
-	if err := migrations.Apply(fileStorage, logger); err != nil {
-		logger.ErrorContext(ctx, "apply migrations failed", "error", err)
-	}
-
 	// App DI
+	fileStorage := files.NewFileStorage(cfg.Datapath.Value)
 	maintainedLogFile := logging.NewMaintainedLogFile(fileStorage, int(cfg.MaxLogLines.Value), cronFactory, logger)
 	logger = slog.New(logging.WithAgentLog(
 		logger.Handler(), maintainedLogFile))
@@ -100,10 +94,10 @@ func run(ctx context.Context, envs []string) error {
 	sessionsCleaner := session.NewSessionsCleaner(sessFiles, cfg.SessRetention.Value, cronFactory, logger)
 	mcpRepo := files.NewMCPFiles(fileStorage)
 	mcpSvc := mcp.NewService(toolSvc, mcpRepo, logger)
-	memoryRepo := files.NewMemoryConfigFile(fileStorage)
-	activityRepo := files.NewActivityFiles(fileStorage)
-	activityConfigRepo := files.NewActivityRepo(memoryRepo)
-	activitySvc := memory.NewActivityService(modelsSvc, activityConfigRepo, activityRepo, logger)
+	memoryConfigRepo := files.NewMemoryConfigFile(fileStorage)
+	activityFiles := files.NewActivityFiles(fileStorage)
+	activityConfigRepo := files.NewActivityRepo(memoryConfigRepo)
+	activitySvc := memory.NewActivityService(modelsSvc, activityConfigRepo, activityFiles, logger)
 	todoStorage := todo.NewInMemoryStore()
 	memoryFiles := files.NewMemoryFiles(fileStorage, logger)
 	agentHooks := hooks.NewAgentHooks(todoStorage, secretReplacer)
@@ -111,6 +105,7 @@ func run(ctx context.Context, envs []string) error {
 	chatSvc := chat.NewService(profileSvc, sessSvc, modelsSvc, toolSvc,
 		chat.NewContextAssembler(skillFiles, memoryFiles, logger),
 		activitySvc, agentHooks, logger)
+	chatDispatcher := chat.NewDispatcher(chatSvc)
 	executor := task.NewExecutor(sessSvc, chatSvc, logger)
 	taskSvc := task.NewService(files.NewTaskFiles(fileStorage), executor,
 		cronFactory, profileSvc, logger)
@@ -134,7 +129,20 @@ func run(ctx context.Context, envs []string) error {
 		sentinel.WithWatch(files.ModelsConfigFile, files.NewModelsReloader(providerSvc)),
 		sentinel.WithWatch(files.SecretsConfigFile, files.NewSecretsReloader(secretSvc)),
 		sentinel.WithWatch(files.TasksConfigFile, files.NewTasksReloader(taskSvc)))
-	httpHandler := api.NewHTTPHandler(logger, srv)
+	httpHandler := api.NewHTTPHandler(
+		logger,
+		idGen,
+		taskSvc,
+		chatDispatcher,
+		sessSvc,
+		mcpSvc,
+		providerSvc,
+		activitySvc,
+		profileSvc,
+		memoryFiles,
+		memoryFiles,
+		activityFiles,
+	)
 
 	httpServer := http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port.Value),
@@ -146,7 +154,19 @@ func run(ctx context.Context, envs []string) error {
 	// Run service
 	logger.WarnContext(ctx, "starting system")
 	g, ctx := errgroup.WithContext(ctx)
-	runServices(ctx, g, tmpSent, cfgSent)
+	runServices(ctx, g,
+		fileStorage,
+		maintainedLogFile,
+		tmpFiles,
+		secretSvc,
+		providerSvc,
+		mcpSvc,
+		activitySvc,
+		taskSvc,
+		sessionsCleaner,
+		tmpSent,
+		cfgSent,
+	)
 	g.Go(func() error {
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return err
@@ -156,7 +176,7 @@ func run(ctx context.Context, envs []string) error {
 	})
 	logger.WarnContext(ctx, "system is running")
 	if err := g.Wait(); err != nil {
-		logger.Error("system", "error", err) // context drops when at least one goroutine dies
+		logger.Error("system", "error", err) //nolint: sloglint // context drops when at least one goroutine dies
 	}
 
 	// shutting down
