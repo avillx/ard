@@ -69,7 +69,6 @@ func run(ctx context.Context, envs []string) error {
 	logHandler := logging.NewHandler(cfg.LogJSON.Value, cfg.LogLevel.Value, cfg.LogSource.Value)
 	logger := slog.New(logHandler)
 	slog.SetDefault(logger)
-	logger.WarnContext(ctx, "Run with config", "config", cfg)
 
 	// App DI
 	fileStorage := files.NewFileStorage(cfg.Datapath.Value)
@@ -152,7 +151,6 @@ func run(ctx context.Context, envs []string) error {
 	}
 
 	// Run service
-	logger.WarnContext(ctx, "starting system")
 	g, ctx := errgroup.WithContext(ctx)
 	runServices(ctx, g,
 		fileStorage,
@@ -174,7 +172,7 @@ func run(ctx context.Context, envs []string) error {
 		stop()
 		return nil
 	})
-	logger.WarnContext(ctx, "system is running")
+	logger.WarnContext(ctx, "system is running", "config", cfg)
 	if err := g.Wait(); err != nil {
 		logger.Error("system", "error", err) //nolint: sloglint // context drops when at least one goroutine dies
 	}
