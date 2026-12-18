@@ -96,18 +96,24 @@ type FileStorage interface {
 var _ FileStorage = (*fileStorage)(nil)
 
 type fileStorage struct {
-	rootDir string
-	root    *os.Root
-	flock   *lockTable
+	rootDir    string
+	root       *os.Root
+	flock      *lockTable
+	readinesCh chan struct{}
 }
 
 func NewFileStorage(dir string) *fileStorage {
 	return &fileStorage{
 		// Is dangerous but open root must be runtime operation not in DI
-		root:    nil,
-		rootDir: dir,
-		flock:   newLockTable(),
+		root:       nil,
+		rootDir:    dir,
+		flock:      newLockTable(),
+		readinesCh: make(chan struct{}, 1),
 	}
+}
+
+func (r *fileStorage) Ready() chan struct{} {
+	return r.readinesCh
 }
 
 func (r *fileStorage) Run(ctx context.Context) error {
@@ -117,6 +123,7 @@ func (r *fileStorage) Run(ctx context.Context) error {
 	if err := r.seed(); err != nil {
 		return err
 	}
+	close(r.readinesCh) // Theoreticly is unsafe but fs is a core of app and restart not assumed at all
 	<-ctx.Done()
 	return nil
 }

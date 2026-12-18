@@ -128,20 +128,9 @@ func run(ctx context.Context, envs []string) error {
 		sentinel.WithWatch(files.ModelsConfigFile, files.NewModelsReloader(providerSvc)),
 		sentinel.WithWatch(files.SecretsConfigFile, files.NewSecretsReloader(secretSvc)),
 		sentinel.WithWatch(files.TasksConfigFile, files.NewTasksReloader(taskSvc)))
-	httpHandler := api.NewHTTPHandler(
-		logger,
-		idGen,
-		taskSvc,
-		chatDispatcher,
-		sessSvc,
-		mcpSvc,
-		providerSvc,
-		activitySvc,
-		profileSvc,
-		memoryFiles,
-		memoryFiles,
-		activityFiles,
-	)
+	httpHandler := api.NewHTTPHandler(logger, idGen, taskSvc,
+		chatDispatcher, sessSvc, mcpSvc, providerSvc, activitySvc,
+		profileSvc, memoryFiles, memoryFiles, activityFiles)
 
 	httpServer := http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port.Value),
@@ -152,19 +141,12 @@ func run(ctx context.Context, envs []string) error {
 
 	// Run service
 	g, ctx := errgroup.WithContext(ctx)
-	runServices(ctx, g,
-		fileStorage,
-		maintainedLogFile,
-		tmpFiles,
-		secretSvc,
-		providerSvc,
-		mcpSvc,
-		activitySvc,
-		taskSvc,
-		sessionsCleaner,
-		tmpSent,
-		cfgSent,
-	)
+	runServices(ctx, g, fileStorage)
+	<-fileStorage.Ready()
+	runServices(ctx, g, maintainedLogFile, tmpFiles, secretSvc,
+		providerSvc, mcpSvc, activitySvc, taskSvc, sessionsCleaner,
+		tmpSent, cfgSent)
+
 	g.Go(func() error {
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return err
