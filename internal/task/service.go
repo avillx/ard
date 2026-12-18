@@ -10,7 +10,6 @@ import (
 	"maps"
 	"slices"
 	"sync"
-	"time"
 )
 
 type Executor interface {
@@ -41,7 +40,7 @@ func NewService(
 	cronFactory agent.CronFactory,
 	profilesSvc *profile.Service,
 	logger *slog.Logger,
-) (*Service, error) {
+) *Service {
 	svc := &Service{
 		repo:        repo,
 		runtimes:    map[string]*taskRuntime{},
@@ -53,15 +52,18 @@ func NewService(
 
 	profilesSvc.AttachSyncer(svc)
 
-	tasks, err := repo.All()
+	return svc
+}
+
+func (s *Service) Run(ctx context.Context) error {
+	tasks, err := s.repo.All()
 	if err != nil {
-		return nil, err
+		s.logger.ErrorContext(ctx, "tasks not loaded", "error", err)
+	} else {
+		s.startTasks(tasks)
 	}
-
-	// TODO: this stuff should run in runtime. not in constuctor
-	svc.runTasks(tasks)
-
-	return svc, nil
+	<-ctx.Done()
+	return nil
 }
 
 func (s *Service) Reload(ctx context.Context) error {
@@ -99,7 +101,7 @@ func (s *Service) Reload(ctx context.Context) error {
 		loadCandidates[name] = taskCfg
 	}
 
-	s.runTasks(loadCandidates)
+	s.startTasks(loadCandidates)
 
 	s.logger.InfoContext(ctx, "reloaded")
 
@@ -107,9 +109,9 @@ func (s *Service) Reload(ctx context.Context) error {
 }
 
 // run all tasks from config.
-func (s *Service) runTasks(cfgs map[string]Config) {
+func (s *Service) startTasks(cfgs map[string]Config) {
 	for _, t := range cfgs {
-		if err := s.start(t); err != nil {
+		if err := s.startTask(t); err != nil {
 			s.logger.Error("start up", "task", t.Name, "error", err)
 		}
 	}
@@ -125,7 +127,7 @@ func (s *Service) stopRuntime(name string) {
 	delete(s.runtimes, name)
 }
 
-func (s *Service) start(cfg Config) error {
+func (s *Service) startTask(cfg Config) error {
 	cron, err := s.cronFactory(cfg.Reglament)
 	if err != nil {
 		return err
@@ -171,20 +173,6 @@ func (s *Service) start(cfg Config) error {
 	s.logger.Info("activated", "task", cfg.Name)
 
 	return nil
-}
-
-func runLoop(ctx context.Context, cron agent.Cron, cfg Config, onExecute func(context.Context, Config)) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(cron.NextTime()):
-			onExecute(ctx, cfg)
-			if cfg.Oneshot {
-				return
-			}
-		}
-	}
 }
 
 func (s *Service) List() ([]Config, error) {

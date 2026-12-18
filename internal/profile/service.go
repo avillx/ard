@@ -42,7 +42,7 @@ func NewService(
 	toolReg agent.ToolRegistry,
 	modelRepo agent.ModelRegistry,
 	storage Repo,
-) (*Service, error) {
+) *Service {
 	systemDefaultProfile := NewProfile(
 		DefaultProfileID,
 		DefaultProfileDescription,
@@ -52,15 +52,13 @@ func NewService(
 		DefaultMemoryState,
 	)
 
-	svc := &Service{
+	return &Service{
 		systemDefaultProfile: systemDefaultProfile,
 		toolReg:              toolReg,
 		modelRepo:            modelRepo,
 		storage:              storage,
 		syncs:                []Sync{},
 	}
-
-	return svc, nil
 }
 
 func (s *Service) All() ([]Profile, error) {

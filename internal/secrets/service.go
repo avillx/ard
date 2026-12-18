@@ -12,25 +12,35 @@ type Repo interface {
 	Save(map[string]string) error
 }
 
+type Subscriber interface {
+	UpdateSecrets(map[string]string) error
+}
+
 type Service struct {
-	secrets map[string]string
-	repo    Repo
-	logger  *slog.Logger
+	secrets    map[string]string
+	repo       Repo
+	logger     *slog.Logger
+	subscribes []Subscriber
 
 	mu sync.RWMutex
 }
 
-func New(repo Repo, logger *slog.Logger) (*Service, error) {
-	secrets, err := repo.Load()
-	if err != nil {
-		return nil, err
-	}
-
+func New(repo Repo, subs []Subscriber, logger *slog.Logger) *Service {
 	return &Service{
-		secrets: secrets,
-		repo:    repo,
-		logger:  logger.WithGroup("secrets"),
-	}, nil
+		secrets:    map[string]string{},
+		repo:       repo,
+		subscribes: subs,
+		logger:     logger.WithGroup("secrets"),
+	}
+}
+
+func (s *Service) Run(ctx context.Context) error {
+	if err := s.Reload(ctx); err != nil {
+		s.logger.ErrorContext(ctx, "not loaded", "error", err)
+		// this case is not return cause service can be reloaded
+	}
+	<-ctx.Done()
+	return nil
 }
 
 func (s *Service) Reload(ctx context.Context) error {
@@ -45,6 +55,13 @@ func (s *Service) Reload(ctx context.Context) error {
 	s.secrets = secrets
 
 	s.logger.InfoContext(ctx, "reloaded")
+
+	for _, s := range s.subscribes {
+		if err := s.UpdateSecrets(secrets); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }
 

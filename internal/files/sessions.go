@@ -16,7 +16,10 @@ import (
 	"time"
 )
 
-const SessionsFolder = "sessions"
+const (
+	SessionsDir              = "sessions"
+	SessionsDirMode FileMode = 0o755
+)
 
 var _ session.SessionsRepo = (*SessionFiles)(nil)
 
@@ -50,7 +53,7 @@ func (r *SessionFiles) Save(s session.Session) error {
 		return err
 	}
 
-	if err := r.storage.MkdirAll(SessionsFolder, ModeDirPerm); err != nil {
+	if err := r.storage.MkdirAll(SessionsDir, ModeDirPerm); err != nil {
 		return err
 	}
 
@@ -70,7 +73,7 @@ func (r *SessionFiles) Delete(sessionID session.ID) error {
 }
 
 func (r *SessionFiles) Headers() ([]session.Header, error) {
-	files, err := fs.ReadDir(r.storage.FS(), SessionsFolder)
+	files, err := fs.ReadDir(r.storage.FS(), SessionsDir)
 	if err != nil {
 		// if session folder is not exist well it nil count of headers
 		if errors.Is(err, fs.ErrNotExist) {
@@ -86,7 +89,7 @@ func (r *SessionFiles) Headers() ([]session.Header, error) {
 		rawID := strings.TrimSuffix(fileName, filepath.Ext(fileName))
 		sessID := session.ID(rawID)
 
-		pathToFile := filepath.Join(SessionsFolder, fileName)
+		pathToFile := filepath.Join(SessionsDir, fileName)
 		f, err := r.storage.OpenFile(pathToFile, os.O_RDONLY, 0)
 		if err != nil {
 			brokenHeader := session.NewBrokenHeaderError(sessID, err)
@@ -208,5 +211,5 @@ func dtoToSession(sessionID session.ID, headerDTO HeaderDTO, messagesDTO []Messa
 }
 
 func resolveSessionPath(sessionID session.ID) string {
-	return filepath.Join(SessionsFolder, fmt.Sprintf("%s.jsonl", sessionID))
+	return filepath.Join(SessionsDir, fmt.Sprintf("%s.jsonl", sessionID))
 }

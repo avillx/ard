@@ -1,6 +1,7 @@
 package files
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -95,56 +96,87 @@ type FileStorage interface {
 var _ FileStorage = (*fileStorage)(nil)
 
 type fileStorage struct {
-	root  *os.Root
-	flock *lockTable
+	rootDir string
+	root    *os.Root
+	flock   *lockTable
 }
 
 func NewFileStorage(dir string) (*fileStorage, error) {
-	info, err := os.Stat(dir)
-	if err != nil {
-		// if is non exist then return else mkdir
-		if !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
-		}
-		if err = os.MkdirAll(dir, ModeDirPerm); err != nil {
-			return nil, err
-		}
-	}
-	if info != nil && (!info.IsDir()) {
-		return nil, fmt.Errorf("path %s must be folder", dir)
-	}
-
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, err
-	}
-
 	return &fileStorage{
-		root:  root,
-		flock: newLockTable(),
+		// Is dangerous but open root must be runtime operation not in DI
+		root:    nil,
+		rootDir: dir,
+		flock:   newLockTable(),
 	}, nil
 }
 
-func (r *fileStorage) CreateBasicFolders() error {
+func (r *fileStorage) Run(ctx context.Context) error {
+	if err := r.initRoot(); err != nil {
+		return err
+	}
+	if err := r.seed(); err != nil {
+		return err
+	}
+	<-ctx.Done()
+	return nil
+}
+
+func (r *fileStorage) initRoot() error {
+	info, err := os.Stat(r.rootDir)
+	if err != nil {
+		// if is non exist then return else mkdir
+		if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if err = os.MkdirAll(r.rootDir, ModeDirPerm); err != nil {
+			return err
+		}
+	}
+	if info != nil && (!info.IsDir()) {
+		return fmt.Errorf("path %s must be folder", r.rootDir)
+	}
+
+	root, err := os.OpenRoot(r.rootDir)
+	if err != nil {
+		return err
+	}
+
+	r.root = root
+	return nil
+}
+
+func (r *fileStorage) seed() error {
+	// Create a folder Seed
 	dirs := map[string]FileMode{
-		MemoryFolder:   MemoryDirMode,
-		ActivityFolder: ActivityDirMode,
-		ReposDir:       ReposDirMode,
-		ConfigDir:      ConfigDirMode,
-		SkillsDir:      SkillsDirMode,
-		TMPDir:         TMPDirMode,
+		MemoryDir:   MemoryDirMode,
+		ActivityDir: ActivityDirMode,
+		ReposDir:    ReposDirMode,
+		ConfigDir:   ConfigDirMode,
+		SkillsDir:   SkillsDirMode,
+		SessionsDir: SessionsDirMode,
+		TMPDir:      TMPDirMode,
 	}
 
 	for name, mode := range dirs {
-		if err := r.root.MkdirAll(name, mode); err != nil {
-			return err
-		}
-		// if folder already exist but policy should be changed
-		if err := r.Chmod(name, mode); err != nil {
+		if err := ensureFolderPlaceHolder(r, name, mode); err != nil {
 			return err
 		}
 	}
 
+	// Create a config Seed
+	fileSingatures := []fileSignature{
+		newFileSingature(MemoryConfigFilePath, memoryConfigDoc, MemoryConfigFileMode),
+		newFileSingature(MCPConfigFilePath, mcpConfigDoc, MCPConfigFileMode),
+		newFileSingature(ModelsConfigFilePath, modelsConfigDoc, ModelsConfigFileMode),
+		newFileSingature(ProfileFilePath, "", ProfileFileMode),
+		newFileSingature(TasksConfigFilePath, taskConfigDoc, TasksConfigFileMode),
+	}
+
+	for _, s := range fileSingatures {
+		if err := ensureFilePlaceholder(r, s.Path, []byte(s.DocComment), s.Mode); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -323,7 +355,7 @@ func ensureFilePlaceholder(
 	defaultEntry []byte,
 	mode FileMode,
 ) error {
-	if _, err := root.ReadFile(pathToFile); err != nil {
+	if _, err := root.Stat(pathToFile); err != nil {
 		// if is non exist then return else mkdir
 		if !errors.Is(err, fs.ErrNotExist) {
 			return err
@@ -393,4 +425,18 @@ func resolveFrontmatter[T any](data []byte) (T, error) {
 	}
 
 	return dto, nil
+}
+
+type fileSignature struct {
+	Path       string
+	DocComment string
+	Mode       FileMode
+}
+
+func newFileSingature(p, c string, m FileMode) fileSignature { //nolint: unparam // for explicit is required
+	return fileSignature{
+		Path:       p,
+		DocComment: c,
+		Mode:       m,
+	}
 }

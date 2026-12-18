@@ -97,15 +97,15 @@ func (c *SessionsCleaner) eliminateDepricatedSessions(
 	}
 }
 
-func (c *SessionsCleaner) Run(ctx context.Context) {
+func (c *SessionsCleaner) Run(ctx context.Context) error {
 	for {
 		select {
-		case <-ctx.Done():
-			return
 		case <-time.After(c.maintenceScheduler.NextTime()):
 			if err := c.Clean(c.sessRetention); err != nil {
 				c.logger.ErrorContext(ctx, "clean session", "error", err)
 			}
+		case <-ctx.Done():
+			return nil
 		}
 	}
 }

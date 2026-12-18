@@ -13,7 +13,7 @@ import (
 var _ agent.ActivityRepo = (*ActivityFiles)(nil)
 
 const (
-	ActivityFolder           = "activity"
+	ActivityDir              = "activity"
 	ActivityDirMode FileMode = 0o755
 	dayDuration              = 24 * time.Hour
 )
@@ -61,7 +61,7 @@ func (a *ActivityFiles) GetRange(
 ) ([]agent.ActivityLog, error) {
 	logs := []agent.ActivityLog{}
 
-	if _, err := a.storage.Stat(ActivityFolder); err != nil {
+	if _, err := a.storage.Stat(ActivityDir); err != nil {
 		// if activity folder is not exist this means in any range just has no logs
 		// is not a actually error
 		if errors.Is(err, fs.ErrNotExist) {
@@ -94,7 +94,7 @@ func (a *ActivityFiles) GetRange(
 func resolveActivityFilePath(t time.Time) string {
 	d := t.UTC().Truncate(dayDuration)
 	return filepath.Join(
-		ActivityFolder,
+		ActivityDir,
 		d.Format("2006"),
 		d.Format("01"),
 		fmt.Sprintf("%s.md", d.Format("02")),

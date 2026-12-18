@@ -31,22 +31,31 @@ type Service struct {
 }
 
 func NewService(
-	ctx context.Context,
 	toolRegestry agent.ToolRegistry,
 	repo ConfigRepo,
 	logger *slog.Logger,
-) (*Service, error) {
-	svc := &Service{
+) *Service {
+	return &Service{
 		toolRegestry:  toolRegestry,
 		configRepo:    repo,
 		logger:        logger.WithGroup("mcp"),
 		serverFactory: NewServer,
 		servers:       make(map[ServerID]Server),
 	}
+}
 
-	svc.load(ctx)
+func (s *Service) Run(ctx context.Context) error {
+	cfgs, err := s.configRepo.Load()
+	if err != nil {
+		// is logged only and not return error because config can be fixed and
+		// then service reload fix this issue.
+		s.logger.ErrorContext(ctx, "mcp servers is not loaded", "error", err)
+	} else {
+		s.connectServers(ctx, cfgs)
+	}
 
-	return svc, nil
+	<-ctx.Done()
+	return nil
 }
 
 func (s *Service) List() []Server {
@@ -98,15 +107,6 @@ func (s *Service) Reload(ctx context.Context) error {
 	s.logger.InfoContext(ctx, "reloaded")
 
 	return nil
-}
-
-func (s *Service) load(ctx context.Context) {
-	cfgs, err := s.configRepo.Load()
-	if err != nil {
-		s.logger.ErrorContext(ctx, "mcp servers is not loaded", "error", err)
-		return
-	}
-	s.connectServers(ctx, cfgs)
 }
 
 func (s *Service) connectServers(ctx context.Context, cfgs map[ServerID]ServerGatewayConfig) {

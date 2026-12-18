@@ -99,7 +99,7 @@ func NewActivityService(
 	activityRepo agent.ActivityRepo,
 	logger *slog.Logger,
 ) *ActivityService {
-	svc := &ActivityService{
+	return &ActivityService{
 		messageBuffers: map[session.ID]*messageBuffer{},
 		flushTimer:     map[session.ID]*time.Timer{},
 		logger:         logger.WithGroup("activity"),
@@ -108,12 +108,15 @@ func NewActivityService(
 		cfgRepo:        cfgRepo,
 		modelRepo:      modelRepo,
 	}
+}
 
-	if err := svc.Reload(); err != nil {
-		svc.logger.Error("service is not loaded", "error", err)
+func (s *ActivityService) Run(ctx context.Context) error {
+	if err := s.Reload(); err != nil {
+		s.logger.ErrorContext(ctx, "service is not loaded", "error", err)
+		// this case is not return cause service can be reloaded
 	}
-
-	return svc
+	<-ctx.Done()
+	return nil
 }
 
 func (s *ActivityService) Commit(sessID session.ID, msgs []agent.Message) {

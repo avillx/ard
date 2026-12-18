@@ -3,6 +3,7 @@ package sentinel
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"sync"
@@ -84,32 +85,33 @@ func New(cwd string, logger *slog.Logger, opts ...Option) (*Sentinel, error) {
 	return s, nil
 }
 
-func (s *Sentinel) Run(ctx context.Context) {
+func (s *Sentinel) Run(ctx context.Context) error {
 	defer s.watcher.Close()
 
 	for {
 		select {
 		case ev, ok := <-s.watcher.Events:
 			if !ok {
-				s.logger.WarnContext(ctx, "watcher closed")
-				return
+				return fmt.Errorf("watcher closed")
 			}
 
-			s.mu.RLock()
-			if a, ok := s.actions[ev.Name]; ok {
-				go a.Do(ctx, ev)
-			}
-			s.mu.RUnlock()
+			// In a own scope to prevent panics locked mutex
+			func() {
+				s.mu.RLock()
+				defer s.mu.RUnlock()
+				if a, ok := s.actions[ev.Name]; ok {
+					go a.Do(ctx, ev)
+				}
+			}()
 
 		case err, ok := <-s.watcher.Errors:
 			if !ok {
-				s.logger.WarnContext(ctx, "watcher closed")
-				return
+				return err
 			}
 			s.logger.ErrorContext(ctx, "can't backup new data", "error", err)
 
 		case <-ctx.Done():
-			return
+			return nil
 		}
 	}
 }

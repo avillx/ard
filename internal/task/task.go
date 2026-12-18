@@ -3,9 +3,11 @@ package task
 import (
 	"ard/internal/agent"
 	"ard/internal/profile"
+	"context"
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 )
 
 var (
@@ -95,4 +97,18 @@ func validateConfig(cfg Config, cronFactory func(string) (agent.Cron, error)) er
 	}
 
 	return nil
+}
+
+func runLoop(ctx context.Context, cron agent.Cron, cfg Config, onExecute func(context.Context, Config)) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(cron.NextTime()):
+			onExecute(ctx, cfg)
+			if cfg.Oneshot {
+				return
+			}
+		}
+	}
 }

@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	MemoryFolder           = "memory"
+	MemoryDir              = "memory"
 	MemoryDirMode FileMode = 0o755
 )
 
@@ -35,7 +35,7 @@ func NewMemoryFiles(
 func (f *MemoryFiles) MemoryIndex() (map[string]string, error) {
 	index := map[string]string{}
 
-	if _, err := fs.Stat(f.storage.FS(), MemoryFolder); err != nil {
+	if _, err := fs.Stat(f.storage.FS(), MemoryDir); err != nil {
 		// no folder no memory
 		if errors.Is(err, fs.ErrNotExist) {
 			return index, nil
@@ -43,7 +43,7 @@ func (f *MemoryFiles) MemoryIndex() (map[string]string, error) {
 		return nil, err
 	}
 
-	err := fs.WalkDir(f.storage.FS(), MemoryFolder, func(p string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(f.storage.FS(), MemoryDir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			f.logger.Error("walking dir", "path", p, "error", err)
 			return nil
@@ -83,14 +83,14 @@ func (f *MemoryFiles) MemoryIndex() (map[string]string, error) {
 }
 
 func (f *MemoryFiles) GetMemory(name string) (string, error) {
-	enties, err := fs.ReadDir(f.storage.FS(), MemoryFolder)
+	enties, err := fs.ReadDir(f.storage.FS(), MemoryDir)
 	if err != nil {
 		return "", err
 	}
 
 	for _, e := range enties {
 		if strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())) == name {
-			data, err := f.storage.ReadFile(filepath.Join(MemoryFolder, e.Name()))
+			data, err := f.storage.ReadFile(filepath.Join(MemoryDir, e.Name()))
 			if err != nil {
 				return "", err
 			}

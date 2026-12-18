@@ -16,9 +16,9 @@ import (
 )
 
 const (
-	ConfigFileMode = 0o755
-	ConfigFile     = "tasks.toml"
-	taskConfigDoc  = `# Cron tasks config
+	TasksConfigFileMode = 0o755
+	TasksConfigFile     = "tasks.toml"
+	taskConfigDoc       = `# Cron tasks config
 
 # Tasks are planned requests sent to agent recipients on a cron schedule.
 # When a recipient receives a request, it works autonomously.
@@ -57,7 +57,7 @@ const (
 # After edit, ensure file consistency and comment integrity`
 )
 
-var ConfigFilePath = filepath.Join(ConfigDir, ConfigFile) //nolint: gochecknoglobals // for os independet path
+var TasksConfigFilePath = filepath.Join(ConfigDir, TasksConfigFile) //nolint: gochecknoglobals // for os independet path
 
 type TaskFiles struct {
 	mu      sync.RWMutex
@@ -67,9 +67,9 @@ type TaskFiles struct {
 func NewTaskFiles(storage FileStorage) (*TaskFiles, error) {
 	if err := ensureFilePlaceholder(
 		storage,
-		ConfigFilePath,
+		TasksConfigFilePath,
 		[]byte(taskConfigDoc),
-		ConfigFileMode,
+		TasksConfigFileMode,
 	); err != nil {
 		return nil, err
 	}
@@ -135,7 +135,7 @@ func (tf *TaskFiles) Delete(id string) error {
 }
 
 func loadTasks(storage FileStorage) (map[string]task.Config, error) {
-	data, err := storage.ReadFile(ConfigFilePath)
+	data, err := storage.ReadFile(TasksConfigFilePath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return map[string]task.Config{}, nil
@@ -154,7 +154,7 @@ func flushTasks(storage FileStorage, tasks map[string]task.Config) error {
 	if err != nil {
 		return err
 	}
-	return storage.WriteFile(ConfigFilePath, data, ModePerm)
+	return storage.WriteFile(TasksConfigFilePath, data, ModePerm)
 }
 
 type TaskDTO struct {

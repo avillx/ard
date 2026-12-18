@@ -2,6 +2,7 @@ package model
 
 import (
 	"ard/internal/agent"
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -31,11 +32,16 @@ func NewProviderService(
 		logger:   logger.WithGroup("model_providers"),
 	}
 
-	if err := svc.Reload(); err != nil {
-		return nil, err
-	}
-
 	return svc, nil
+}
+
+func (s *ProviderService) Run(ctx context.Context) error {
+	if err := s.Reload(); err != nil {
+		s.logger.ErrorContext(ctx, "not loaded", "error", err)
+		// this case is not return cause service can be reloaded
+	}
+	<-ctx.Done()
+	return nil
 }
 
 func (s *ProviderService) Reload() error {

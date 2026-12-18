@@ -39,27 +39,10 @@ func NewTemporaryFiles(storage FileStorage, logger *slog.Logger) (*TemporaryFile
 		return nil, err
 	}
 
-	if err := f.stageEntry(); err != nil {
-		return nil, err
-	}
-
 	return f, nil
 }
 
 func (f *TemporaryFiles) Reload(_ context.Context) error {
-	return f.stageEntry()
-}
-
-func (f *TemporaryFiles) Run(ctx context.Context) {
-	<-ctx.Done()
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, t := range f.timers {
-		t.Stop()
-	}
-}
-
-func (f *TemporaryFiles) stageEntry() error {
 	entry, err := fs.ReadDir(f.storage.FS(), TMPDir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -74,6 +57,21 @@ func (f *TemporaryFiles) stageEntry() error {
 	f.releaseUnexisted(entry)
 	f.stageNew(entry)
 
+	return nil
+}
+
+func (f *TemporaryFiles) Run(ctx context.Context) error {
+	if err := f.Reload(ctx); err != nil {
+		f.logger.ErrorContext(ctx, "temporary files not staged", "error", err)
+		// this case is not return cause service can be reloaded
+	}
+
+	<-ctx.Done()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, t := range f.timers {
+		t.Stop()
+	}
 	return nil
 }
 
