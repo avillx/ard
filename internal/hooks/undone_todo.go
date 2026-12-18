@@ -41,29 +41,25 @@ func (h *UndoneTodoHook) Apply(
 		return c, fmt.Errorf("todo hook: has no session ID")
 	}
 
-	undoneTodos, err := h.extractUndoneTodos(sessID)
-	if err != nil {
-		return c, err
-	}
-	c.Done = false
-	caution := prompt.UndoneTodosCaution(todoToList(undoneTodos))
-	return c, agent.NewAgentMistakeError(caution)
-}
-
-func (h *UndoneTodoHook) extractUndoneTodos(sessID session.ID) ([]todo.Item, error) {
-	var undoneTodos []todo.Item
-
 	todos, err := h.storage.Get(sessID)
 	if err != nil {
 		return nil, err
 	}
 
+	undoneTodos := []todo.Item{}
 	for _, item := range todos {
 		if item.Status != todo.Done && item.Status != todo.Declined {
 			undoneTodos = append(undoneTodos, item)
 		}
 	}
-	return undoneTodos, nil
+
+	if len(undoneTodos) > 0 {
+		c.Done = false
+		caution := prompt.UndoneTodosCaution(todoToList(undoneTodos))
+		return c, agent.NewAgentMistakeError(caution)
+	}
+
+	return c, nil
 }
 
 func todoToList(todoItems []todo.Item) string {
