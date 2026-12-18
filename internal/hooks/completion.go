@@ -6,7 +6,7 @@ import (
 	"ard/internal/prompt"
 	"ard/internal/runtime"
 	"ard/internal/session"
-	"ard/internal/tools"
+	"ard/internal/todo"
 	"context"
 	"fmt"
 	"strings"
@@ -14,26 +14,19 @@ import (
 )
 
 type todoStorage interface {
-	List(session.ID) []tools.TodoItem
+	Get(session.ID) ([]todo.Item, error)
 }
 
-const maxIncomplitedTodoAttempts = 3
-
-// TODO: now agent runtime is control mistakes in compltions and drop loop agter
-// several bad attempts to stop without result. attemt counter is not actual anymore.
 var _ runtime.CompletionHook = (*UndoneTodoHook)(nil)
 
 type UndoneTodoHook struct {
 	storage todoStorage
-
-	attemptCounter map[session.ID]int
-	mu             sync.Mutex
+	mu      sync.Mutex
 }
 
 func NewUndoneTodoHook(storage todoStorage) *UndoneTodoHook {
 	return &UndoneTodoHook{
-		storage:        storage,
-		attemptCounter: map[session.ID]int{},
+		storage: storage,
 	}
 }
 
@@ -50,64 +43,35 @@ func (h *UndoneTodoHook) Apply(
 		return c, fmt.Errorf("todo hook: has no session ID")
 	}
 
-	undoneTodos := h.extractUndoneTodos(sessID)
-
-	if len(undoneTodos) > 0 {
-		taskList := todoToList(undoneTodos)
-
-		if h.isAgentCantHandle(sessID) {
-			h.dropAttempts(sessID)
-			return c, fmt.Errorf("agent can't handle with undone tasks")
-		}
-
-		h.increaseAttempts(sessID)
-
-		c.Done = false
-
-		caution := prompt.UndoneTodosCaution(taskList)
-		return c, agent.NewAgentMistakeError(caution)
+	undoneTodos, err := h.extractUndoneTodos(sessID)
+	if err != nil {
+		return c, err
 	}
-
-	h.dropAttempts(sessID)
-
-	return c, nil
+	c.Done = false
+	caution := prompt.UndoneTodosCaution(todoToList(undoneTodos))
+	return c, agent.NewAgentMistakeError(caution)
 }
 
-func (h *UndoneTodoHook) extractUndoneTodos(sessID session.ID) []tools.TodoItem {
-	var undoneTodos []tools.TodoItem
-	for _, item := range h.storage.List(sessID) {
-		if item.Status != tools.Done && item.Status != tools.Declined {
+func (h *UndoneTodoHook) extractUndoneTodos(sessID session.ID) ([]todo.Item, error) {
+	var undoneTodos []todo.Item
+
+	todos, err := h.storage.Get(sessID)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, item := range todos {
+		if item.Status != todo.Done && item.Status != todo.Declined {
 			undoneTodos = append(undoneTodos, item)
 		}
 	}
-	return undoneTodos
+	return undoneTodos, nil
 }
 
-func (h *UndoneTodoHook) increaseAttempts(sessID session.ID) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	h.attemptCounter[sessID]++
-}
-
-func (h *UndoneTodoHook) dropAttempts(sessID session.ID) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	delete(h.attemptCounter, sessID)
-}
-
-func (h *UndoneTodoHook) isAgentCantHandle(sessID session.ID) bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	return h.attemptCounter[sessID] >= maxIncomplitedTodoAttempts
-}
-
-func todoToList(todoItems []tools.TodoItem) string {
+func todoToList(todoItems []todo.Item) string {
 	var b strings.Builder
 	for _, t := range todoItems {
-		fmt.Fprintf(&b, "%s\n", t.String())
+		fmt.Fprintf(&b, "%d. %s\n", t.ID, t.Title)
 	}
 	return b.String()
 }

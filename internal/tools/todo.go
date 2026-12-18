@@ -2,8 +2,11 @@ package tools
 
 import (
 	"ard/internal/agent"
+	"ard/internal/todo"
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -11,12 +14,12 @@ type TodoToolServer struct {
 	*BuildInToolServer
 }
 
-func NewTodoToolServer(todoStorage TodoStore) *TodoToolServer {
+func NewTodoToolServer(todoSvc *todo.Service) *TodoToolServer {
 	return &TodoToolServer{
 		BuildInToolServer: NewBuildInToolServer(
-			&CreateTodoTool{Store: todoStorage},
-			&ListTodoTool{Store: todoStorage},
-			&UpdateTodoTool{Store: todoStorage},
+			&CreateTodoTool{todoSvc: todoSvc},
+			&ListTodoTool{todoSvc: todoSvc},
+			&UpdateTodoTool{todoSvc: todoSvc},
 		),
 	}
 }
@@ -28,34 +31,7 @@ Use create_todo to plan steps before starting a multistep task.
 Keep titles short and action-oriented.`
 }
 
-type Status string
-
-const (
-	Pending    Status = "pending"
-	InProgress Status = "in_progress"
-	Done       Status = "done"
-	Declined   Status = "declined"
-)
-
-var statusBadge = map[Status]string{ //nolint: gochecknoglobals // no need to create map via factory so it var
-	Pending:    "[ ]",
-	InProgress: "[>]",
-	Done:       "[x]",
-	Declined:   "[-]",
-}
-
-func renderList(items []TodoItem) string {
-	if len(items) == 0 {
-		return "_No todos yet._"
-	}
-	var sb strings.Builder
-	for _, item := range items {
-		fmt.Fprintf(&sb, "%s\n", item.String())
-	}
-	return sb.String()
-}
-
-type CreateTodoTool struct{ Store TodoStore }
+type CreateTodoTool struct{ todoSvc *todo.Service }
 
 func (t *CreateTodoTool) Name() agent.ToolName { return "create_todo" }
 func (t *CreateTodoTool) Description() string  { return "Create one or more todos" }
@@ -86,17 +62,40 @@ func (t *CreateTodoTool) Call(ctx context.Context, rawArgs agent.ToolArguments) 
 
 	sessionID := MustSessionID(ctx)
 
-	items := make([]TodoItem, len(args.Titles))
-	for i, title := range args.Titles {
-		items[i] = TodoItem{Title: title}
+	if len(args.Titles) == 0 {
+		return nil, agent.NewAgentMistakeError("Nothing to create. At least one title required")
 	}
-	t.Store.Add(sessionID, items)
 
-	all := t.Store.List(sessionID)
-	return Result("Todos created:\n" + renderList(all)), nil
+	if err := t.todoSvc.Add(sessionID, args.Titles...); err != nil {
+		return nil, err
+	}
+
+	todoItems, err := t.todoSvc.List(sessionID)
+	if err != nil {
+		return nil, err
+	}
+
+	msg := "Todos created:\n" + representItemsList(todoItems)
+
+	return Result(msg), nil
 }
 
-type UpdateTodoTool struct{ Store TodoStore }
+type UpdateTodoTool struct {
+	todoSvc    *todo.Service
+	statusEnum []string
+}
+
+func NewUpdateTodoTool(todoSvc *todo.Service) *UpdateTodoTool {
+	return &UpdateTodoTool{
+		todoSvc: todoSvc,
+		statusEnum: []string{
+			string(todo.Pending),
+			string(todo.InProgress),
+			string(todo.Done),
+			string(todo.Declined),
+		},
+	}
+}
 
 func (t *UpdateTodoTool) Name() agent.ToolName { return "update_todo" }
 func (t *UpdateTodoTool) Description() string  { return "Update a todo's status by ID" }
@@ -105,24 +104,26 @@ func (t *UpdateTodoTool) Schema() map[string]any {
 	return map[string]any{
 		"type": "object",
 		"properties": map[string]any{
-			"id": map[string]any{
-				"type":        "number",
-				"description": "Todo ID",
+			"ids": map[string]any{
+				"type":        "array",
+				"description": "Selected todos",
+				"items":       map[string]any{"type": "integer"},
+				"minItems":    1,
 			},
 			"status": map[string]any{
 				"type":        "string",
-				"description": "New status value",
-				"enum":        []string{"pending", "in_progress", "done", "declined"},
+				"description": "New status value for selected todos",
+				"enum":        t.statusEnum,
 			},
 		},
-		"required": []string{"id", "status"},
+		"required": []string{"ids", "status"},
 	}
 }
 
 func (t *UpdateTodoTool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
 	args, err := UnwrapArgs[struct {
-		ID     int    `json:"id"`
-		Status Status `json:"status"`
+		IDs    []int       `json:"ids"`
+		Status todo.Status `json:"status"`
 	}](rawArgs)
 	if err != nil {
 		return nil, err
@@ -130,17 +131,38 @@ func (t *UpdateTodoTool) Call(ctx context.Context, rawArgs agent.ToolArguments) 
 
 	sessionID := MustSessionID(ctx)
 
-	if err := t.Store.Update(sessionID, args.ID, args.Status); err != nil {
+	if len(args.IDs) == 0 {
+		return nil, agent.NewAgentMistakeError("Nothing to change, at least one id required")
+	}
+
+	var sb strings.Builder
+	for _, id := range args.IDs {
+		if err := t.todoSvc.Update(sessionID, id, args.Status); err != nil {
+			switch {
+			case errors.Is(err, todo.ErrTodoItemNotExist):
+				fmt.Fprintf(&sb, "Error on %d: %s\n", id, err.Error())
+				continue
+			case errors.Is(err, todo.ErrUnknownStatus):
+				allowedStatuses := strings.Join(t.statusEnum, ", ")
+				msg := fmt.Sprintf("Error: %s. Status must be one of %s\n", err.Error(), allowedStatuses)
+				return nil, agent.NewAgentMistakeError(msg)
+			default:
+				return nil, err
+			}
+		}
+		fmt.Fprintf(&sb, "Todo item %d updated to %s\n", id, args.Status)
+	}
+
+	todos, err := t.todoSvc.List(sessionID)
+	if err != nil {
 		return nil, err
 	}
 
-	all := t.Store.List(sessionID)
-
-	resulMessage := fmt.Sprintf("Todo #%d updated to **%s**:\n%s", args.ID, args.Status, renderList(all))
-	return Result(resulMessage), nil
+	fmt.Fprintf(&sb, "Todo list now:\n%s", representItemsList(todos))
+	return Result(sb.String()), nil
 }
 
-type ListTodoTool struct{ Store TodoStore }
+type ListTodoTool struct{ todoSvc *todo.Service }
 
 func (t *ListTodoTool) Name() agent.ToolName { return "list_todo" }
 func (t *ListTodoTool) Description() string {
@@ -157,6 +179,45 @@ func (t *ListTodoTool) Schema() map[string]any {
 func (t *ListTodoTool) Call(ctx context.Context, _ agent.ToolArguments) ([]agent.ContentPart, error) {
 	sessionID := MustSessionID(ctx)
 
-	items := t.Store.List(sessionID)
-	return Result("**Todo list:**\n" + renderList(items)), nil
+	items, err := t.todoSvc.List(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	reprItems := representItemsList(items)
+	msg := "Todo list:\n" + reprItems
+	return Result(msg), nil
+}
+
+func representItemsList(items []todo.Item) string {
+	if len(items) == 0 {
+		return "No todos yet"
+	}
+
+	remainingTodos := []string{}
+	var sb strings.Builder
+	for _, item := range items {
+		if item.Status == todo.InProgress || item.Status == todo.Pending {
+			remainingTodos = append(remainingTodos, strconv.Itoa(item.ID))
+		}
+		fmt.Fprintf(&sb, "%s\n", representItem(item))
+	}
+
+	if len(remainingTodos) == 0 {
+		fmt.Fprintf(&sb, "All todos closed!")
+	} else {
+		fmt.Fprintf(&sb, "Todos remaining: %s", strings.Join(remainingTodos, ", "))
+	}
+
+	return sb.String()
+}
+
+var statusBadge = map[todo.Status]string{ //nolint: gochecknoglobals // no need to create map via factory so it var
+	todo.Pending:    "[ ]",
+	todo.InProgress: "[>]",
+	todo.Done:       "[x]",
+	todo.Declined:   "[-]",
+}
+
+func representItem(i todo.Item) string {
+	return fmt.Sprintf("%d. %s %s", i.ID, statusBadge[i.Status], i.Title)
 }

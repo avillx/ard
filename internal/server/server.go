@@ -18,6 +18,7 @@ import (
 	"ard/internal/session"
 	"ard/internal/subagent"
 	"ard/internal/task"
+	"ard/internal/todo"
 	"ard/internal/tools"
 	"ard/internal/uuid"
 	"context"
@@ -168,7 +169,7 @@ func New(
 
 	// chat service
 	secretReplacer := secrets.NewReplacer(secretSvc)
-	todoStorage := tools.NewInMemoryStore()
+	todoStorage := todo.NewInMemoryStore()
 	memoryFiles := files.NewMemoryFiles(fileStorage, logger)
 	agentHooks, err := hooks.NewAgentHooks(todoStorage, secretReplacer)
 	if err != nil {
@@ -180,6 +181,7 @@ func New(
 		return nil, err
 	}
 
+	// chat servuce
 	chatSvc := chat.NewService(
 		profileSvc,
 		sessSvc,
@@ -197,6 +199,9 @@ func New(
 		return nil, err
 	}
 
+	// todo service
+	todoSvc := todo.NewService(todoStorage)
+
 	// builtin tools
 	skipPatterns := []string{
 		path.Join("sessions", "**.jsonl"),
@@ -204,7 +209,7 @@ func New(
 
 	if err = attachBuildinToolServers(
 		datapath, agentShell, agentShellAttributes, toolSvc, secretSvc, fileStorage,
-		skipPatterns, todoStorage, chatSvc, sessSvc, logger, profileSvc,
+		skipPatterns, todoSvc, chatSvc, sessSvc, logger, profileSvc,
 	); err != nil {
 		return nil, err
 	}
@@ -280,7 +285,7 @@ func attachBuildinToolServers(
 	secretSvc *secrets.Service,
 	fileStorage files.FileStorage,
 	skipPatterns []string,
-	todoStorage tools.TodoStore,
+	todoSvc *todo.Service,
 	chatExecutor chat.Executor,
 	sessSvc *session.Service,
 	logger *slog.Logger,
@@ -293,7 +298,7 @@ func attachBuildinToolServers(
 	if err := toolSvc.Connect("filesystem", fsToolSrv); err != nil {
 		return err
 	}
-	if err := toolSvc.Connect("todo", tools.NewTodoToolServer(todoStorage)); err != nil {
+	if err := toolSvc.Connect("todo", tools.NewTodoToolServer(todoSvc)); err != nil {
 		return err
 	}
 	if err := toolSvc.Connect("agent", tools.NewCallAgentToolServer(
