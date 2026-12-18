@@ -137,7 +137,6 @@ type ServerConfigDTO struct {
 }
 
 func ValidateServerConfigDTO(cfg map[mcp.ServerID]ServerConfigDTO) error {
-
 	for k, dto := range cfg {
 		if dto.Command != "" && dto.URL != "" {
 			return fmt.Errorf("%s: %w. expect 'url' or 'command'", k, mcp.ErrTwoGateways)

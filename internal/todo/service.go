@@ -16,8 +16,10 @@ const (
 	Declined   Status = "declined"
 )
 
-var ErrTodoItemNotExist = errors.New("todo item is not exist")
-var ErrUnknownStatus = errors.New("status is unknown")
+var (
+	ErrTodoItemNotExist = errors.New("todo item is not exist")
+	ErrUnknownStatus    = errors.New("status is unknown")
+)
 
 type Item struct {
 	ID     int
@@ -25,7 +27,6 @@ type Item struct {
 	Status Status
 }
 
-// Store manages todos per session scope.
 type Repo interface {
 	Get(session.ID) ([]Item, error)
 	Save(session.ID, []Item) error

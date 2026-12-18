@@ -20,7 +20,7 @@ type ServerID string
 var (
 	ErrEmptyConfig                  = errors.New("config is empty. At least one gateway must be specified")
 	ErrTwoGateways                  = errors.New("expected only one gateway, specified both")
-	ErrHttpGatewayRequreURL         = errors.New("http_gateway requre url")
+	ErrHTTPGatewayRequreURL         = errors.New("http_gateway requre url")
 	ErrCommandGatewayRequireCommand = errors.New("command_gateway requre command")
 
 	_ agent.ToolServer = Server(nil)
@@ -41,7 +41,7 @@ func (c ServerGatewayConfig) Validate(_ context.Context) error {
 	}
 
 	if c.HTTPGateway != nil && c.HTTPGateway.URL == "" {
-		return ErrHttpGatewayRequreURL
+		return ErrHTTPGatewayRequreURL
 	}
 
 	if c.CommandGateway != nil && c.CommandGateway.Command == "" {

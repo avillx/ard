@@ -7,9 +7,7 @@ import (
 	"sync"
 )
 
-var (
-	ErrToolServerAlreadyConnected = errors.New("tool server aleady connected")
-)
+var ErrToolServerAlreadyConnected = errors.New("tool server aleady connected")
 
 var _ agent.ToolRegistry = (*Service)(nil)
 

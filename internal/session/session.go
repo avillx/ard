@@ -12,9 +12,7 @@ import (
 
 const TokenLimit = 20000
 
-var (
-	ErrSessionNotExist = errors.New("session is not exist")
-)
+var ErrSessionNotExist = errors.New("session is not exist")
 
 var _ error = (*BrokenHeadersError)(nil)
 

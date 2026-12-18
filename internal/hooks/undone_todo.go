@@ -10,7 +10,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"sync"
 )
 
 type todoStorage interface {
@@ -21,7 +20,6 @@ var _ runtime.CompletionHook = (*UndoneTodoHook)(nil)
 
 type UndoneTodoHook struct {
 	storage todoStorage
-	mu      sync.Mutex
 }
 
 func NewUndoneTodoHook(storage todoStorage) *UndoneTodoHook {

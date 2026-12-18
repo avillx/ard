@@ -2,9 +2,7 @@ package agent
 
 import "fmt"
 
-// for context it must starts from agent
-// e.g. MistakeError can be UserMistakeError? MistakeError is too vague
-type AgentMistakeError struct {
+type AgentMistakeError struct { //nolint: revive // agent.MistakeError is too vague.
 	msg string
 }
 

@@ -59,7 +59,6 @@ func (a *ActivityFiles) GetRange(
 	from time.Time,
 	to time.Time,
 ) ([]agent.ActivityLog, error) {
-
 	logs := []agent.ActivityLog{}
 
 	if _, err := a.storage.Stat(ActivityFolder); err != nil {

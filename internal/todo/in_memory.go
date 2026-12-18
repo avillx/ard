@@ -37,6 +37,7 @@ func (s *InMemoryStore) Get(sessID session.ID) ([]Item, error) {
 
 	return items, nil
 }
+
 func (s *InMemoryStore) Save(sessID session.ID, items []Item) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

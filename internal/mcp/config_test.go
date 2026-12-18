@@ -28,7 +28,7 @@ func TestServerGatewayConfigValidate(t *testing.T) {
 		{
 			name:    "http url empty",
 			cfg:     ServerGatewayConfig{HTTPGateway: &HTTPGatewayConfig{}},
-			wantErr: ErrHttpGatewayRequreURL,
+			wantErr: ErrHTTPGatewayRequreURL,
 		},
 		{
 			name:    "command empty",

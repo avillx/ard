@@ -23,7 +23,6 @@ func (s *taskHandler) List(_ http.ResponseWriter, _ *http.Request) Response {
 
 // POST /task/{name}.
 func (s *taskHandler) Create(_ http.ResponseWriter, r *http.Request) Response {
-
 	// it is not decodeValid cause config for validation requre cron factory
 	// service inject and validate it by self
 	cfg, err := decode[task.Config](r)
