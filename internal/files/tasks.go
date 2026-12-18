@@ -64,19 +64,10 @@ type TaskFiles struct {
 	storage FileStorage
 }
 
-func NewTaskFiles(storage FileStorage) (*TaskFiles, error) {
-	if err := ensureFilePlaceholder(
-		storage,
-		TasksConfigFilePath,
-		[]byte(taskConfigDoc),
-		TasksConfigFileMode,
-	); err != nil {
-		return nil, err
-	}
-
+func NewTaskFiles(storage FileStorage) *TaskFiles {
 	return &TaskFiles{
 		storage: storage,
-	}, nil
+	}
 }
 
 func (tf *TaskFiles) All() (map[string]task.Config, error) {

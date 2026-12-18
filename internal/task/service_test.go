@@ -222,16 +222,27 @@ func newService(
 ) *task.Service {
 	t.Helper()
 
-	profileSvc, err := profile.NewService(nil, nil, profiles)
-	if err != nil {
-		t.Fatalf("unexpected profile service error: %v", err)
-	}
+	profileSvc := profile.NewService(nil, nil, profiles)
+	return task.NewService(repo, exec, cronFactory, profileSvc, slog.New(slog.DiscardHandler))
+}
 
-	svc, err := task.NewService(repo, exec, cronFactory, profileSvc, slog.New(slog.DiscardHandler))
-	if err != nil {
-		t.Fatalf("NewService() error = %v", err)
-	}
-	return svc
+// runService keeps the service running until the test ends, since tasks are executed by Run.
+func runService(t *testing.T, svc *task.Service) {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+
+	go func() {
+		done <- svc.Run(ctx)
+	}()
+
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("Run() error = %v", err)
+		}
+	})
 }
 
 func requireErrorIs(t *testing.T, err, target error, contains string) {
@@ -360,7 +371,7 @@ func TestOneshotTask_DeletedAfterExecution(t *testing.T) {
 	repo.seed(cfg)
 
 	exec := newExecutorStub()
-	newService(t, repo, newProfileRepoStub("agent-a"), exec, okCronFactory(5*time.Millisecond))
+	runService(t, newService(t, repo, newProfileRepoStub("agent-a"), exec, okCronFactory(5*time.Millisecond)))
 
 	waitExecution(t, exec)
 
@@ -401,6 +412,7 @@ func TestPlannedTask_RunsWithoutSaves(t *testing.T) {
 		}, nil
 	}
 	svc := newService(t, repo, newProfileRepoStub("agent-a"), exec, factory)
+	runService(t, svc)
 
 	got := waitExecution(t, exec)
 	if !got.Equals(cfg) {
@@ -426,6 +438,7 @@ func TestDelete_RemovesTaskFromRepoAndReloadStopsRuntime(t *testing.T) {
 
 	exec := newExecutorStub()
 	svc := newService(t, repo, newProfileRepoStub("agent-a"), exec, okCronFactory(5*time.Millisecond))
+	runService(t, svc)
 
 	waitExecution(t, exec)
 	ctx := exec.context()

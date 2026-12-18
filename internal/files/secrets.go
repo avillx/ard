@@ -40,19 +40,10 @@ type SecretsFiles struct {
 	storage FileStorage
 }
 
-func NewSecretsFiles(storage FileStorage) (*SecretsFiles, error) {
-	if err := ensureFilePlaceholder(
-		storage,
-		SecretsConfigFilePath,
-		[]byte(secretsFileDoc),
-		SecretsConfigFileMode,
-	); err != nil {
-		return nil, err
-	}
-
+func NewSecretsFiles(storage FileStorage) *SecretsFiles {
 	return &SecretsFiles{
 		storage: storage,
-	}, nil
+	}
 }
 
 func (sf *SecretsFiles) Load() (map[string]string, error) {

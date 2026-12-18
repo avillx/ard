@@ -176,11 +176,7 @@ func newTestService(
 ) *profile.Service {
 	t.Helper()
 
-	svc, err := profile.NewService(tools, models, storage)
-	if err != nil {
-		t.Fatalf("NewService() error = %v", err)
-	}
-	return svc
+	return profile.NewService(tools, models, storage)
 }
 
 func newTestStorage(t *testing.T, profiles ...profile.Profile) *mockRepo {
@@ -242,14 +238,11 @@ func TestNewService_DoesNotTouchStorage(t *testing.T) {
 	storage.loadErr = errors.New("load failed")
 	storage.saveErr = errors.New("save failed")
 
-	svc, err := profile.NewService(
+	svc := profile.NewService(
 		newMockToolRegistry("filesystem"),
 		newMockModelRegistry("model-a"),
 		storage,
 	)
-	if err != nil {
-		t.Fatalf("NewService() error = %v, want nil", err)
-	}
 	if svc == nil {
 		t.Fatal("expected service, got nil")
 	}

@@ -25,14 +25,12 @@ func NewProviderService(
 	modelSvc *Service,
 	repo ProviderConfigRepo,
 	logger *slog.Logger,
-) (*ProviderService, error) {
-	svc := &ProviderService{
+) *ProviderService {
+	return &ProviderService{
 		modelSvc: modelSvc,
 		repo:     repo,
 		logger:   logger.WithGroup("model_providers"),
 	}
-
-	return svc, nil
 }
 
 func (s *ProviderService) Run(ctx context.Context) error {

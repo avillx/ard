@@ -26,18 +26,13 @@ func NewSessionsCleaner(
 	cronFactory agent.CronFactory,
 
 	logger *slog.Logger,
-) (*SessionsCleaner, error) {
-	scheduler, err := cronFactory(maintenceCronExpression)
-	if err != nil {
-		return nil, err
-	}
-
+) *SessionsCleaner {
 	return &SessionsCleaner{
 		sessRepo:           sessRepo,
-		maintenceScheduler: scheduler,
+		maintenceScheduler: agent.MustCron(maintenceCronExpression, cronFactory),
 		sessRetention:      sessRetention,
 		logger:             logger.WithGroup("session_cleaner"),
-	}, nil
+	}
 }
 
 func (c *SessionsCleaner) Clean(retention time.Duration) error {

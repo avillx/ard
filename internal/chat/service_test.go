@@ -257,10 +257,7 @@ func newTestService(
 		activity = &mockActivityLogger{}
 	}
 
-	profileSvc, err := profile.NewService(toolRegistry, modelRepo, storage)
-	if err != nil {
-		t.Fatalf("unexpected profile service error: %v", err)
-	}
+	profileSvc := profile.NewService(toolRegistry, modelRepo, storage)
 
 	logger := slog.New(slog.DiscardHandler)
 	return chat.NewService(profileSvc, sessionRepo, modelRepo, toolRegistry, builder, activity, nil, logger)

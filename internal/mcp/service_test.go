@@ -250,36 +250,46 @@ func waitFor(t *testing.T, cond func() bool) {
 	t.Fatal("condition not met within timeout")
 }
 
-func TestNewServiceEmptyRepo(t *testing.T) {
+// runStartup performs the initial load and connect, then stops right after since Run blocks until the context is done.
+func runStartup(t *testing.T, svc *Service) {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if err := svc.Run(ctx); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+}
+
+func TestRunEmptyRepo(t *testing.T) {
 	toolsSvc := newMockToolRegistry()
-	svc, err := NewService(
-		context.Background(),
+	svc := NewService(
 		toolsSvc,
 		newMockConfigRepo(map[ServerID]ServerGatewayConfig{}),
 		slog.New(slog.DiscardHandler),
 	)
-	if err != nil {
-		t.Fatalf("NewService() error = %v", err)
-	}
+
+	runStartup(t, svc)
+
 	if got := len(svc.List()); got != 0 {
 		t.Fatalf("expected no servers, got %d", got)
 	}
 }
 
-// A failed initial load is logged, not returned: NewService still yields a usable service with no servers.
-func TestNewServiceIgnoresLoadError(t *testing.T) {
+// A failed initial load is logged, not returned: Run still yields a usable service with no servers.
+func TestRunIgnoresLoadError(t *testing.T) {
 	repo := newMockConfigRepo(nil)
 	repo.loadErr = errors.New("load failed")
 
-	svc, err := NewService(
-		context.Background(),
+	svc := NewService(
 		newMockToolRegistry(),
 		repo,
 		slog.New(slog.DiscardHandler),
 	)
-	if err != nil {
-		t.Fatalf("NewService() error = %v", err)
-	}
+
+	runStartup(t, svc)
+
 	if got := len(svc.List()); got != 0 {
 		t.Fatalf("expected no servers, got %d", got)
 	}
@@ -470,7 +480,7 @@ func TestReloadLoadError(t *testing.T) {
 	}
 }
 
-func TestLoadConnectsAllServers(t *testing.T) {
+func TestRunConnectsAllServers(t *testing.T) {
 	factory := newMockServerFactory()
 	srvA := newMockServer("a", httpConfig("http://a"))
 	srvB := newMockServer("b", httpConfig("http://b"))
@@ -482,7 +492,7 @@ func TestLoadConnectsAllServers(t *testing.T) {
 		"b": httpConfig("http://b"),
 	}), factory)
 
-	svc.load(context.Background())
+	runStartup(t, svc)
 
 	servers := svc.List()
 	if len(servers) != 2 {

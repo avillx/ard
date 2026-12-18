@@ -28,18 +28,12 @@ type TemporaryFiles struct {
 	mu     sync.Mutex
 }
 
-func NewTemporaryFiles(storage FileStorage, logger *slog.Logger) (*TemporaryFiles, error) {
-	f := &TemporaryFiles{
+func NewTemporaryFiles(storage FileStorage, logger *slog.Logger) *TemporaryFiles {
+	return &TemporaryFiles{
 		timers:  map[string]*time.Timer{},
 		storage: storage,
 		logger:  logger.WithGroup("tmp"),
 	}
-
-	if err := ensureFolderPlaceHolder(storage, TMPDir, TMPDirMode); err != nil {
-		return nil, err
-	}
-
-	return f, nil
 }
 
 func (f *TemporaryFiles) Reload(_ context.Context) error {

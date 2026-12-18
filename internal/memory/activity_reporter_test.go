@@ -113,12 +113,27 @@ func newTestActivityService(
 ) *memory.ActivityService {
 	t.Helper()
 
-	return memory.NewActivityService(
+	svc := memory.NewActivityService(
 		&stubModelRegistry{model: &stubModel{content: testSummary}},
 		cfgRepo,
 		activityRepo,
 		slog.New(slog.DiscardHandler),
 	)
+	runStartup(t, svc)
+
+	return svc
+}
+
+// runStartup performs the initial load and stops right after, since Run blocks until the context is done.
+func runStartup(t *testing.T, svc *memory.ActivityService) {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if err := svc.Run(ctx); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
 }
 
 func TestActivityService_ReloadErrorKeepsConfig(t *testing.T) {
@@ -195,6 +210,7 @@ func TestActivityService_SaveConfigRejectsUnknownModel(t *testing.T) {
 		&stubActivityRepo{},
 		slog.New(slog.DiscardHandler),
 	)
+	runStartup(t, svc)
 
 	err := svc.SaveConfig(memory.ActivityConfig{
 		Enabled:   true,

@@ -38,19 +38,14 @@ func NewMaintainedLogFile(
 	maxLines int,
 	cronFactory agent.CronFactory,
 	logger *slog.Logger,
-) (*MaintainedLogFile, error) {
-	schedulder, err := cronFactory(maintenceCronExpression)
-	if err != nil {
-		return nil, err
-	}
-
+) *MaintainedLogFile {
 	return &MaintainedLogFile{
 		storage:            storage,
 		fileName:           AgentLogFile,
-		maintenceScheduler: schedulder,
+		maintenceScheduler: agent.MustCron(maintenceCronExpression, cronFactory),
 		maxLines:           maxLines,
 		logger:             logger,
-	}, nil
+	}
 }
 
 func (s *MaintainedLogFile) Write(p []byte) (int, error) {

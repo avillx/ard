@@ -77,17 +77,8 @@ type ProviderFiles struct {
 	mu sync.RWMutex
 }
 
-func NewProviderFiles(storage FileStorage) (*ProviderFiles, error) {
-	if err := ensureFilePlaceholder(
-		storage,
-		ModelsConfigFilePath,
-		[]byte(modelsConfigDoc),
-		ModelsConfigFileMode,
-	); err != nil {
-		return nil, err
-	}
-
-	return &ProviderFiles{storage: storage}, nil
+func NewProviderFiles(storage FileStorage) *ProviderFiles {
+	return &ProviderFiles{storage: storage}
 }
 
 func (f *ProviderFiles) All() ([]model.ProviderConfig, error) {

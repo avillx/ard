@@ -56,17 +56,8 @@ type MCPFiles struct {
 	mu sync.Mutex
 }
 
-func NewMCPFiles(storage FileStorage) (*MCPFiles, error) {
-	if err := ensureFilePlaceholder(
-		storage,
-		MCPConfigFilePath,
-		[]byte(mcpConfigDoc),
-		MCPConfigFileMode,
-	); err != nil {
-		return nil, err
-	}
-
-	return &MCPFiles{storage: storage}, nil
+func NewMCPFiles(storage FileStorage) *MCPFiles {
+	return &MCPFiles{storage: storage}
 }
 
 func (f *MCPFiles) Save(id mcp.ServerID, cfg mcp.ServerGatewayConfig) error {

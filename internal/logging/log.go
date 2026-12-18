@@ -8,21 +8,18 @@ import (
 	"strconv"
 )
 
-type LoggerConfig struct {
-	LogJSON   bool
-	Level     slog.Level
-	AddSource bool
-	Indented  bool
-}
-
-func NewHandler(cfg LoggerConfig) slog.Handler {
+func NewHandler(
+	logJSON bool,
+	level slog.Level,
+	addSource bool,
+) slog.Handler {
 	opts := &slog.HandlerOptions{
 		ReplaceAttr: replaceAttrs,
-		AddSource:   cfg.AddSource,
-		Level:       cfg.Level,
+		AddSource:   addSource,
+		Level:       level,
 	}
 
-	if cfg.LogJSON {
+	if logJSON {
 		return slog.NewJSONHandler(os.Stdout, opts)
 	}
 

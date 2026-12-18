@@ -22,18 +22,11 @@ type ReadTool struct {
 	skipPatterns []string
 }
 
-func NewReadTool(storage files.FileStorage, skipPatterns []string) (*ReadTool, error) {
-	// validate skip patterns
-	for _, p := range skipPatterns {
-		if !doublestar.ValidatePattern(p) {
-			return nil, fmt.Errorf("invalid pattern '%s'", p)
-		}
-	}
-
+func NewReadTool(storage files.FileStorage, skipPatterns []string) *ReadTool {
 	return &ReadTool{
 		storage:      storage,
 		skipPatterns: skipPatterns,
-	}, nil
+	}
 }
 
 func (t *ReadTool) Name() agent.ToolName { return "read" }

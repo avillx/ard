@@ -1,0 +1,179 @@
+// The main package for the ARD server executable.
+package main
+
+import (
+	"ard/internal/agent"
+	"ard/internal/api"
+	"ard/internal/chat"
+	"ard/internal/config"
+	"ard/internal/cron"
+	"ard/internal/files"
+	"ard/internal/hooks"
+	"ard/internal/logging"
+	"ard/internal/mcp"
+	"ard/internal/memory"
+	"ard/internal/migrations"
+	"ard/internal/model"
+	"ard/internal/openai"
+	"ard/internal/profile"
+	"ard/internal/secrets"
+	"ard/internal/sentinel"
+	"ard/internal/session"
+	"ard/internal/subagent"
+	"ard/internal/task"
+	"ard/internal/todo"
+	"ard/internal/tools"
+	"ard/internal/uuid"
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"path"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"golang.org/x/sync/errgroup"
+)
+
+const (
+	ShutdownTimeoutDuration = 10 * time.Second
+	ReadRequestTimeout      = 1 * time.Second
+)
+
+func main() {
+	ctx := context.Background()
+	if err := run(ctx, os.Environ()); err != nil {
+		log.Fatalf("run error: %v", err)
+	}
+}
+
+func run(ctx context.Context, envs []string) error {
+	ctx, stop := signal.NotifyContext(
+		ctx,
+		os.Interrupt,
+		syscall.SIGTERM,
+	)
+	defer stop()
+
+	// Parse Config
+	cfg, err := config.NewConfig(envs)
+	if err != nil {
+		return fmt.Errorf("config error: %w", err)
+	}
+
+	// Logging
+	logHandler := logging.NewHandler(cfg.LogJSON.Value, cfg.LogLevel.Value, cfg.LogSource.Value)
+	logger := slog.New(logHandler)
+	slog.SetDefault(logger)
+	logger.WarnContext(ctx, "Run with config", "config", cfg)
+
+	// Create FS and Apply migrations
+	fileStorage := files.NewFileStorage(cfg.Datapath.Value)
+	if err := migrations.Apply(fileStorage, logger); err != nil {
+		logger.ErrorContext(ctx, "apply migrations failed", "error", err)
+	}
+
+	// App DI
+	maintainedLogFile := logging.NewMaintainedLogFile(fileStorage, int(cfg.MaxLogLines.Value), cronFactory, logger)
+	logger = slog.New(logging.WithAgentLog(
+		logger.Handler(), maintainedLogFile))
+	tmpFiles := files.NewTemporaryFiles(fileStorage, logger)
+	secretsRepo := files.NewSecretsFiles(fileStorage)
+	secretReplacer := secrets.NewReplacer()
+	secretSvc := secrets.New(secretsRepo, []secrets.Subscriber{secretReplacer}, logger)
+	openaiFactory := openai.NewFactory(secretSvc)
+	modelsSvc := model.NewService(openaiFactory)
+	providerFiles := files.NewProviderFiles(fileStorage)
+	providerSvc := model.NewProviderService(modelsSvc, providerFiles, logger)
+	profilesRepo := files.NewProfileFiles(fileStorage)
+	toolSvc := tools.NewService()
+	profileSvc := profile.NewService(toolSvc, modelsSvc, profilesRepo)
+	idGen := uuid.NewGenerator()
+	sessFiles := files.NewSessionFiles(fileStorage)
+	sessSvc := session.NewService(sessFiles, idGen, profileSvc, logger)
+	profileSvc.AttachSyncer(sessSvc)
+	sessionsCleaner := session.NewSessionsCleaner(sessFiles, cfg.SessRetention.Value, cronFactory, logger)
+	mcpRepo := files.NewMCPFiles(fileStorage)
+	mcpSvc := mcp.NewService(toolSvc, mcpRepo, logger)
+	memoryRepo := files.NewMemoryConfigFile(fileStorage)
+	activityRepo := files.NewActivityFiles(fileStorage)
+	activityConfigRepo := files.NewActivityRepo(memoryRepo)
+	activitySvc := memory.NewActivityService(modelsSvc, activityConfigRepo, activityRepo, logger)
+	todoStorage := todo.NewInMemoryStore()
+	memoryFiles := files.NewMemoryFiles(fileStorage, logger)
+	agentHooks := hooks.NewAgentHooks(todoStorage, secretReplacer)
+	skillFiles := files.NewSkillFiles(fileStorage, logger)
+	chatSvc := chat.NewService(profileSvc, sessSvc, modelsSvc, toolSvc,
+		chat.NewContextAssembler(skillFiles, memoryFiles, logger),
+		activitySvc, agentHooks, logger)
+	executor := task.NewExecutor(sessSvc, chatSvc, logger)
+	taskSvc := task.NewService(files.NewTaskFiles(fileStorage), executor,
+		cronFactory, profileSvc, logger)
+	todoSvc := todo.NewService(todoStorage)
+	fsToolSrv := tools.NewFileSystemToolServer(fileStorage, []string{path.Join("sessions", "**.jsonl")})
+	callAgentTS := tools.NewCallAgentToolServer(
+		subagent.NewService(chatSvc, sessSvc, logger),
+		profileSvc, logger)
+	shellTS := tools.NewShellToolServer(cfg.Datapath.Value,
+		secretSvc, cfg.AgentShell.Value, cfg.AgentShellAttributes.Value)
+	tools.MustConnect(toolSvc, "filesystem", fsToolSrv)
+	tools.MustConnect(toolSvc, "todo", tools.NewTodoToolServer(todoSvc))
+	tools.MustConnect(toolSvc, "agent", callAgentTS)
+	tools.MustConnect(toolSvc, "shell", shellTS)
+	tmpSent := sentinel.New(cfg.Datapath.Value, logger,
+		sentinel.WithWatch(files.TMPDir, files.NewTMPDetector(tmpFiles)))
+	cfgsDirPath := filepath.Join(cfg.Datapath.Value, files.ConfigDir)
+	cfgSent := sentinel.New(cfgsDirPath, logger,
+		sentinel.WithWatch(files.MCPConfigFile, files.NewMCPReloader(mcpSvc)),
+		sentinel.WithWatch(files.MemoryConfigFile, files.NewActivityReloader(activitySvc)),
+		sentinel.WithWatch(files.ModelsConfigFile, files.NewModelsReloader(providerSvc)),
+		sentinel.WithWatch(files.SecretsConfigFile, files.NewSecretsReloader(secretSvc)),
+		sentinel.WithWatch(files.TasksConfigFile, files.NewTasksReloader(taskSvc)))
+	httpHandler := api.NewHTTPHandler(logger, srv)
+
+	httpServer := http.Server{
+		Addr:              fmt.Sprintf(":%d", cfg.Port.Value),
+		Handler:           httpHandler,
+		ReadHeaderTimeout: ReadRequestTimeout,
+		ReadTimeout:       ReadRequestTimeout,
+	}
+
+	// Run service
+	logger.WarnContext(ctx, "starting system")
+	g, ctx := errgroup.WithContext(ctx)
+	runServices(ctx, g, tmpSent, cfgSent)
+	g.Go(func() error {
+		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		stop()
+		return nil
+	})
+	logger.WarnContext(ctx, "system is running")
+	if err := g.Wait(); err != nil {
+		logger.Error("system", "error", err) // context drops when at least one goroutine dies
+	}
+
+	// shutting down
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), ShutdownTimeoutDuration)
+	defer cancel()
+	logger.WarnContext(shutdownCtx, "system shutdown")
+	return httpServer.Shutdown(shutdownCtx)
+}
+
+func cronFactory(expression string) (agent.Cron, error) { return cron.NewRobfigCron(expression) }
+
+type Runnable interface {
+	Run(context.Context) error
+}
+
+func runServices(ctx context.Context, errgrp *errgroup.Group, runnable ...Runnable) {
+	for _, r := range runnable {
+		errgrp.Go(func() error { return r.Run(ctx) })
+	}
+}

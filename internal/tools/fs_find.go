@@ -21,18 +21,11 @@ type FindTool struct {
 	skipPatterns []string
 }
 
-func NewFindTool(fs files.FileStorage, skipPatterns []string) (*FindTool, error) {
-	// validate skip patterns
-	for _, p := range skipPatterns {
-		if !doublestar.ValidatePattern(p) {
-			return nil, fmt.Errorf("invalid pattern '%s'", p)
-		}
-	}
-
+func NewFindTool(fs files.FileStorage, skipPatterns []string) *FindTool {
 	return &FindTool{
 		storage:      fs,
 		skipPatterns: skipPatterns,
-	}, nil
+	}
 }
 
 func (t *FindTool) Name() agent.ToolName { return "find" }

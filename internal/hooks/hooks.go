@@ -11,17 +11,15 @@ const _24kb = 24 * 1024
 func NewAgentHooks(
 	todoStorage todoStorage,
 	r Replcaer,
-) ([]any, error) {
+) []any {
 	agentFileAccessHook, err := newAgentFileAccessHook()
 	if err != nil {
-		return nil, err
+		panic(err)
 	}
-
 	shellHook, err := NewShellHook()
 	if err != nil {
-		return nil, err
+		panic(err)
 	}
-
 	return []any{
 		agentFileAccessHook,
 		shellHook,
@@ -30,7 +28,7 @@ func NewAgentHooks(
 		&NeverReadSecretsHook{r},
 		&NeverToolCallSecretsHook{r},
 		&NeverTypeSecretsHook{r},
-	}, nil
+	}
 }
 
 func newAgentFileAccessHook() (*FileAccessHook, error) {
@@ -38,8 +36,8 @@ func newAgentFileAccessHook() (*FileAccessHook, error) {
 		{Pattern: logging.AgentLogFile, Access: Read},
 		{Pattern: files.SecretsConfigFile, Access: Read},
 		{Pattern: files.ProfileFilePath, Access: No},
-		{Pattern: filepath.Join(files.SessionsFolder, "**"), Access: No},
-		{Pattern: filepath.Join(files.ActivityFolder, "**"), Access: Read},
+		{Pattern: filepath.Join(files.SessionsDir, "**"), Access: No},
+		{Pattern: filepath.Join(files.ActivityDir, "**"), Access: Read},
 		{Pattern: "**", Access: Write},
 	}...)
 }

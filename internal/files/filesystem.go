@@ -101,13 +101,13 @@ type fileStorage struct {
 	flock   *lockTable
 }
 
-func NewFileStorage(dir string) (*fileStorage, error) {
+func NewFileStorage(dir string) *fileStorage {
 	return &fileStorage{
 		// Is dangerous but open root must be runtime operation not in DI
 		root:    nil,
 		rootDir: dir,
 		flock:   newLockTable(),
-	}, nil
+	}
 }
 
 func (r *fileStorage) Run(ctx context.Context) error {

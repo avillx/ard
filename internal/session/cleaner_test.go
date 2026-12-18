@@ -327,10 +327,9 @@ func TestRun_CleansOnSchedule(t *testing.T) {
 	cleaner := newCleaner(t, sessRepo, fixedCronFactory(time.Millisecond))
 
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
+	done := make(chan error, 1)
 	go func() {
-		defer close(done)
-		cleaner.Run(ctx)
+		done <- cleaner.Run(ctx)
 	}()
 
 	waitFor(t, func() bool {
@@ -339,7 +338,10 @@ func TestRun_CleansOnSchedule(t *testing.T) {
 
 	cancel()
 	select {
-	case <-done:
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not stop after context cancel")
 	}
@@ -358,15 +360,17 @@ func TestRun_StopsOnContextCancel(t *testing.T) {
 	cleaner := newCleaner(t, sessRepo, fixedCronFactory(time.Hour))
 
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
+	done := make(chan error, 1)
 	go func() {
-		defer close(done)
-		cleaner.Run(ctx)
+		done <- cleaner.Run(ctx)
 	}()
 
 	cancel()
 	select {
-	case <-done:
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not stop after context cancel")
 	}

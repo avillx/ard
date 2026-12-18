@@ -56,41 +56,36 @@ type Sentinel struct {
 	logger  *slog.Logger
 	actions map[string]*debouncedAction
 	mu      sync.RWMutex
-	watcher *fsnotify.Watcher
 }
 
-func New(cwd string, logger *slog.Logger, opts ...Option) (*Sentinel, error) {
-	cwd = filepath.Clean(cwd)
-
-	watcher, err := fsnotify.NewBufferedWatcher(1)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := watcher.Add(cwd); err != nil {
-		return nil, err
-	}
-
+func New(cwd string, logger *slog.Logger, opts ...Option) *Sentinel {
 	s := &Sentinel{
-		cwd:     cwd,
+		cwd:     filepath.Clean(cwd),
 		actions: map[string]*debouncedAction{},
 		logger:  logger.WithGroup("file_sentinel"),
-		watcher: watcher,
 	}
 
 	for _, opt := range opts {
 		opt(s)
 	}
 
-	return s, nil
+	return s
 }
 
 func (s *Sentinel) Run(ctx context.Context) error {
-	defer s.watcher.Close()
+	watcher, err := fsnotify.NewBufferedWatcher(1)
+	if err != nil {
+		return err
+	}
+	defer watcher.Close()
+
+	if err := watcher.Add(s.cwd); err != nil {
+		return err
+	}
 
 	for {
 		select {
-		case ev, ok := <-s.watcher.Events:
+		case ev, ok := <-watcher.Events:
 			if !ok {
 				return fmt.Errorf("watcher closed")
 			}
@@ -104,7 +99,7 @@ func (s *Sentinel) Run(ctx context.Context) error {
 				}
 			}()
 
-		case err, ok := <-s.watcher.Errors:
+		case err, ok := <-watcher.Errors:
 			if !ok {
 				return err
 			}

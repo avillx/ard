@@ -13,3 +13,12 @@ type Cron interface {
 }
 
 type CronFactory func(exp string) (Cron, error)
+
+// MustCron use it wise.
+func MustCron(expr string, f CronFactory) Cron {
+	cron, err := f(expr)
+	if err != nil {
+		panic(err)
+	}
+	return cron
+}

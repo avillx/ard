@@ -24,17 +24,11 @@ type SkillFiles struct {
 func NewSkillFiles(
 	storage FileStorage,
 	logger *slog.Logger,
-) (*SkillFiles, error) {
-	sf := &SkillFiles{
+) *SkillFiles {
+	return &SkillFiles{
 		storage: storage,
 		logger:  logger.WithGroup("skill_files"),
 	}
-
-	if err := ensureFolderPlaceHolder(storage, SkillsDir, SkillsDirMode); err != nil {
-		return nil, err
-	}
-
-	return sf, nil
 }
 
 func (f *SkillFiles) Skills() (map[string]string, error) {

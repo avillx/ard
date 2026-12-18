@@ -6,7 +6,10 @@ import (
 	"ard/internal/prompt"
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
+
+	"github.com/bmatcuk/doublestar/v4"
 )
 
 type FileSystemToolServer struct {
@@ -15,16 +18,16 @@ type FileSystemToolServer struct {
 	storage files.FileStorage
 }
 
-func NewFileSystemToolServer(storage files.FileStorage, skipPatterns []string) (*FileSystemToolServer, error) {
-	findTool, err := NewFindTool(storage, skipPatterns)
-	if err != nil {
-		return nil, err
+func NewFileSystemToolServer(storage files.FileStorage, skipPatterns []string) *FileSystemToolServer {
+	// validate skip patterns
+	for _, p := range skipPatterns {
+		if !doublestar.ValidatePattern(p) {
+			panic(fmt.Errorf("invalid pattern '%s'", p))
+		}
 	}
 
-	readTool, err := NewReadTool(storage, skipPatterns)
-	if err != nil {
-		return nil, err
-	}
+	findTool := NewFindTool(storage, skipPatterns)
+	readTool := NewReadTool(storage, skipPatterns)
 
 	ts := NewBuildInToolServer(
 		readTool,
@@ -37,7 +40,7 @@ func NewFileSystemToolServer(storage files.FileStorage, skipPatterns []string) (
 	return &FileSystemToolServer{
 		storage:           storage,
 		BuildInToolServer: ts,
-	}, nil
+	}
 }
 
 func (r *FileSystemToolServer) Instruction() string {

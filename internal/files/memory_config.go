@@ -47,19 +47,10 @@ type MemoryFile struct {
 	mu sync.Mutex
 }
 
-func NewMemoryConfigFile(storage FileStorage) (*MemoryFile, error) {
-	if err := ensureFilePlaceholder(
-		storage,
-		MemoryConfigFilePath,
-		[]byte(memoryConfigDoc),
-		MemoryConfigFileMode,
-	); err != nil {
-		return nil, err
-	}
-
+func NewMemoryConfigFile(storage FileStorage) *MemoryFile {
 	return &MemoryFile{
 		storage: storage,
-	}, nil
+	}
 }
 
 func (r *MemoryFile) Save(patch MemoryConfigDTO) error {

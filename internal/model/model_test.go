@@ -128,6 +128,18 @@ func newProviderService(t *testing.T, modelSvc *model.Service, repo *mockRepo) *
 	return svc
 }
 
+// runStartup performs the initial load and stops right after, since Run blocks until the context is done.
+func runStartup(t *testing.T, svc *model.ProviderService) {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if err := svc.Run(ctx); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+}
+
 func newServiceWithModel(t *testing.T, providerID model.ProviderID, modelName string) *model.Service {
 	t.Helper()
 
@@ -248,14 +260,14 @@ func TestAddProvider_ReturnsAlreadyExist(t *testing.T) {
 	}
 }
 
-func TestReload_LoadsModelsFromRepo(t *testing.T) {
+func TestRun_LoadsModelsFromRepo(t *testing.T) {
 	modelSvc := model.NewService(&mockFactory{apiType: model.APITypeOpenAI})
 	repo := newMockRepo(providerConfig("p", map[string]model.Config{
 		"a": {},
 		"b": {},
 	}))
 
-	newProviderService(t, modelSvc, repo)
+	runStartup(t, newProviderService(t, modelSvc, repo))
 
 	for _, name := range []string{"p/a", "p/b"} {
 		if _, err := modelSvc.Get(name); err != nil {

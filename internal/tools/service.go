@@ -66,3 +66,9 @@ func (s *Service) Disconnect(serverName string) {
 
 	delete(s.servers, serverName)
 }
+
+func MustConnect(s *Service, name string, ts agent.ToolServer) {
+	if err := s.Connect(name, ts); err != nil {
+		panic(err)
+	}
+}
