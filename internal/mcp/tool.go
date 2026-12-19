@@ -13,6 +13,7 @@ import (
 const (
 	// Is not a actual errors, no sense to create a sentinel errors,
 	// messages for agent is enough.
+
 	AudioIsNotSupported = "MCP server respond with audio, but it not supported"
 	NullResource        = "MCP server respond with empty resource"
 	CantRepresentLink   = "MCP server respond with Resource link, can't represent"
@@ -65,39 +66,16 @@ func (t *mcpTool) Call(ctx context.Context, args agent.ToolArguments) ([]agent.C
 	for _, c := range toolCallResult.Content {
 		switch tc := c.(type) {
 		case *mcpsdk.EmbeddedResource:
-			if tc.Resource == nil {
-				result = append(result, agent.NewContent(NullResource)...)
-				continue
-			}
-			result = append(result, agent.NewContent(tc.Resource.Text)...)
-			if len(tc.Resource.Blob) == 0 {
-				continue
-			}
-			uri, _ := strings.CutPrefix(tc.Resource.URI, FileURIPrefix)
-			savedPath, err := t.fileSink.SaveFile(uri, tc.Resource.Blob)
+			result, err = resolveEmbeddedResource(result, t.fileSink, tc)
 			if err != nil {
-				return nil, fmt.Errorf("MCP server send file data, save failed: %w", err)
+				return nil, err
 			}
-			msg := fmt.Sprintf("File saved to: %s", savedPath)
-			result = append(result, agent.NewContent(msg)...)
 
 		case *mcpsdk.ResourceLink:
-			var msg string
-			marshaled, err := json.MarshalIndent(tc, "", "	")
-			if err != nil {
-				msg = fmt.Sprintf("%s: %v", CantRepresentLink, err)
-			} else {
-				msg = string(marshaled)
-			}
-			result = append(result, agent.NewContent(msg)...)
+			result = resolveResourceLink(result, tc)
 
 		case *mcpsdk.ImageContent:
-			mimeType := agent.AllowedMIME(tc.MIMEType)
-			contentPart, err := agent.NewImageContent(mimeType, tc.Data)
-			if err != nil {
-				contentPart.Text = fmt.Sprintf("bad content: %v", err)
-			}
-			result = append(result, contentPart)
+			result = resolveImageContent(result, tc)
 
 		case *mcpsdk.AudioContent:
 			result = append(result, agent.NewContent(AudioIsNotSupported)...)
@@ -107,6 +85,47 @@ func (t *mcpTool) Call(ctx context.Context, args agent.ToolArguments) ([]agent.C
 		}
 	}
 	return result, toolCallResult.GetError()
+}
+
+func resolveEmbeddedResource(
+	result []agent.ContentPart,
+	fileSink FileSink,
+	er *mcpsdk.EmbeddedResource,
+) ([]agent.ContentPart, error) {
+	if er.Resource == nil {
+		return append(result, agent.NewContent(NullResource)...), nil
+	}
+	result = append(result, agent.NewContent(er.Resource.Text)...)
+	if len(er.Resource.Blob) == 0 {
+		return result, nil
+	}
+	uri, _ := strings.CutPrefix(er.Resource.URI, FileURIPrefix)
+	savedPath, err := fileSink.SaveFile(uri, er.Resource.Blob)
+	if err != nil {
+		return nil, fmt.Errorf("MCP server send file data, save failed: %w", err)
+	}
+	msg := fmt.Sprintf("File saved to: %s", savedPath)
+	return append(result, agent.NewContent(msg)...), nil
+}
+
+func resolveImageContent(result []agent.ContentPart, ic *mcpsdk.ImageContent) []agent.ContentPart {
+	mimeType := agent.AllowedMIME(ic.MIMEType)
+	contentPart, err := agent.NewImageContent(mimeType, ic.Data)
+	if err != nil {
+		contentPart.Text = fmt.Sprintf("bad content: %v", err)
+	}
+	return append(result, contentPart)
+}
+
+func resolveResourceLink(result []agent.ContentPart, rl *mcpsdk.ResourceLink) []agent.ContentPart {
+	var msg string
+	marshaled, err := json.MarshalIndent(rl, "", "	")
+	if err != nil {
+		msg = fmt.Sprintf("%s: %v", CantRepresentLink, err)
+	} else {
+		msg = string(marshaled)
+	}
+	return append(result, agent.NewContent(msg)...)
 }
 
 func schemaProperties(raw any) map[string]any {
