@@ -243,7 +243,7 @@ func extractTools(ctx context.Context, fileSink FileSink, session *mcpsdk.Client
 
 	agtTools := make([]agent.Tool, len(toolsResult.Tools))
 	for i, t := range toolsResult.Tools {
-		agtTools[i] = mcptoolToInternal(fileSink, t, session)
+		agtTools[i] = NewMCPTool(fileSink, t, session)
 	}
 
 	return agtTools, nil

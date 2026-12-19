@@ -147,7 +147,12 @@ func newMockServerFactory() *mockServerFactory {
 	return &mockServerFactory{byID: make(map[ServerID]Server)}
 }
 
-func (f *mockServerFactory) newServer(ctx context.Context, id ServerID, cfg ServerGatewayConfig) (Server, error) {
+func (f *mockServerFactory) newServer(
+	ctx context.Context,
+	id ServerID,
+	cfg ServerGatewayConfig,
+	fileSink FileSink,
+) (Server, error) {
 	f.mu.Lock()
 	f.calls++
 	f.mu.Unlock()
@@ -176,6 +181,7 @@ func newTestService(repo ConfigRepo, factory *mockServerFactory) *Service {
 		logger:        slog.New(slog.DiscardHandler),
 		serverFactory: factory.newServer,
 		servers:       make(map[ServerID]Server),
+		fileSink:      mockFileSink{},
 	}
 }
 
@@ -267,6 +273,7 @@ func TestRunEmptyRepo(t *testing.T) {
 	svc := NewService(
 		toolsSvc,
 		newMockConfigRepo(map[ServerID]ServerGatewayConfig{}),
+		mockFileSink{},
 		slog.New(slog.DiscardHandler),
 	)
 
@@ -285,6 +292,7 @@ func TestRunIgnoresLoadError(t *testing.T) {
 	svc := NewService(
 		newMockToolRegistry(),
 		repo,
+		mockFileSink{},
 		slog.New(slog.DiscardHandler),
 	)
 
@@ -298,7 +306,7 @@ func TestRunIgnoresLoadError(t *testing.T) {
 func TestConnectServerRegistersAndDisconnects(t *testing.T) {
 	svc := newTestService(newMockConfigRepo(map[ServerID]ServerGatewayConfig{}), newMockServerFactory())
 	srv := newMockServer("srv", httpConfig("http://example.com"))
-	svc.serverFactory = func(context.Context, ServerID, ServerGatewayConfig) (Server, error) {
+	svc.serverFactory = func(context.Context, ServerID, ServerGatewayConfig, FileSink) (Server, error) {
 		return srv, nil
 	}
 

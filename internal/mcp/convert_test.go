@@ -9,6 +9,12 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+type mockFileSink struct{}
+
+func (mockFileSink) SaveFile(name string, data []byte) (string, error) {
+	return "tmp/" + name, nil
+}
+
 func TestToResult(t *testing.T) {
 	textResult := &mcpsdk.CallToolResult{
 		Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: "hello"}},
@@ -30,6 +36,31 @@ func TestToResult(t *testing.T) {
 	badImageResult := &mcpsdk.CallToolResult{
 		Content: []mcpsdk.Content{
 			&mcpsdk.ImageContent{Data: []byte("x"), MIMEType: "application/octet-stream"},
+		},
+	}
+
+	nullResourceResult := &mcpsdk.CallToolResult{
+		Content: []mcpsdk.Content{
+			&mcpsdk.EmbeddedResource{},
+		},
+	}
+
+	embeddedTextResult := &mcpsdk.CallToolResult{
+		Content: []mcpsdk.Content{
+			&mcpsdk.EmbeddedResource{Resource: &mcpsdk.ResourceContents{
+				URI:  FileURIPrefix + "report.txt",
+				Text: "report body",
+			}},
+		},
+	}
+
+	embeddedBlobResult := &mcpsdk.CallToolResult{
+		Content: []mcpsdk.Content{
+			&mcpsdk.EmbeddedResource{Resource: &mcpsdk.ResourceContents{
+				URI:  FileURIPrefix + "data.bin",
+				Text: "data body",
+				Blob: []byte("blob"),
+			}},
 		},
 	}
 
@@ -66,11 +97,26 @@ func TestToResult(t *testing.T) {
 			want:    []agent.ContentPart{{Text: "boom"}},
 			wantErr: wantErr,
 		},
+		{
+			name:    "null embedded resource",
+			content: nullResourceResult,
+			want:    []agent.ContentPart{{Text: NullResource}},
+		},
+		{
+			name:    "embedded resource text",
+			content: embeddedTextResult,
+			want:    []agent.ContentPart{{Text: "report body"}},
+		},
+		{
+			name:    "embedded resource blob",
+			content: embeddedBlobResult,
+			want:    []agent.ContentPart{{Text: "data body"}, {Text: "File saved to: tmp/data.bin"}},
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := toResult(tt.content)
+			got, err := toResult(mockFileSink{}, tt.content)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("toResult() error = %v, want %v", err, tt.wantErr)
 			}
@@ -81,7 +127,7 @@ func TestToResult(t *testing.T) {
 	}
 
 	t.Run("image", func(t *testing.T) {
-		got, err := toResult(imageResult)
+		got, err := toResult(mockFileSink{}, imageResult)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -97,7 +143,7 @@ func TestToResult(t *testing.T) {
 	})
 
 	t.Run("unsupported image", func(t *testing.T) {
-		got, err := toResult(badImageResult)
+		got, err := toResult(mockFileSink{}, badImageResult)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
