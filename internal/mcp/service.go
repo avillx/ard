@@ -24,7 +24,8 @@ type Service struct {
 	toolRegestry  agent.ToolRegistry
 	configRepo    ConfigRepo
 	logger        *slog.Logger
-	serverFactory func(context.Context, ServerID, ServerGatewayConfig) (Server, error)
+	serverFactory func(context.Context, ServerID, ServerGatewayConfig, FileSink) (Server, error)
+	fileSink      FileSink
 
 	servers map[ServerID]Server
 	mu      sync.RWMutex
@@ -33,6 +34,7 @@ type Service struct {
 func NewService(
 	toolRegestry agent.ToolRegistry,
 	repo ConfigRepo,
+	fileSink FileSink,
 	logger *slog.Logger,
 ) *Service {
 	return &Service{
@@ -41,6 +43,7 @@ func NewService(
 		logger:        logger.WithGroup("mcp"),
 		serverFactory: NewServer,
 		servers:       make(map[ServerID]Server),
+		fileSink:      fileSink,
 	}
 }
 
@@ -127,7 +130,7 @@ func (s *Service) connectServers(ctx context.Context, cfgs map[ServerID]ServerGa
 }
 
 func (s *Service) connectServer(ctx context.Context, id ServerID, cfg ServerGatewayConfig) error {
-	srv, err := s.serverFactory(ctx, id, cfg)
+	srv, err := s.serverFactory(ctx, id, cfg, s.fileSink)
 	if err != nil {
 		return fmt.Errorf("mcp: server initialization: %w", err)
 	}

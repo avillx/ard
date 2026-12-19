@@ -120,13 +120,20 @@ type mcpServer struct {
 	err           error
 	shutdownCh    chan struct{}
 	closeShutdown sync.Once
+
+	fileSink FileSink
 }
 
 func (s *mcpServer) ID() ServerID                { return s.id }
 func (s *mcpServer) Gateway() gateway            { return s.gateway }
 func (s *mcpServer) Config() ServerGatewayConfig { return s.cfg }
 
-func NewServer(ctx context.Context, id ServerID, cfg ServerGatewayConfig) (Server, error) {
+func NewServer(
+	ctx context.Context,
+	id ServerID,
+	cfg ServerGatewayConfig,
+	fileSink FileSink,
+) (Server, error) {
 	if err := cfg.Validate(ctx); err != nil {
 		return nil, err
 	}
@@ -158,6 +165,7 @@ func NewServer(ctx context.Context, id ServerID, cfg ServerGatewayConfig) (Serve
 		gateway:    g,
 		shutdownCh: make(chan struct{}),
 		cfg:        cfg,
+		fileSink:   fileSink,
 	}
 
 	if initResult.Instructions != "" {
@@ -184,7 +192,7 @@ func (s *mcpServer) Run(ctx context.Context) error {
 		return err
 	}
 
-	t, err := extractTools(ctx, sess)
+	t, err := extractTools(ctx, s.fileSink, sess)
 	if err != nil {
 		return err
 	}
@@ -192,7 +200,6 @@ func (s *mcpServer) Run(ctx context.Context) error {
 
 	go monitorSession(ctx, sess)
 
-	// shutdowner
 	go func() {
 		<-s.shutdownCh
 		sess.Close() //nolint: gosec // this func always return context.Cancelled error on every server disconnect
@@ -228,7 +235,7 @@ func monitorSession(ctx context.Context, sess *mcpsdk.ClientSession) {
 	}
 }
 
-func extractTools(ctx context.Context, session *mcpsdk.ClientSession) ([]agent.Tool, error) {
+func extractTools(ctx context.Context, fileSink FileSink, session *mcpsdk.ClientSession) ([]agent.Tool, error) {
 	toolsResult, err := session.ListTools(ctx, &mcpsdk.ListToolsParams{})
 	if err != nil {
 		return nil, fmt.Errorf("list tools: %w", err)
@@ -236,7 +243,7 @@ func extractTools(ctx context.Context, session *mcpsdk.ClientSession) ([]agent.T
 
 	agtTools := make([]agent.Tool, len(toolsResult.Tools))
 	for i, t := range toolsResult.Tools {
-		agtTools[i] = mcptoolToInternal(t, session)
+		agtTools[i] = mcptoolToInternal(fileSink, t, session)
 	}
 
 	return agtTools, nil

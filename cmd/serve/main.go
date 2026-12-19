@@ -92,7 +92,7 @@ func run(ctx context.Context, envs []string) error {
 	profileSvc.AttachSyncer(sessSvc)
 	sessionsCleaner := session.NewSessionsCleaner(sessFiles, cfg.SessRetention.Value, cronFactory, logger)
 	mcpRepo := files.NewMCPFiles(fileStorage)
-	mcpSvc := mcp.NewService(toolSvc, mcpRepo, logger)
+	mcpSvc := mcp.NewService(toolSvc, mcpRepo, files.NewTMPFileSaver(fileStorage), logger)
 	memoryConfigRepo := files.NewMemoryConfigFile(fileStorage)
 	activityFiles := files.NewActivityFiles(fileStorage)
 	activityConfigRepo := files.NewActivityRepo(memoryConfigRepo)

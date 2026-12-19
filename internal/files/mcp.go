@@ -227,3 +227,23 @@ func NewMCPReloader(mcpSvc *mcp.Service) sentinel.Action {
 		return mcpSvc.Reload(ctx)
 	}
 }
+
+var _ mcp.FileSink = (*TMPFileSaver)(nil)
+
+type TMPFileSaver struct {
+	storage FileStorage
+}
+
+func NewTMPFileSaver(storage FileStorage) *TMPFileSaver {
+	return &TMPFileSaver{
+		storage: storage,
+	}
+}
+
+func (s *TMPFileSaver) SaveFile(name string, data []byte) (string, error) {
+	savePath := filepath.Join(TMPDir, name)
+	if err := s.storage.WriteFile(savePath, data, ModeFilePerm); err != nil {
+		return "", err
+	}
+	return savePath, nil
+}

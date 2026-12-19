@@ -16,6 +16,7 @@ type mcpTool struct {
 	description string
 	schema      map[string]any
 	session     *mcpsdk.ClientSession
+	fileSink    FileSink
 }
 
 func (t *mcpTool) Name() agent.ToolName   { return t.name }
@@ -35,5 +36,5 @@ func (t *mcpTool) Call(ctx context.Context, args agent.ToolArguments) ([]agent.C
 		return nil, fmt.Errorf("mcp tool %s: %w", t.name, err)
 	}
 
-	return toResult(result)
+	return toResult(t.fileSink, result)
 }
