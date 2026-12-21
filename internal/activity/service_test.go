@@ -1,8 +1,8 @@
-package memory_test
+package activity_test
 
 import (
+	"ard/internal/activity"
 	"ard/internal/agent"
-	"ard/internal/memory"
 	"ard/internal/model"
 	"ard/internal/session"
 	"context"
@@ -61,11 +61,11 @@ func (r *stubModelRegistry) Get(string) (agent.Model, error) {
 
 type stubActivityRepo struct {
 	mu      sync.Mutex
-	logged  chan memory.ActivityRecord
-	records []memory.ActivityRecord
+	logged  chan activity.ActivityRecord
+	records []activity.ActivityRecord
 }
 
-func (r *stubActivityRepo) Log(record memory.ActivityRecord) error {
+func (r *stubActivityRepo) Log(record activity.ActivityRecord) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -80,24 +80,24 @@ func (r *stubActivityRepo) GetActivity(time.Time) (string, error) {
 	return "", nil
 }
 
-func (r *stubActivityRepo) GetRange(time.Time, time.Time) ([]memory.ActivityLog, error) {
+func (r *stubActivityRepo) GetRange(time.Time, time.Time) ([]activity.ActivityLog, error) {
 	return nil, nil
 }
 
 type stubActivityConfigRepo struct {
 	mu      sync.Mutex
-	cfg     memory.ActivityConfig
+	cfg     activity.Config
 	loadErr error
 }
 
-func (r *stubActivityConfigRepo) Load() (memory.ActivityConfig, error) {
+func (r *stubActivityConfigRepo) Load() (activity.ActivityConfig, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	return r.cfg, r.loadErr
 }
 
-func (r *stubActivityConfigRepo) Save(cfg memory.ActivityConfig) error {
+func (r *stubActivityConfigRepo) Save(cfg activity.ActivityConfig) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -108,12 +108,12 @@ func (r *stubActivityConfigRepo) Save(cfg memory.ActivityConfig) error {
 
 func newTestActivityService(
 	t *testing.T,
-	cfgRepo memory.ActivityConfigRepo,
-	activityRepo memory.ActivityRepo,
-) *memory.ActivityService {
+	cfgRepo activity.ActivityConfigRepo,
+	activityRepo activity.ActivityRepo,
+) *activity.ActivityService {
 	t.Helper()
 
-	svc := memory.NewActivityService(
+	svc := activity.NewActivityService(
 		&stubModelRegistry{model: &stubModel{content: testSummary}},
 		cfgRepo,
 		activityRepo,
@@ -125,7 +125,7 @@ func newTestActivityService(
 }
 
 // runStartup performs the initial load and stops right after, since Run blocks until the context is done.
-func runStartup(t *testing.T, svc *memory.ActivityService) {
+func runStartup(t *testing.T, svc *activity.ActivityService) {
 	t.Helper()
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -138,7 +138,7 @@ func runStartup(t *testing.T, svc *memory.ActivityService) {
 
 func TestActivityService_ReloadErrorKeepsConfig(t *testing.T) {
 	cfgRepo := &stubActivityConfigRepo{
-		cfg: memory.ActivityConfig{
+		cfg: activity.ActivityConfig{
 			Enabled:   true,
 			Interval:  30,
 			ModelName: testActivityRepoModelName,
@@ -159,7 +159,7 @@ func TestActivityService_ReloadErrorKeepsConfig(t *testing.T) {
 
 func TestActivityService_SaveConfigAppliesOnlyOnReload(t *testing.T) {
 	cfgRepo := &stubActivityConfigRepo{
-		cfg: memory.ActivityConfig{
+		cfg: activity.ActivityConfig{
 			Enabled:   true,
 			Interval:  30,
 			ModelName: testActivityRepoModelName,
@@ -168,7 +168,7 @@ func TestActivityService_SaveConfigAppliesOnlyOnReload(t *testing.T) {
 	svc := newTestActivityService(t, cfgRepo, &stubActivityRepo{})
 	before := svc.Config()
 
-	saved := memory.ActivityConfig{
+	saved := activity.ActivityConfig{
 		Enabled:   false,
 		Interval:  45,
 		ModelName: "another-activity-model",
@@ -198,13 +198,13 @@ func TestActivityService_SaveConfigAppliesOnlyOnReload(t *testing.T) {
 }
 
 func TestActivityService_SaveConfigRejectsUnknownModel(t *testing.T) {
-	initial := memory.ActivityConfig{
+	initial := activity.ActivityConfig{
 		Enabled:   true,
 		Interval:  30,
 		ModelName: testActivityRepoModelName,
 	}
 	cfgRepo := &stubActivityConfigRepo{cfg: initial}
-	svc := memory.NewActivityService(
+	svc := activity.NewActivityService(
 		&stubModelRegistry{modelErr: model.ErrModelNotExist},
 		cfgRepo,
 		&stubActivityRepo{},
@@ -212,7 +212,7 @@ func TestActivityService_SaveConfigRejectsUnknownModel(t *testing.T) {
 	)
 	runStartup(t, svc)
 
-	err := svc.SaveConfig(memory.ActivityConfig{
+	err := svc.SaveConfig(activity.ActivityConfig{
 		Enabled:   true,
 		Interval:  45,
 		ModelName: "unknown-model",
@@ -233,14 +233,14 @@ func TestActivityService_SaveConfigRejectsUnknownModel(t *testing.T) {
 func TestActivityService_FlushesOnInterval(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cfgRepo := &stubActivityConfigRepo{
-			cfg: memory.ActivityConfig{
+			cfg: activity.ActivityConfig{
 				Enabled:   true,
 				Interval:  1,
 				ModelName: testActivityRepoModelName,
 			},
 		}
 		activityRepo := &stubActivityRepo{
-			logged: make(chan memory.ActivityRecord, 1),
+			logged: make(chan activity.ActivityRecord, 1),
 		}
 		svc := newTestActivityService(t, cfgRepo, activityRepo)
 

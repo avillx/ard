@@ -183,7 +183,7 @@ func (r *fileStorage) seed() error {
 
 	// Create a config Seed
 	fileSingatures := []fileSignature{
-		newFileSingature(MemoryConfigFilePath, memoryConfigDoc, MemoryConfigFileMode),
+		newFileSingature(ActivityConfigFilePath, activityConfigDoc, ActivityConfigFileMode),
 		newFileSingature(MCPConfigFilePath, mcpConfigDoc, MCPConfigFileMode),
 		newFileSingature(ModelsConfigFilePath, modelsConfigDoc, ModelsConfigFileMode),
 		newFileSingature(ProfileFilePath, "", ProfileFileMode),

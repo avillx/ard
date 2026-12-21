@@ -2,6 +2,7 @@
 package main
 
 import (
+	"ard/internal/activity"
 	"ard/internal/agent"
 	"ard/internal/api"
 	"ard/internal/chat"
@@ -11,7 +12,6 @@ import (
 	"ard/internal/hooks"
 	"ard/internal/logging"
 	"ard/internal/mcp"
-	"ard/internal/memory"
 	"ard/internal/model"
 	"ard/internal/openai"
 	"ard/internal/profile"
@@ -93,10 +93,10 @@ func Run(ctx context.Context, envs []string) error {
 	sessionsCleaner := session.NewSessionsCleaner(sessFiles, cfg.SessRetention.Value, cronFactory, logger)
 	mcpRepo := files.NewMCPFiles(fileStorage)
 	mcpSvc := mcp.NewService(toolSvc, mcpRepo, files.NewTMPFileSaver(fileStorage), logger)
-	memoryConfigRepo := files.NewMemoryConfigFile(fileStorage)
+	activityConfigRepo := files.NewActivityConfigFile(fileStorage)
 	activityFiles := files.NewActivityFiles(fileStorage)
-	activityConfigRepo := files.NewActivityRepo(memoryConfigRepo)
-	activitySvc := memory.NewActivityService(modelsSvc, activityConfigRepo, activityFiles, logger)
+	activityAgregator := activity.NewAggregator(activityFiles, logger)
+	activitySvc := activity.NewService(activityAgregator, modelsSvc, activityConfigRepo, activityFiles, logger)
 	todoStorage := todo.NewInMemoryStore()
 	memoryFiles := files.NewMemoryFiles(fileStorage, logger)
 	agentHooks := hooks.NewAgentHooks(todoStorage, secretReplacer)
@@ -124,7 +124,7 @@ func Run(ctx context.Context, envs []string) error {
 	cfgsDirPath := filepath.Join(cfg.Datapath.Value, files.ConfigDir)
 	cfgSent := sentinel.New(cfgsDirPath, logger,
 		sentinel.WithWatch(files.MCPConfigFile, files.NewMCPReloader(mcpSvc)),
-		sentinel.WithWatch(files.MemoryConfigFile, files.NewActivityReloader(activitySvc)),
+		sentinel.WithWatch(files.ActivityConfigFile, files.NewActivityReloader(activitySvc)),
 		sentinel.WithWatch(files.ModelsConfigFile, files.NewModelsReloader(providerSvc)),
 		sentinel.WithWatch(files.SecretsConfigFile, files.NewSecretsReloader(secretSvc)),
 		sentinel.WithWatch(files.TasksConfigFile, files.NewTasksReloader(taskSvc)))
