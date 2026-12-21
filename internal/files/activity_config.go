@@ -15,7 +15,7 @@ import (
 const (
 	ActivityConfigFileMode FileMode = 0o755
 	ActivityConfigFile              = "activity.toml"
-	activityConfigDoc      string   = `# Memory config
+	activityConfigDoc      string   = `# Activity config
 
 # LLM called periodically to summarize a session segment and log it to activity.
 # [activity]
@@ -38,7 +38,7 @@ const (
 
 var ActivityConfigFilePath = filepath.Join( //nolint: gochecknoglobals // os safe path
 	ConfigDir,
-	activityConfigDoc,
+	ActivityConfigFile,
 )
 
 var _ activity.ConfigRepo = (*ActivityFile)(nil)

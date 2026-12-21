@@ -14,6 +14,8 @@ import (
 	"time"
 )
 
+const defaultFlushInterval = 120 * time.Second // multiplies on seconds
+
 var ErrMessageBufferNotExist = errors.New("message buffer is not exist")
 
 // concurent safe messages buffer.

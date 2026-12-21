@@ -96,7 +96,7 @@ func Run(ctx context.Context, envs []string) error {
 	activityConfigRepo := files.NewActivityConfigFile(fileStorage)
 	activityFiles := files.NewActivityFiles(fileStorage)
 	activityAgregator := activity.NewAggregator(activityFiles, logger)
-	activitySvc := activity.NewService(activityAgregator, modelsSvc, activityConfigRepo, activityFiles, logger)
+	activitySvc := activity.NewService(activityAgregator, modelsSvc, activityConfigRepo, logger)
 	todoStorage := todo.NewInMemoryStore()
 	memoryFiles := files.NewMemoryFiles(fileStorage, logger)
 	agentHooks := hooks.NewAgentHooks(todoStorage, secretReplacer)

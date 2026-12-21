@@ -12,8 +12,6 @@ import (
 
 var _ chat.ActivityLogger = (*Service)(nil)
 
-const defaultFlushInterval = 120 // multiplies on seconds
-
 type Service struct {
 	modelName string
 	enabled   bool
@@ -31,14 +29,13 @@ func NewService(
 	aggregator *Aggregator,
 	modelRepo agent.ModelRegistry,
 	cfgRepo ConfigRepo,
-	activityRepo Repo,
 	logger *slog.Logger,
 ) *Service {
 	return &Service{
-		logger:     logger.WithGroup("activity"),
 		aggregator: aggregator,
 		cfgRepo:    cfgRepo,
 		modelRepo:  modelRepo,
+		logger:     logger.WithGroup("activity"),
 	}
 }
 
@@ -78,11 +75,11 @@ func (s *Service) Reload() error {
 		return err
 	}
 
-	intervalInSeconds := time.Duration(cfg.Interval) * time.Second
+	interval := time.Duration(cfg.Interval) * time.Second
 
 	s.aggregator.SetModel(model)
 	s.modelName = cfg.ModelName
-	s.aggregator.SetInterval(intervalInSeconds)
+	s.aggregator.SetInterval(interval)
 	s.enabled = cfg.Enabled
 
 	s.logger.Info("reloaded")
@@ -104,7 +101,7 @@ func (s *Service) Config() Config {
 	defer s.mu.RUnlock()
 
 	return Config{
-		Interval:  int64(s.aggregator.GetInterval()),
+		Interval:  int64(s.aggregator.GetInterval() / time.Second),
 		ModelName: s.modelName,
 		Enabled:   s.enabled,
 	}

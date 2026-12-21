@@ -4,257 +4,319 @@ import (
 	"ard/internal/activity"
 	"ard/internal/agent"
 	"ard/internal/model"
-	"ard/internal/session"
 	"context"
 	"errors"
-	"log/slog"
 	"reflect"
-	"sync"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 )
 
-var (
-	testSessionID             session.ID = "session-1"
-	testSummary                          = "activity summary"
-	testActivityRepoModelName            = "activity-model"
-)
+func TestService_DefaultIntervalIsSeconds(t *testing.T) {
+	env := newServiceEnv(t, activity.Config{})
 
-type stubModel struct {
-	content string
-}
-
-func (m *stubModel) Settings() agent.ModelSettings {
-	return agent.ModelSettings{}
-}
-
-func (m *stubModel) Complete(context.Context, []agent.Tool, []agent.Message) (*agent.Completion, error) {
-	return &agent.Completion{
-		Content: m.content,
-		Done:    true,
-	}, nil
-}
-
-func (m *stubModel) ContextLimit() int64 {
-	return 0
-}
-
-func (m *stubModel) SupportedModalities() []agent.Modality {
-	return nil
-}
-
-type stubModelRegistry struct {
-	model    agent.Model
-	modelErr error
-}
-
-func (r *stubModelRegistry) Get(string) (agent.Model, error) {
-	if r.modelErr != nil {
-		return nil, r.modelErr
+	if got := env.svc.Config().Interval; got != defaultIntervalSeconds {
+		t.Fatalf("Config().Interval = %d, want %d seconds", got, defaultIntervalSeconds)
 	}
-	if r.model == nil {
-		return nil, errors.New("model is not registered")
+}
+
+func TestService_RunAppliesConfig(t *testing.T) {
+	cfg := activity.Config{
+		Enabled:   true,
+		Interval:  30,
+		ModelName: testModelName,
 	}
-	return r.model, nil
-}
+	env := newServiceEnv(t, cfg)
 
-type stubActivityRepo struct {
-	mu      sync.Mutex
-	logged  chan activity.ActivityRecord
-	records []activity.ActivityRecord
-}
-
-func (r *stubActivityRepo) Log(record activity.ActivityRecord) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	r.records = append(r.records, record)
-	if r.logged != nil {
-		r.logged <- record
+	if got := env.svc.Config(); !reflect.DeepEqual(got, cfg) {
+		t.Fatalf("Config() = %+v, want %+v", got, cfg)
 	}
-	return nil
 }
 
-func (r *stubActivityRepo) GetActivity(time.Time) (string, error) {
-	return "", nil
-}
-
-func (r *stubActivityRepo) GetRange(time.Time, time.Time) ([]activity.ActivityLog, error) {
-	return nil, nil
-}
-
-type stubActivityConfigRepo struct {
-	mu      sync.Mutex
-	cfg     activity.Config
-	loadErr error
-}
-
-func (r *stubActivityConfigRepo) Load() (activity.ActivityConfig, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	return r.cfg, r.loadErr
-}
-
-func (r *stubActivityConfigRepo) Save(cfg activity.ActivityConfig) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	r.cfg = cfg
-	r.loadErr = nil
-	return nil
-}
-
-func newTestActivityService(
-	t *testing.T,
-	cfgRepo activity.ActivityConfigRepo,
-	activityRepo activity.ActivityRepo,
-) *activity.ActivityService {
-	t.Helper()
-
-	svc := activity.NewActivityService(
-		&stubModelRegistry{model: &stubModel{content: testSummary}},
-		cfgRepo,
-		activityRepo,
-		slog.New(slog.DiscardHandler),
-	)
-	runStartup(t, svc)
-
-	return svc
-}
-
-// runStartup performs the initial load and stops right after, since Run blocks until the context is done.
-func runStartup(t *testing.T, svc *activity.ActivityService) {
-	t.Helper()
-
+func TestService_RunClosesOnContextDone(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
+	svc := activity.NewService(
+		activity.NewAggregator(&stubLogSink{}, testLogger()),
+		&stubModelRegistry{models: map[string]agent.Model{}},
+		&stubConfigRepo{},
+		testLogger(),
+	)
+
 	if err := svc.Run(ctx); err != nil {
-		t.Fatalf("Run() error = %v", err)
+		t.Fatalf("Run() error = %v, want nil", err)
 	}
 }
 
-func TestActivityService_ReloadErrorKeepsConfig(t *testing.T) {
-	cfgRepo := &stubActivityConfigRepo{
-		cfg: activity.ActivityConfig{
-			Enabled:   true,
-			Interval:  30,
-			ModelName: testActivityRepoModelName,
-		},
+func TestService_RunSurvivesBrokenConfig(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	cfgRepo := &stubConfigRepo{}
+	cfgRepo.failLoad(errors.New("broken config"))
+
+	svc := activity.NewService(
+		activity.NewAggregator(&stubLogSink{}, testLogger()),
+		&stubModelRegistry{models: map[string]agent.Model{}},
+		cfgRepo,
+		testLogger(),
+	)
+
+	if err := svc.Run(ctx); err != nil {
+		t.Fatalf("Run() error = %v, want nil", err)
 	}
-	svc := newTestActivityService(t, cfgRepo, &stubActivityRepo{})
-	before := svc.Config()
+}
 
-	cfgRepo.loadErr = errors.New("broken config")
+func TestService_EmptyConfigKeepsDefaults(t *testing.T) {
+	env := newServiceEnv(t, activity.Config{})
 
-	if err := svc.Reload(); err == nil {
+	got := env.svc.Config()
+	if got.Enabled {
+		t.Fatal("service is enabled with zero config")
+	}
+	if got.ModelName != "" {
+		t.Fatalf("Config().ModelName = %q, want empty", got.ModelName)
+	}
+	if got.Interval != defaultIntervalSeconds {
+		t.Fatalf("Config().Interval = %d, want %d seconds", got.Interval, defaultIntervalSeconds)
+	}
+}
+
+func TestService_ReloadErrorKeepsConfig(t *testing.T) {
+	cfg := activity.Config{
+		Enabled:   true,
+		Interval:  30,
+		ModelName: testModelName,
+	}
+	env := newServiceEnv(t, cfg)
+	before := env.svc.Config()
+
+	env.cfgRepo.failLoad(errors.New("broken config"))
+
+	if err := env.svc.Reload(); err == nil {
 		t.Fatal("expected Reload to fail")
 	}
-	if got := svc.Config(); !reflect.DeepEqual(got, before) {
+
+	if got := env.svc.Config(); !reflect.DeepEqual(got, before) {
 		t.Fatalf("config changed after failed reload: got %+v, want %+v", got, before)
 	}
 }
 
-func TestActivityService_SaveConfigAppliesOnlyOnReload(t *testing.T) {
-	cfgRepo := &stubActivityConfigRepo{
-		cfg: activity.ActivityConfig{
-			Enabled:   true,
-			Interval:  30,
-			ModelName: testActivityRepoModelName,
-		},
+func TestService_ReloadUnknownModelKeepsConfig(t *testing.T) {
+	cfg := activity.Config{
+		Enabled:   true,
+		Interval:  30,
+		ModelName: testModelName,
 	}
-	svc := newTestActivityService(t, cfgRepo, &stubActivityRepo{})
-	before := svc.Config()
+	env := newServiceEnv(t, cfg)
+	before := env.svc.Config()
 
-	saved := activity.ActivityConfig{
+	env.cfgRepo.set(activity.Config{
+		Enabled:   true,
+		Interval:  60,
+		ModelName: "unknown-model",
+	})
+
+	if err := env.svc.Reload(); !errors.Is(err, model.ErrModelNotExist) {
+		t.Fatalf("Reload() error = %v, want %v", err, model.ErrModelNotExist)
+	}
+
+	if got := env.svc.Config(); !reflect.DeepEqual(got, before) {
+		t.Fatalf("config changed after failed reload: got %+v, want %+v", got, before)
+	}
+}
+
+func TestService_ReloadAppliesNewInterval(t *testing.T) {
+	env := newServiceEnv(t, activity.Config{
+		Enabled:   true,
+		Interval:  30,
+		ModelName: testModelName,
+	})
+
+	env.cfgRepo.set(activity.Config{
+		Enabled:   true,
+		Interval:  60,
+		ModelName: otherModelName,
+	})
+
+	if err := env.svc.Reload(); err != nil {
+		t.Fatalf("Reload() error = %v", err)
+	}
+
+	got := env.svc.Config()
+	if got.Interval != 60 || got.ModelName != otherModelName {
+		t.Fatalf("Config() = %+v, want interval 60 and model %q", got, otherModelName)
+	}
+}
+
+func TestService_SaveConfigAppliesOnlyOnReload(t *testing.T) {
+	cfg := activity.Config{
+		Enabled:   true,
+		Interval:  30,
+		ModelName: testModelName,
+	}
+	env := newServiceEnv(t, cfg)
+	before := env.svc.Config()
+
+	saved := activity.Config{
 		Enabled:   false,
 		Interval:  45,
-		ModelName: "another-activity-model",
+		ModelName: otherModelName,
 	}
-	if err := svc.SaveConfig(saved); err != nil {
-		t.Fatalf("save config: %v", err)
+	if err := env.svc.SaveConfig(saved); err != nil {
+		t.Fatalf("SaveConfig() error = %v", err)
 	}
 
-	if got := svc.Config(); !reflect.DeepEqual(got, before) {
+	if got := env.svc.Config(); !reflect.DeepEqual(got, before) {
 		t.Fatalf("SaveConfig changed service config: got %+v, want %+v", got, before)
 	}
 
-	stored, err := cfgRepo.Load()
-	if err != nil {
-		t.Fatalf("load saved config: %v", err)
-	}
-	if !reflect.DeepEqual(stored, saved) {
+	if stored := env.cfgRepo.config(); !reflect.DeepEqual(stored, saved) {
 		t.Fatalf("stored config = %+v, want %+v", stored, saved)
 	}
 
-	if err := svc.Reload(); err != nil {
-		t.Fatalf("reload saved config: %v", err)
+	if err := env.svc.Reload(); err != nil {
+		t.Fatalf("Reload() error = %v", err)
 	}
-	if got := svc.Config(); !reflect.DeepEqual(got, saved) {
+
+	if got := env.svc.Config(); !reflect.DeepEqual(got, saved) {
 		t.Fatalf("Reload did not apply saved config: got %+v, want %+v", got, saved)
 	}
 }
 
-func TestActivityService_SaveConfigRejectsUnknownModel(t *testing.T) {
-	initial := activity.ActivityConfig{
+func TestService_SaveConfigRejectsUnknownModel(t *testing.T) {
+	initial := activity.Config{
 		Enabled:   true,
 		Interval:  30,
-		ModelName: testActivityRepoModelName,
+		ModelName: testModelName,
 	}
-	cfgRepo := &stubActivityConfigRepo{cfg: initial}
-	svc := activity.NewActivityService(
-		&stubModelRegistry{modelErr: model.ErrModelNotExist},
-		cfgRepo,
-		&stubActivityRepo{},
-		slog.New(slog.DiscardHandler),
-	)
-	runStartup(t, svc)
+	env := newServiceEnv(t, initial)
+	env.registry.fail(model.ErrModelNotExist)
 
-	err := svc.SaveConfig(activity.ActivityConfig{
+	err := env.svc.SaveConfig(activity.Config{
 		Enabled:   true,
 		Interval:  45,
 		ModelName: "unknown-model",
 	})
 	if !errors.Is(err, model.ErrModelNotExist) {
-		t.Fatalf("SaveConfig error = %v, want %v", err, model.ErrModelNotExist)
+		t.Fatalf("SaveConfig() error = %v, want %v", err, model.ErrModelNotExist)
 	}
 
-	stored, err := cfgRepo.Load()
-	if err != nil {
-		t.Fatalf("load config: %v", err)
-	}
-	if !reflect.DeepEqual(stored, initial) {
+	if stored := env.cfgRepo.config(); !reflect.DeepEqual(stored, initial) {
 		t.Fatalf("stored config changed after failed save: got %+v, want %+v", stored, initial)
 	}
 }
 
-func TestActivityService_FlushesOnInterval(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		cfgRepo := &stubActivityConfigRepo{
-			cfg: activity.ActivityConfig{
-				Enabled:   true,
-				Interval:  1,
-				ModelName: testActivityRepoModelName,
-			},
-		}
-		activityRepo := &stubActivityRepo{
-			logged: make(chan activity.ActivityRecord, 1),
-		}
-		svc := newTestActivityService(t, cfgRepo, activityRepo)
+func TestService_SaveConfigReturnsRepoError(t *testing.T) {
+	env := newServiceEnv(t, activity.Config{
+		Enabled:   true,
+		Interval:  30,
+		ModelName: testModelName,
+	})
 
-		svc.Commit(testSessionID, []agent.Message{
-			agent.NewUserMessage("hello"),
+	saveErr := errors.New("disk is broken")
+	env.cfgRepo.failSave(saveErr)
+
+	err := env.svc.SaveConfig(activity.Config{
+		Enabled:   true,
+		Interval:  45,
+		ModelName: testModelName,
+	})
+	if !errors.Is(err, saveErr) {
+		t.Fatalf("SaveConfig() error = %v, want %v", err, saveErr)
+	}
+}
+
+func TestService_CommitDroppedWhenDisabled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		env := newServiceEnv(t, activity.Config{
+			Enabled:   false,
+			Interval:  1,
+			ModelName: testModelName,
 		})
 
-		select {
-		case record := <-activityRepo.logged:
-			if record.Content != testSummary {
-				t.Fatalf("flushed content = %q, want %q", record.Content, testSummary)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("activity was not flushed on interval")
+		env.svc.Commit(testSessionID, userMessages("hello"))
+
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+
+		if got := env.sink.Records(); len(got) != 0 {
+			t.Fatalf("disabled service logged %d records, want 0", len(got))
+		}
+		if got := env.model.Requests(); len(got) != 0 {
+			t.Fatalf("disabled service called model %d times, want 0", len(got))
+		}
+	})
+}
+
+func TestService_CommitFlushesOnInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		env := newServiceEnv(t, activity.Config{
+			Enabled:   true,
+			Interval:  1,
+			ModelName: testModelName,
+		})
+
+		env.svc.Commit(testSessionID, userMessages("hello"))
+
+		time.Sleep(time.Second)
+		synctest.Wait()
+
+		records := env.sink.Records()
+		if len(records) != 1 {
+			t.Fatalf("logged %d records, want 1", len(records))
+		}
+		if records[0].Content != testSummary {
+			t.Fatalf("logged content = %q, want %q", records[0].Content, testSummary)
+		}
+
+		requests := env.model.Requests()
+		if len(requests) != 1 {
+			t.Fatalf("model called %d times, want 1", len(requests))
+		}
+		if len(requests[0]) != 2 {
+			t.Fatalf("model got %d messages, want 2", len(requests[0]))
+		}
+		if requests[0][0].Role() != agent.SystemMessageRole {
+			t.Fatalf("first message role = %q, want %q", requests[0][0].Role(), agent.SystemMessageRole)
+		}
+	})
+}
+
+func TestService_CommitAfterEnable(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		env := newServiceEnv(t, activity.Config{
+			Enabled:   false,
+			Interval:  1,
+			ModelName: testModelName,
+		})
+
+		env.svc.Commit(testSessionID, userMessages("dropped"))
+
+		env.cfgRepo.set(activity.Config{
+			Enabled:   true,
+			Interval:  1,
+			ModelName: testModelName,
+		})
+		if err := env.svc.Reload(); err != nil {
+			t.Fatalf("Reload() error = %v", err)
+		}
+
+		env.svc.Commit(testSessionID, userMessages("logged"))
+
+		time.Sleep(time.Second)
+		synctest.Wait()
+
+		records := env.sink.Records()
+		if len(records) != 1 {
+			t.Fatalf("logged %d records, want 1", len(records))
+		}
+
+		transcript := messageText(env.model.Requests()[0][1])
+		if strings.Contains(transcript, "dropped") {
+			t.Fatalf("disabled commit leaked into transcript: %q", transcript)
 		}
 	})
 }

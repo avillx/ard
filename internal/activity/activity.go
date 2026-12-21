@@ -41,7 +41,8 @@ func (r Record) String() string {
 }
 
 type Config struct {
-	Enabled   bool   `toml:"enabled"  json:"enabled"`
+	Enabled bool `toml:"enabled" json:"enabled"`
+	// Interval is in seconds
 	Interval  int64  `toml:"interval" json:"interval"`
 	ModelName string `toml:"model"    json:"model"`
 }
