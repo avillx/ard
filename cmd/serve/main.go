@@ -2,6 +2,7 @@
 package main
 
 import (
+	"ard/internal/activity"
 	"ard/internal/agent"
 	"ard/internal/api"
 	"ard/internal/chat"
@@ -11,7 +12,6 @@ import (
 	"ard/internal/hooks"
 	"ard/internal/logging"
 	"ard/internal/mcp"
-	"ard/internal/memory"
 	"ard/internal/model"
 	"ard/internal/openai"
 	"ard/internal/profile"
@@ -45,13 +45,13 @@ const (
 
 func main() {
 	ctx := context.Background()
-	if err := run(ctx, os.Environ()); err != nil {
+	if err := Run(ctx, os.Environ()); err != nil {
 		slog.Error("run error", "error", err) //nolint: sloglint // app can die before logging configured
 	}
 }
 
 //nolint:funlen // Is a long explicit DI
-func run(ctx context.Context, envs []string) error {
+func Run(ctx context.Context, envs []string) error {
 	ctx, stop := signal.NotifyContext(
 		ctx,
 		os.Interrupt,
@@ -93,10 +93,10 @@ func run(ctx context.Context, envs []string) error {
 	sessionsCleaner := session.NewSessionsCleaner(sessFiles, cfg.SessRetention.Value, cronFactory, logger)
 	mcpRepo := files.NewMCPFiles(fileStorage)
 	mcpSvc := mcp.NewService(toolSvc, mcpRepo, files.NewTMPFileSaver(fileStorage), logger)
-	memoryConfigRepo := files.NewMemoryConfigFile(fileStorage)
+	activityConfigRepo := files.NewActivityConfigFile(fileStorage)
 	activityFiles := files.NewActivityFiles(fileStorage)
-	activityConfigRepo := files.NewActivityRepo(memoryConfigRepo)
-	activitySvc := memory.NewActivityService(modelsSvc, activityConfigRepo, activityFiles, logger)
+	activityAgregator := activity.NewAggregator(activityFiles, logger)
+	activitySvc := activity.NewService(activityAgregator, modelsSvc, activityConfigRepo, logger)
 	todoStorage := todo.NewInMemoryStore()
 	memoryFiles := files.NewMemoryFiles(fileStorage, logger)
 	agentHooks := hooks.NewAgentHooks(todoStorage, secretReplacer)
@@ -124,7 +124,7 @@ func run(ctx context.Context, envs []string) error {
 	cfgsDirPath := filepath.Join(cfg.Datapath.Value, files.ConfigDir)
 	cfgSent := sentinel.New(cfgsDirPath, logger,
 		sentinel.WithWatch(files.MCPConfigFile, files.NewMCPReloader(mcpSvc)),
-		sentinel.WithWatch(files.MemoryConfigFile, files.NewActivityReloader(activitySvc)),
+		sentinel.WithWatch(files.ActivityConfigFile, files.NewActivityReloader(activitySvc)),
 		sentinel.WithWatch(files.ModelsConfigFile, files.NewModelsReloader(providerSvc)),
 		sentinel.WithWatch(files.SecretsConfigFile, files.NewSecretsReloader(secretSvc)),
 		sentinel.WithWatch(files.TasksConfigFile, files.NewTasksReloader(taskSvc)))
@@ -141,8 +141,13 @@ func run(ctx context.Context, envs []string) error {
 
 	// Run service
 	g, ctx := errgroup.WithContext(ctx)
-	runServices(ctx, g, fileStorage)
-	<-fileStorage.Ready()
+	g.Go(func() error {
+		return fileStorage.Run(ctx)
+	})
+	if err := fileStorage.AwaitReady(ctx); err != nil {
+		return err
+	}
+
 	runServices(ctx, g, maintainedLogFile, tmpFiles, secretSvc,
 		providerSvc, mcpSvc, activitySvc, taskSvc, sessionsCleaner,
 		tmpSent, cfgSent)
@@ -173,6 +178,11 @@ type Runnable interface {
 }
 
 func runServices(ctx context.Context, errgrp *errgroup.Group, runnable ...Runnable) {
+	select {
+	case <-ctx.Done():
+		return
+	default:
+	}
 	for _, r := range runnable {
 		errgrp.Go(func() error { return r.Run(ctx) })
 	}

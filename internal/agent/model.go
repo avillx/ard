@@ -14,12 +14,11 @@ const (
 	ImageModality Modality = "image"
 )
 
-var _ error = ErrRetryable(nil)
+type RetryableModelError interface {
+	error
 
-type ErrRetryable interface {
 	Retention() time.Duration
 	Message() string
-	Error() string
 }
 
 type Model interface {

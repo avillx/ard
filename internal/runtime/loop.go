@@ -171,7 +171,7 @@ func resolveCompletionWithModelErrHandling(
 			messages = resolveToolCalls(ctx, tools, completion.ToolCalls, messages, hooks, evCh)
 			return messages, completion, nil
 		}
-		retryableErr, ok := errors.AsType[agent.ErrRetryable](err)
+		retryableErr, ok := errors.AsType[agent.RetryableModelError](err)
 		// return on unretryable error
 		if !ok {
 			return nil, nil, err

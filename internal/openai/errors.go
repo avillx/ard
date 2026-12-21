@@ -18,8 +18,8 @@ const (
 )
 
 var (
-	_ agent.ErrRetryable = (*RetryableError)(nil)
-	_ error              = (*RetryableError)(nil)
+	_ agent.RetryableModelError = (*RetryableError)(nil)
+	_ error                     = (*RetryableError)(nil)
 
 	retryableReasons = map[int]string{ //nolint: gochecknoglobals // is message map, not actual global state
 		http.StatusRequestTimeout:      "request timeout",

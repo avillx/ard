@@ -2,6 +2,8 @@ package agent
 
 import "fmt"
 
+var _ error = (*AgentMistakeError)(nil)
+
 type AgentMistakeError struct { //nolint: revive // agent.MistakeError is too vague.
 	msg string
 }

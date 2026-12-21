@@ -50,6 +50,8 @@ const (
 	O_EXCL   = os.O_EXCL   //nolint: revive,staticcheck // form stdlib
 	O_SYNC   = os.O_SYNC   //nolint: revive,staticcheck // form stdlib
 	O_TRUNC  = os.O_TRUNC  //nolint: revive,staticcheck // form stdlib
+
+	InitTimeout = 10 * time.Second
 )
 
 type File struct {
@@ -112,15 +114,24 @@ func NewFileStorage(dir string) *fileStorage {
 	}
 }
 
-func (r *fileStorage) Ready() chan struct{} {
-	return r.readinesCh
+func (r *fileStorage) AwaitReady(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, InitTimeout)
+	defer cancel()
+	select {
+	case <-r.readinesCh:
+	case <-ctx.Done():
+		return fmt.Errorf("file storage init on %s: %w", r.rootDir, ctx.Err())
+	}
+	return nil
 }
 
 func (r *fileStorage) Run(ctx context.Context) error {
 	if err := r.initRoot(); err != nil {
+		close(r.readinesCh)
 		return err
 	}
 	if err := r.seed(); err != nil {
+		close(r.readinesCh)
 		return err
 	}
 	close(r.readinesCh) // Theoreticly is unsafe but fs is a core of app and restart not assumed at all
@@ -172,7 +183,7 @@ func (r *fileStorage) seed() error {
 
 	// Create a config Seed
 	fileSingatures := []fileSignature{
-		newFileSingature(MemoryConfigFilePath, memoryConfigDoc, MemoryConfigFileMode),
+		newFileSingature(ActivityConfigFilePath, activityConfigDoc, ActivityConfigFileMode),
 		newFileSingature(MCPConfigFilePath, mcpConfigDoc, MCPConfigFileMode),
 		newFileSingature(ModelsConfigFilePath, modelsConfigDoc, ModelsConfigFileMode),
 		newFileSingature(ProfileFilePath, "", ProfileFileMode),

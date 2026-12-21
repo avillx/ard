@@ -1,10 +1,10 @@
 package api
 
 import (
+	"ard/internal/activity"
 	"ard/internal/agent"
 	"ard/internal/chat"
 	"ard/internal/mcp"
-	"ard/internal/memory"
 	"ard/internal/model"
 	"ard/internal/profile"
 	"ard/internal/session"
@@ -24,10 +24,10 @@ type HTTPHandler struct {
 	sessSvc       *session.Service
 	mcpSvc        *mcp.Service
 	providerSvc   *model.ProviderService
-	activitySvc   *memory.ActivityService
-	memoryRepo    agent.ConsolidatorRepo
+	activitySvc   *activity.Service
+	memoryRepo    agent.MemoryRepo
 	memoryIndexer agent.MemoryIndexer
-	activityStore agent.ActivityRepo
+	activityStore activity.Repo
 	profileSvc    *profile.Service
 	idGen         IDGenerator
 }
@@ -40,11 +40,11 @@ func NewHTTPHandler(
 	sessSvc *session.Service,
 	mcpSvc *mcp.Service,
 	providerSvc *model.ProviderService,
-	activitySvc *memory.ActivityService,
+	activitySvc *activity.Service,
 	profileSvc *profile.Service,
 	memoryIndexer agent.MemoryIndexer,
-	memoryRepo agent.ConsolidatorRepo,
-	activityStore agent.ActivityRepo,
+	memoryRepo agent.MemoryRepo,
+	activityStore activity.Repo,
 ) *HTTPHandler {
 	h := &HTTPHandler{
 		logger:        logger.WithGroup("api"),

@@ -83,6 +83,7 @@ var migrations = []migration{
 	{name: "clean root folder", run: migration10},
 	{name: "drop task active flag", run: migration11},
 	{name: "drop memory consolidation config", run: migration12},
+	{name: "move activity config out of memory config", run: migration13},
 }
 
 // Storage is the frozen subset of the file storage used by migrations.

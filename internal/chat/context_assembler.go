@@ -19,13 +19,13 @@ var _ SystemMessageBuilder = (*ContextAssembler)(nil)
 
 type ContextAssembler struct {
 	skillRepo  SkillsRepo
-	memoryRepo ConsolidatorRepo
+	memoryRepo agent.MemoryIndexer
 	logger     *slog.Logger
 }
 
 func NewContextAssembler(
 	skillRepo SkillsRepo,
-	memoryRepo ConsolidatorRepo,
+	memoryRepo agent.MemoryIndexer,
 	logger *slog.Logger,
 ) *ContextAssembler {
 	return &ContextAssembler{
@@ -83,14 +83,9 @@ func (p *ProflilePart) Part(_ context.Context) (string, error) {
 // memory index.
 var _ SystemMessageParticipant = (*MemoryPart)(nil)
 
-type ConsolidatorRepo interface {
-	// expected map[/path/to/memory_file]memory_description
-	MemoryIndex() (map[string]string, error)
-}
-
 type MemoryPart struct {
 	p    profile.Profile
-	repo ConsolidatorRepo
+	repo agent.MemoryIndexer
 }
 
 func (i *MemoryPart) Part(_ context.Context) (string, error) {

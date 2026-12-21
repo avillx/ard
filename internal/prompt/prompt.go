@@ -15,15 +15,15 @@ var summarizationAgentRaw string
 
 func SummarizationAgent() string { return summarizationAgentRaw }
 
-//go:embed templates/report_system.md
-var reportSystemRaw string
+//go:embed templates/activity_logger_system_message.md
+var activityLoggerSystemMessageRaw string
 
-func ReportSystem() string { return reportSystemRaw }
+func ActivityLoggerSystemMessage() string { return activityLoggerSystemMessageRaw }
 
-//go:embed templates/report_request.md
-var reportRequestRaw string
+//go:embed templates/activity_logger_request_message.md
+var activityLoggerRequestMessageRaw string
 
-func ReportRequest() string { return reportRequestRaw }
+func ActivityLoggerRequestMessage() string { return activityLoggerRequestMessageRaw }
 
 //go:embed templates/compaction.md
 var compactionRaw string

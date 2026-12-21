@@ -1,16 +1,15 @@
 package api
 
 import (
-	"ard/internal/agent"
-	"ard/internal/memory"
+	"ard/internal/activity"
 	"ard/internal/model"
 	"errors"
 	"net/http"
 )
 
 type activityHandler struct {
-	store       agent.ActivityRepo
-	activitySvc *memory.ActivityService
+	store       activity.Repo
+	activitySvc *activity.Service
 }
 
 func (h *activityHandler) Activity(_ http.ResponseWriter, r *http.Request) Response {
@@ -43,7 +42,7 @@ func (h *activityHandler) Config(_ http.ResponseWriter, _ *http.Request) Respons
 
 // POST /activity/config.
 func (h *activityHandler) SetConfig(_ http.ResponseWriter, r *http.Request) Response {
-	newCfg, err := decode[memory.ActivityConfig](r)
+	newCfg, err := decodeValid[activity.Config](r)
 	if err != nil {
 		return NewBadRequest(err.Error())
 	}
