@@ -139,7 +139,8 @@ func (s *HTTPHandler) wrapResponse(h EndpointHandler, log bool) http.HandlerFunc
 		response := respondPanicSafe(w, r, h)
 
 		if response == nil {
-			logger.ErrorContext(ctx, "no response err", "error", "handler must return some response")
+			// Nothing to log. This case reaches when any stream called
+			// Cause stream send responses with a stream
 			return
 		}
 
