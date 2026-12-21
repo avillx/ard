@@ -45,13 +45,13 @@ const (
 
 func main() {
 	ctx := context.Background()
-	if err := run(ctx, os.Environ()); err != nil {
+	if err := Run(ctx, os.Environ()); err != nil {
 		slog.Error("run error", "error", err) //nolint: sloglint // app can die before logging configured
 	}
 }
 
 //nolint:funlen // Is a long explicit DI
-func run(ctx context.Context, envs []string) error {
+func Run(ctx context.Context, envs []string) error {
 	ctx, stop := signal.NotifyContext(
 		ctx,
 		os.Interrupt,
@@ -141,8 +141,13 @@ func run(ctx context.Context, envs []string) error {
 
 	// Run service
 	g, ctx := errgroup.WithContext(ctx)
-	runServices(ctx, g, fileStorage)
-	<-fileStorage.Ready()
+	g.Go(func() error {
+		return fileStorage.Run(ctx)
+	})
+	if err := fileStorage.AwaitReady(ctx); err != nil {
+		return err
+	}
+
 	runServices(ctx, g, maintainedLogFile, tmpFiles, secretSvc,
 		providerSvc, mcpSvc, activitySvc, taskSvc, sessionsCleaner,
 		tmpSent, cfgSent)
@@ -173,6 +178,11 @@ type Runnable interface {
 }
 
 func runServices(ctx context.Context, errgrp *errgroup.Group, runnable ...Runnable) {
+	select {
+	case <-ctx.Done():
+		return
+	default:
+	}
 	for _, r := range runnable {
 		errgrp.Go(func() error { return r.Run(ctx) })
 	}
