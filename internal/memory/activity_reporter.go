@@ -15,11 +15,42 @@ import (
 	"time"
 )
 
+const TimeFormat = "15:04"
+
 var (
 	ErrMessageBufferNotExist = errors.New("message buffer is not exist")
 
 	_ chat.ActivityLogger = (*ActivityService)(nil)
 )
+
+type ActivityLog struct {
+	// at first is a date. current time is not provided
+	Date    time.Time
+	Content string
+}
+
+type ActivityRepo interface {
+	Log(ActivityRecord) error
+	GetActivity(time.Time) (string, error)
+	GetRange(time.Time, time.Time) ([]ActivityLog, error)
+}
+
+type ActivityRecord struct {
+	Stamp   time.Time
+	Content string
+}
+
+func NewRecord(content string) ActivityRecord {
+	return ActivityRecord{
+		Stamp:   time.Now(),
+		Content: content,
+	}
+}
+
+func (r ActivityRecord) String() string {
+	timeHeader := time.Now().Format(TimeFormat)
+	return fmt.Sprintf("## %s\n%s\n\n", timeHeader, r.Content)
+}
 
 const defaultFlushInterval = 120 // multiplies on seconds
 
@@ -86,7 +117,7 @@ type ActivityService struct {
 	flushTimer     map[session.ID]*time.Timer
 	mu             sync.RWMutex
 
-	activityRepo agent.ActivityRepo
+	activityRepo ActivityRepo
 	cfgRepo      ActivityConfigRepo
 	modelRepo    agent.ModelRegistry
 
@@ -96,7 +127,7 @@ type ActivityService struct {
 func NewActivityService(
 	modelRepo agent.ModelRegistry,
 	cfgRepo ActivityConfigRepo,
-	activityRepo agent.ActivityRepo,
+	activityRepo ActivityRepo,
 	logger *slog.Logger,
 ) *ActivityService {
 	return &ActivityService{
@@ -186,7 +217,7 @@ func (s *ActivityService) flush(ctx context.Context, sessID session.ID) error {
 	}
 
 	return s.activityRepo.Log(
-		agent.ActivityRecord{
+		ActivityRecord{
 			Content: extract,
 			Stamp:   time.Now(),
 		},

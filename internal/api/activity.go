@@ -1,7 +1,6 @@
 package api
 
 import (
-	"ard/internal/agent"
 	"ard/internal/memory"
 	"ard/internal/model"
 	"errors"
@@ -9,7 +8,7 @@ import (
 )
 
 type activityHandler struct {
-	store       agent.ActivityRepo
+	store       memory.ActivityRepo
 	activitySvc *memory.ActivityService
 }
 

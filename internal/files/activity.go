@@ -1,7 +1,7 @@
 package files
 
 import (
-	"ard/internal/agent"
+	"ard/internal/memory"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-var _ agent.ActivityRepo = (*ActivityFiles)(nil)
+var _ memory.ActivityRepo = (*ActivityFiles)(nil)
 
 const (
 	ActivityDir              = "activity"
@@ -28,7 +28,7 @@ func NewActivityFiles(storage FileStorage) *ActivityFiles {
 	}
 }
 
-func (a *ActivityFiles) Log(r agent.ActivityRecord) error {
+func (a *ActivityFiles) Log(r memory.ActivityRecord) error {
 	data := []byte(r.String())
 
 	p := resolveActivityFilePath(time.Now())
@@ -58,8 +58,8 @@ func (a *ActivityFiles) GetActivity(date time.Time) (string, error) {
 func (a *ActivityFiles) GetRange(
 	from time.Time,
 	to time.Time,
-) ([]agent.ActivityLog, error) {
-	logs := []agent.ActivityLog{}
+) ([]memory.ActivityLog, error) {
+	logs := []memory.ActivityLog{}
 
 	if _, err := a.storage.Stat(ActivityDir); err != nil {
 		// if activity folder is not exist this means in any range just has no logs
@@ -81,7 +81,7 @@ func (a *ActivityFiles) GetRange(
 			return nil, err
 		}
 		if data != nil {
-			logs = append(logs, agent.ActivityLog{
+			logs = append(logs, memory.ActivityLog{
 				Date:    i,
 				Content: string(data),
 			})

@@ -27,7 +27,7 @@ type HTTPHandler struct {
 	activitySvc   *memory.ActivityService
 	memoryRepo    agent.ConsolidatorRepo
 	memoryIndexer agent.MemoryIndexer
-	activityStore agent.ActivityRepo
+	activityStore memory.ActivityRepo
 	profileSvc    *profile.Service
 	idGen         IDGenerator
 }
@@ -44,7 +44,7 @@ func NewHTTPHandler(
 	profileSvc *profile.Service,
 	memoryIndexer agent.MemoryIndexer,
 	memoryRepo agent.ConsolidatorRepo,
-	activityStore agent.ActivityRepo,
+	activityStore memory.ActivityRepo,
 ) *HTTPHandler {
 	h := &HTTPHandler{
 		logger:        logger.WithGroup("api"),

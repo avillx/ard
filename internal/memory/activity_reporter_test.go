@@ -61,11 +61,11 @@ func (r *stubModelRegistry) Get(string) (agent.Model, error) {
 
 type stubActivityRepo struct {
 	mu      sync.Mutex
-	logged  chan agent.ActivityRecord
-	records []agent.ActivityRecord
+	logged  chan memory.ActivityRecord
+	records []memory.ActivityRecord
 }
 
-func (r *stubActivityRepo) Log(record agent.ActivityRecord) error {
+func (r *stubActivityRepo) Log(record memory.ActivityRecord) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -80,7 +80,7 @@ func (r *stubActivityRepo) GetActivity(time.Time) (string, error) {
 	return "", nil
 }
 
-func (r *stubActivityRepo) GetRange(time.Time, time.Time) ([]agent.ActivityLog, error) {
+func (r *stubActivityRepo) GetRange(time.Time, time.Time) ([]memory.ActivityLog, error) {
 	return nil, nil
 }
 
@@ -109,7 +109,7 @@ func (r *stubActivityConfigRepo) Save(cfg memory.ActivityConfig) error {
 func newTestActivityService(
 	t *testing.T,
 	cfgRepo memory.ActivityConfigRepo,
-	activityRepo agent.ActivityRepo,
+	activityRepo memory.ActivityRepo,
 ) *memory.ActivityService {
 	t.Helper()
 
@@ -240,7 +240,7 @@ func TestActivityService_FlushesOnInterval(t *testing.T) {
 			},
 		}
 		activityRepo := &stubActivityRepo{
-			logged: make(chan agent.ActivityRecord, 1),
+			logged: make(chan memory.ActivityRecord, 1),
 		}
 		svc := newTestActivityService(t, cfgRepo, activityRepo)
 
