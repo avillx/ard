@@ -10,6 +10,6 @@ type MemoryIndexer interface {
 	MemoryIndex() (map[string]string, error)
 }
 
-type ConsolidatorRepo interface {
+type MemoryRepo interface {
 	GetMemory(string) (string, error)
 }

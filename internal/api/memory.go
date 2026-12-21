@@ -8,12 +8,12 @@ import (
 
 type memoryHandler struct {
 	memoryIndexer agent.MemoryIndexer
-	memoryRepo    agent.ConsolidatorRepo
+	memoryRepo    agent.MemoryRepo
 }
 
 func NewMemoryHandler(
 	memoryIndexer agent.MemoryIndexer,
-	memoryRepo agent.ConsolidatorRepo,
+	memoryRepo agent.MemoryRepo,
 ) *memoryHandler {
 	return &memoryHandler{
 		memoryIndexer: memoryIndexer,

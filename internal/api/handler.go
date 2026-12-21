@@ -25,7 +25,7 @@ type HTTPHandler struct {
 	mcpSvc        *mcp.Service
 	providerSvc   *model.ProviderService
 	activitySvc   *memory.ActivityService
-	memoryRepo    agent.ConsolidatorRepo
+	memoryRepo    agent.MemoryRepo
 	memoryIndexer agent.MemoryIndexer
 	activityStore memory.ActivityRepo
 	profileSvc    *profile.Service
@@ -43,7 +43,7 @@ func NewHTTPHandler(
 	activitySvc *memory.ActivityService,
 	profileSvc *profile.Service,
 	memoryIndexer agent.MemoryIndexer,
-	memoryRepo agent.ConsolidatorRepo,
+	memoryRepo agent.MemoryRepo,
 	activityStore memory.ActivityRepo,
 ) *HTTPHandler {
 	h := &HTTPHandler{

@@ -61,7 +61,7 @@ func newAssemblerSession(extras map[string]any) session.Session {
 
 func buildSystemMessage(
 	t *testing.T,
-	memoryRepo chat.ConsolidatorRepo,
+	memoryRepo agent.MemoryIndexer,
 	skillRepo chat.SkillsRepo,
 	p profile.Profile,
 	toolServers []agent.ToolServer,
