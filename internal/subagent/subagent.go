@@ -17,9 +17,8 @@ import (
 var (
 	ErrProfileSpecified        = errors.New("session ID aleady present, no need to specify profile ID")
 	ErrProfileOrSessIDRequired = errors.New("profile ID or session ID required for sub agent")
+	ErrSelfSessionAsSubAgent   = errors.New("agent call self running session as sub agent session")
 )
-
-const maxSubAgentDepth = 3
 
 type todoService interface {
 	Add(session.ID, ...string) error
@@ -79,17 +78,13 @@ func (s *Service) Call(
 	request string,
 	todos []string,
 ) (string, error) {
+	if err := validateSessAndProfileIDs(ctx, sessID, profileID); err != nil {
+		return "", err
+	}
+
 	var err error
 
-	if sessID != "" && profileID != "" {
-		return "", ErrProfileSpecified
-	}
-
-	if sessID == "" && profileID == "" {
-		return "", ErrProfileOrSessIDRequired
-	}
-
-	// solove session
+	// complete session or profile
 	if sessID == "" {
 		sessID, err = s.sessService.Create(profileID, prompt.SubAgentGuidance())
 		if err != nil {
@@ -103,18 +98,36 @@ func (s *Service) Call(
 		profileID = h.ProfileID()
 	}
 
-	additionalToolServers := []agent.ToolServer{}
+	// add new todos if it has
 	if len(todos) > 0 {
-		additionalToolServers, err = s.getTODOToolsIfNeeded(profileID)
-		if err != nil {
-			return "", err
-		}
-		request, err = s.setTodos(sessID, request, todos)
-		if err != nil {
+		if err := s.todoSvc.Add(sessID, todos...); err != nil {
 			return "", err
 		}
 	}
 
+	todoItems, err := s.todoSvc.List(sessID)
+	if err != nil {
+		return "", err
+	}
+
+	if len(todoItems) > 0 {
+		msg := prompt.UndoneTodosCaution(todo.RepresentItemsList(todoItems))
+		request = fmt.Sprintf("%s\n\n%s", request, msg)
+	}
+
+	p, err := s.profileStorage.Get(profileID)
+	if err != nil {
+		return "", err
+	}
+
+	additionalToolServers := []agent.ToolServer{}
+	// Additional tools in chat never cached. so if first subh agent call has no todos
+	// and then sub agent second call recieve todos. It breaks provider cache
+	// this is the reason to take all sub agents todo tools as persistent tools.
+	// even if sub agent has no todos
+	if !slices.Contains(p.ToolServers(), s.todoToolServerName) {
+		additionalToolServers = append(additionalToolServers, s.todoToolServer)
+	}
 	logger := s.logger.With("profile", profileID, "session", sessID)
 	logger.InfoContext(ctx, "running")
 
@@ -138,27 +151,26 @@ func (s *Service) Call(
 	return evHandler.representResponse(), nil
 }
 
-func (s *Service) setTodos(sessID session.ID, request string, todos []string) (string, error) {
-	if err := s.todoSvc.Add(sessID, todos...); err != nil {
-		return "", err
-	}
-	todoItems, err := s.todoSvc.UnsolovedTODOsList(sessID)
-	if err != nil {
-		return "", err
-	}
-	msg := prompt.UndoneTodosCaution(todo.RepresentItemsList(todoItems))
-	return fmt.Sprintf("%s\n\n%s", request, msg), nil
-}
-
-func (s *Service) getTODOToolsIfNeeded(profileID profile.ID) ([]agent.ToolServer, error) {
-	additionalToolServers := []agent.ToolServer{}
-	profile, err := s.profileStorage.Get(profileID)
-	if err != nil {
-		return nil, err
+func validateSessAndProfileIDs(
+	ctx context.Context,
+	sessID session.ID,
+	profileID profile.ID,
+) error {
+	if sessID != "" && profileID != "" {
+		return ErrProfileSpecified
 	}
 
-	if !slices.Contains(profile.ToolServers(), s.todoToolServerName) {
-		additionalToolServers = append(additionalToolServers, s.todoToolServer)
+	if sessID == "" && profileID == "" {
+		return ErrProfileOrSessIDRequired
 	}
-	return additionalToolServers, nil
+
+	currentSessID, ok := chat.SessionIDFromContext(ctx)
+	if ok {
+		return fmt.Errorf("sub agent called not by agent")
+	}
+	if sessID == currentSessID {
+		return ErrSelfSessionAsSubAgent
+	}
+
+	return nil
 }

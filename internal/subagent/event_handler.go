@@ -125,7 +125,7 @@ func reprCompactions(w io.Writer, compactionsCount int) {
 		fmt.Fprintf(
 			w, "This session reaches lenght limit %d times.\n", compactionsCount,
 		)
-		fmt.Fprintf(w, "Is not an error but this means tasks it is very complex")
+		fmt.Fprintf(w, "Is not an error but this means tasks it is very complex\n")
 	}
 }
 
@@ -134,30 +134,30 @@ func reprToolErrs(w io.Writer, errs []error) {
 		fmt.Fprintf(w, "\n\n\n## Tool Errors\n\n")
 		fmt.Fprintf(w, "While agent process your request agent recive tool errors: \n")
 		for i, te := range errs {
-			fmt.Fprintf(w, "%d. %v", i+1, te)
+			fmt.Fprintf(w, "%d. %v\n", i+1, te)
 		}
 	}
 }
 
 func reprMistakes(w io.Writer, errs []error) {
 	if len(errs) > 0 {
-		fmt.Fprintf(w, "\n\n\n## Respond mistakes\n\n")
+		fmt.Fprintf(w, "\n\n## Respond errors\n\n")
 		fmt.Fprintf(w, "While agent try to respond and stop acting, it makes mistakes:\n")
 		for i, err := range errs {
-			fmt.Fprintf(w, "%d. %v", i+1, err)
+			fmt.Fprintf(w, "%d. %v\n", i+1, err)
 		}
 	}
 }
 
 func reprLoopErr(w io.Writer, err error) {
 	if err != nil {
-		fmt.Fprintf(w, "\n\n\n## Loop Error\n\n")
-		fmt.Fprintf(w, "Sub agent fall with error: %v", err)
+		fmt.Fprintf(w, "\n\n## Loop Error\n\n")
+		fmt.Fprintf(w, "Sub agent fall with error: %v\n", err)
 	}
 }
 
 func reprTODOs(w io.Writer, todos []todo.Item) {
-	fmt.Fprintf(w, "\n\n\n## TODO's\n\n")
+	fmt.Fprintf(w, "\n\n## TODO's\n\n")
 	fmt.Fprintf(w, "While process request sub agent follow todos:\n%s\n\n", todo.RepresentItemsList(todos))
 
 	declinedTodosCount := 0
@@ -183,7 +183,7 @@ func reprTODOs(w io.Writer, todos []todo.Item) {
 			w, "Sub agent has %d pending and %d in progress todo's\n", pending, inProgress,
 		)
 		fmt.Fprintf(
-			w, "It will never done if you not recall this sub agent with this session",
+			w, "It will never done if you not recall this sub agent with this session\n",
 		)
 	}
 }

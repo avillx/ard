@@ -95,7 +95,16 @@ func (s *Service) Headers() ([]Header, error) {
 func (s *Service) Header(sessID ID) (Header, error) {
 	headers, err := s.repo.Headers()
 	if err != nil {
-		return nil, err
+		brokenHeaders, ok := errors.AsType[*BrokenHeadersError](err)
+		if !ok {
+			return nil, err
+		}
+		for _, bh := range brokenHeaders.Errors {
+			s.logger.Error("found broken session header", "sessionID", bh.SessID, "error", bh.cause)
+			if bh.SessID == sessID {
+				return nil, bh
+			}
+		}
 	}
 	for _, h := range headers {
 		if h.ID() == sessID {

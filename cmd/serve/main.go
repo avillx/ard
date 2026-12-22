@@ -100,7 +100,7 @@ func Run(ctx context.Context, envs []string) error {
 	todoStorage := todo.NewInMemoryStore()
 	todoSvc := todo.NewService(todoStorage)
 	memoryFiles := files.NewMemoryFiles(fileStorage, logger)
-	agentHooks := hooks.NewAgentHooks(todoSvc, profileSvc, secretReplacer)
+	agentHooks := hooks.NewAgentHooks(todoSvc, secretReplacer)
 	skillFiles := files.NewSkillFiles(fileStorage, logger)
 	chatSvc := chat.NewService(profileSvc, sessSvc, modelsSvc, toolSvc,
 		chat.NewContextAssembler(skillFiles, memoryFiles, logger),
@@ -111,7 +111,7 @@ func Run(ctx context.Context, envs []string) error {
 		cronFactory, profileSvc, logger)
 	fsToolSrv := tools.NewFileSystemToolServer(fileStorage, []string{path.Join("sessions", "**.jsonl")})
 	todoToolServer := tools.NewTodoToolServer(todoSvc)
-	subAgentSvc := subagent.NewService(chatSvc, sessSvc, todoToolServer,
+	subAgentSvc := subagent.NewService(chatDispatcher, sessSvc, todoToolServer,
 		todoSvc, profileSvc, []string{tools.CallAgentToolServerName},
 		tools.TODOToolServerName, logger)
 	callAgentTS := tools.NewCallAgentToolServer(subAgentSvc, profileSvc, logger)

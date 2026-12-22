@@ -10,7 +10,6 @@ const _24kb = 24 * 1024
 
 func NewAgentHooks(
 	todoChecker todoSoloveChecker,
-	profileStore profileStorage,
 	r Replcaer,
 ) []any {
 	agentFileAccessHook, err := newAgentFileAccessHook()
@@ -24,7 +23,7 @@ func NewAgentHooks(
 	return []any{
 		agentFileAccessHook,
 		shellHook,
-		NewUndoneTodoHook(todoChecker, profileStore),
+		NewUndoneTodoHook(todoChecker),
 		&ContentSizeLimitHook{limitBytes: _24kb},
 		&NeverReadSecretsHook{r},
 		&NeverToolCallSecretsHook{r},

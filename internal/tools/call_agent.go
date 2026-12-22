@@ -59,23 +59,12 @@ Todo is optional; Set it only when point is required and agent must do it.
 
 	var sb strings.Builder
 
-	sb.WriteString(instruction + "\n")
-	sb.WriteString("Profiles:\n")
-	globalTools := []string{}
+	fmt.Fprintf(&sb, "%s\n\n", instruction)
+	fmt.Fprintf(&sb, "Profiles:\n")
 	for _, a := range profiles {
-		if a.ID() != profile.GlobalProfileID {
-			continue
-		}
-		globalTools = append(globalTools, a.ToolServers()...)
-		break
-	}
-	for _, a := range profiles {
-		if a.ID() == profile.GlobalProfileID {
-			continue
-		}
-		fmt.Fprintf(&sb, "- **ID**: %s. **Description**: %s\n", string(a.ID()), a.Description())
-		profileTools := append(a.ToolServers(), globalTools...)
-		fmt.Fprintf(&sb, "  **Tools**: %s\n\n", strings.Join(profileTools, ", "))
+		fmt.Fprintf(&sb, "- id: %s\n", string(a.ID()))
+		fmt.Fprintf(&sb, "  description: %s\n", a.Description())
+		fmt.Fprintf(&sb, "  tools: %s\n\n", strings.Join(a.ToolServers(), ", "))
 	}
 
 	return sb.String()
@@ -148,15 +137,20 @@ func (t *CallAgentTool) Call(ctx context.Context, rawArgs agent.ToolArguments) (
 	)
 	if err != nil {
 		switch {
+		case errors.Is(err, subagent.ErrSelfSessionAsSubAgent):
+			return nil, agent.NewAgentMistakeErrorf(
+				"session %q is already your current session. This session id is not allowed",
+				args.SessionID,
+			)
 		case errors.Is(err, subagent.ErrProfileSpecified):
-			return nil, agent.NewAgentMistakeErrorf("profile %s: %v", args.ProfileID, err)
+			return nil, agent.NewAgentMistakeErrorf("profile %q: %v", args.ProfileID, err)
 		case errors.Is(err, subagent.ErrProfileOrSessIDRequired):
 			explanation := "set profile ID for create a new session or specify id of aleady existed session"
 			return nil, agent.NewAgentMistakeErrorf("%v: %s", err, explanation)
 		case errors.Is(err, session.ErrSessionNotExist):
-			return nil, agent.NewAgentMistakeErrorf("session %s: %v", args.SessionID, err)
+			return nil, agent.NewAgentMistakeErrorf("session %q: %v", args.SessionID, err)
 		case errors.Is(err, profile.ErrProfileIsNotExist):
-			return nil, agent.NewAgentMistakeErrorf("profile %s: %v", args.ProfileID, err)
+			return nil, agent.NewAgentMistakeErrorf("profile %q: %v", args.ProfileID, err)
 		default:
 			return nil, err
 		}

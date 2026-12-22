@@ -45,11 +45,6 @@ var defaultAgentProfileRaw string
 
 func DefaultAgentProfile() string { return defaultAgentProfileRaw }
 
-//go:embed templates/sub_agent_callstack_overflow.md
-var subAgentCallStackOverflowRaw string
-
-func SubAgentCallStackOverflowCaution() string { return subAgentCallStackOverflowRaw }
-
 //go:embed templates/subagent_call.md
 var subagentCallRaw string
 

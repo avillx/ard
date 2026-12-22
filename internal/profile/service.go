@@ -4,8 +4,6 @@ import (
 	"ard/internal/agent"
 	"ard/internal/prompt"
 	"errors"
-	"maps"
-	"slices"
 )
 
 const (
@@ -62,11 +60,44 @@ func NewService(
 }
 
 func (s *Service) All() ([]Profile, error) {
+	// Is a once readed profile map.
+	// Can be mutated or edited is no matter
 	profiles, err := s.storage.Load()
 	if err != nil {
 		return nil, err
 	}
-	return slices.Collect(maps.Values(profiles)), nil
+
+	// resolve system default profile
+	defaultCopy := *s.systemDefaultProfile
+	defP := &defaultCopy
+
+	userDefualtProfile, ok := profiles[DefaultProfileID]
+	if ok {
+		defP.Patch(userDefualtProfile)
+		delete(profiles, DefaultProfileID)
+	}
+	globalProfile, ok := profiles[GlobalProfileID]
+	if ok {
+		defP.Merge(globalProfile)
+		delete(profiles, GlobalProfileID)
+	}
+
+	selectableProfiles := []Profile{defP}
+	for _, selectableProfile := range profiles {
+		defaultCopy := *s.systemDefaultProfile
+		p := &defaultCopy
+		p.Patch(selectableProfile)
+
+		if userDefualtProfile != nil {
+			p.Patch(userDefualtProfile)
+		}
+		if globalProfile != nil {
+			p.Merge(globalProfile)
+		}
+		selectableProfiles = append(selectableProfiles, p)
+	}
+
+	return selectableProfiles, nil
 }
 
 func (s *Service) IsExist(id ID) (bool, error) {
@@ -83,6 +114,10 @@ func (s *Service) IsExist(id ID) (bool, error) {
 }
 
 func (s *Service) Get(id ID) (Profile, error) {
+	if id == GlobalProfileID {
+		return nil, ErrGlobalIsNotProfile
+	}
+
 	storedProfiles, err := s.storage.Load()
 	if err != nil {
 		return nil, err

@@ -130,9 +130,21 @@ func (s *Service) buildChat(
 		return nil, err
 	}
 
-	toolServers, err := resolveToolServers(s.toolRegistry, r.ExcludedToolServers, p, s.logger)
+	// distill excluded tools
+	toolServerNames := []string{}
+	for _, ts := range p.ToolServers() {
+		if !slices.Contains(r.ExcludedToolServers, ts) {
+			toolServerNames = append(toolServerNames, ts)
+		}
+	}
+
+	// recieve tool servers by names
+	toolServers, err := s.toolRegistry.ToolServers(toolServerNames...)
 	if err != nil {
-		return nil, err
+		loggerWithProfile := s.logger.With("profile", p.ID())
+		if err := distillErrToolNotExist(err, loggerWithProfile); err != nil {
+			return nil, err
+		}
 	}
 
 	systemMessage, err := s.systemMessageBuilder.BuildSystemMessage(
@@ -160,6 +172,8 @@ func (s *Service) Chat(
 	ctx context.Context,
 	r Request,
 ) error {
+	// TODO: Mention it in docs. Excluded chat stores
+	// in cache and can be updated after cache expires or new chat run
 	c, err := s.buildChat(ctx, r)
 	if err != nil {
 		return err
@@ -183,34 +197,6 @@ func (s *Service) Chat(
 	)
 
 	return nil
-}
-
-func resolveToolServers(
-	reg agent.ToolRegistry,
-	excludedToolSerevers []string,
-	p profile.Profile,
-	logger *slog.Logger,
-) ([]agent.ToolServer, error) {
-	// profile tool servers
-	toolServerNames := p.ToolServers()
-
-	// elimintae excluded tool servers
-	if excludedToolSerevers != nil {
-		toolServerNames = slices.DeleteFunc(toolServerNames, func(ts string) bool {
-			return slices.Contains(excludedToolSerevers, ts)
-		})
-	}
-
-	// recieve tool servers by names
-	toolServers, err := reg.ToolServers(toolServerNames...)
-	if err != nil {
-		loggerWithProfile := logger.With("profile", p.ID())
-		if err := distillErrToolNotExist(err, loggerWithProfile); err != nil {
-			return nil, err
-		}
-	}
-
-	return toolServers, nil
 }
 
 func extractTools(toolServers []agent.ToolServer) []agent.Tool {

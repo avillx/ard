@@ -11,6 +11,8 @@ type ID string
 var (
 	ErrProfileIsNotExist = errors.New("profile is not exist")
 
+	ErrGlobalIsNotProfile = errors.New("global is all profiles wide settings, not an actual profile")
+
 	_ Profile = (*profile)(nil)
 )
 
