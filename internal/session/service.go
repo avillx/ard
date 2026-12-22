@@ -92,6 +92,19 @@ func (s *Service) Headers() ([]Header, error) {
 	return s.repo.Headers()
 }
 
+func (s *Service) Header(sessID ID) (Header, error) {
+	headers, err := s.repo.Headers()
+	if err != nil {
+		return nil, err
+	}
+	for _, h := range headers {
+		if h.ID() == sessID {
+			return h, nil
+		}
+	}
+	return nil, ErrSessionNotExist
+}
+
 func (s *Service) DeleteProfile(profileID profile.ID) error {
 	headers, err := s.repo.Headers()
 	if err != nil {

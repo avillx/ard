@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 )
 
 type ActivityLogger interface {
@@ -15,11 +16,12 @@ type ActivityLogger interface {
 }
 
 type Request struct {
-	SessionID           session.ID
-	UserMessage         *agent.UserMessage
-	ProvidedToolServers []agent.ToolServer
-	Logging             bool
-	Handler             EventHandler
+	SessionID             session.ID
+	UserMessage           *agent.UserMessage
+	AdditionalToolServers []agent.ToolServer
+	ExcludedToolServers   []string
+	Logging               bool
+	Handler               EventHandler
 }
 
 func (r Request) validate() error {
@@ -128,7 +130,7 @@ func (s *Service) buildChat(
 		return nil, err
 	}
 
-	toolServers, err := resolveToolServers(s.toolRegistry, p, s.logger)
+	toolServers, err := resolveToolServers(s.toolRegistry, r.ExcludedToolServers, p, s.logger)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +178,7 @@ func (s *Service) Chat(
 		r.UserMessage,
 		[]EventHandler{r.Handler, h},
 		s.hooks,
-		extractTools(r.ProvidedToolServers),
+		extractTools(r.AdditionalToolServers),
 		s.logger,
 	)
 
@@ -185,16 +187,29 @@ func (s *Service) Chat(
 
 func resolveToolServers(
 	reg agent.ToolRegistry,
+	excludedToolSerevers []string,
 	p profile.Profile,
 	logger *slog.Logger,
 ) ([]agent.ToolServer, error) {
-	toolServers, err := reg.ToolServers(p.ToolServers()...)
+	// profile tool servers
+	toolServerNames := p.ToolServers()
+
+	// elimintae excluded tool servers
+	if excludedToolSerevers != nil {
+		toolServerNames = slices.DeleteFunc(toolServerNames, func(ts string) bool {
+			return slices.Contains(excludedToolSerevers, ts)
+		})
+	}
+
+	// recieve tool servers by names
+	toolServers, err := reg.ToolServers(toolServerNames...)
 	if err != nil {
 		loggerWithProfile := logger.With("profile", p.ID())
 		if err := distillErrToolNotExist(err, loggerWithProfile); err != nil {
 			return nil, err
 		}
 	}
+
 	return toolServers, nil
 }
 

@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 )
 
@@ -77,7 +76,7 @@ func (t *CreateTodoTool) Call(ctx context.Context, rawArgs agent.ToolArguments) 
 		return nil, err
 	}
 
-	msg := "Todos created:\n" + representItemsList(todoItems)
+	msg := "Todos created:\n" + todo.RepresentItemsList(todoItems)
 
 	return Result(msg), nil
 }
@@ -160,7 +159,7 @@ func (t *UpdateTodoTool) Call(ctx context.Context, rawArgs agent.ToolArguments) 
 		return nil, err
 	}
 
-	fmt.Fprintf(&sb, "Todo list now:\n%s", representItemsList(todos))
+	fmt.Fprintf(&sb, "Todo list now:\n%s", todo.RepresentItemsList(todos))
 	return Result(sb.String()), nil
 }
 
@@ -185,41 +184,7 @@ func (t *ListTodoTool) Call(ctx context.Context, _ agent.ToolArguments) ([]agent
 	if err != nil {
 		return nil, err
 	}
-	reprItems := representItemsList(items)
+	reprItems := todo.RepresentItemsList(items)
 	msg := "Todo list:\n" + reprItems
 	return Result(msg), nil
-}
-
-func representItemsList(items []todo.Item) string {
-	if len(items) == 0 {
-		return "No todos yet"
-	}
-
-	remainingTodos := []string{}
-	var sb strings.Builder
-	for _, item := range items {
-		if item.Status == todo.InProgress || item.Status == todo.Pending {
-			remainingTodos = append(remainingTodos, strconv.Itoa(item.ID))
-		}
-		fmt.Fprintf(&sb, "%s\n", representItem(item))
-	}
-
-	if len(remainingTodos) == 0 {
-		fmt.Fprintf(&sb, "All todos closed!")
-	} else {
-		fmt.Fprintf(&sb, "Todos remaining: %s", strings.Join(remainingTodos, ", "))
-	}
-
-	return sb.String()
-}
-
-var statusBadge = map[todo.Status]string{ //nolint: gochecknoglobals // no need to create map via factory so it var
-	todo.Pending:    "[ ]",
-	todo.InProgress: "[>]",
-	todo.Done:       "[x]",
-	todo.Declined:   "[-]",
-}
-
-func representItem(i todo.Item) string {
-	return fmt.Sprintf("%d. %s %s", i.ID, statusBadge[i.Status], i.Title)
 }

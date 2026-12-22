@@ -110,14 +110,16 @@ func Run(ctx context.Context, envs []string) error {
 	taskSvc := task.NewService(files.NewTaskConfigFile(fileStorage), executor,
 		cronFactory, profileSvc, logger)
 	fsToolSrv := tools.NewFileSystemToolServer(fileStorage, []string{path.Join("sessions", "**.jsonl")})
-	callAgentTS := tools.NewCallAgentToolServer(
-		subagent.NewService(chatSvc, sessSvc, logger),
-		profileSvc, logger)
+	todoToolServer := tools.NewTodoToolServer(todoSvc)
+	subAgentSvc := subagent.NewService(chatSvc, sessSvc, todoToolServer,
+		todoSvc, profileSvc, []string{tools.CallAgentToolServerName},
+		tools.TODOToolServerName, logger)
+	callAgentTS := tools.NewCallAgentToolServer(subAgentSvc, profileSvc, logger)
 	shellTS := tools.NewShellToolServer(cfg.Datapath.Value,
 		secretSvc, cfg.AgentShell.Value, cfg.AgentShellAttributes.Value)
 	tools.MustConnect(toolSvc, "filesystem", fsToolSrv)
-	tools.MustConnect(toolSvc, tools.TODOToolServerName, tools.NewTodoToolServer(todoSvc))
-	tools.MustConnect(toolSvc, "agent", callAgentTS)
+	tools.MustConnect(toolSvc, tools.TODOToolServerName, todoToolServer)
+	tools.MustConnect(toolSvc, tools.CallAgentToolServerName, callAgentTS)
 	tools.MustConnect(toolSvc, "shell", shellTS)
 	tmpSent := sentinel.New(cfg.Datapath.Value, logger,
 		sentinel.WithWatch(files.TMPDir, files.NewTMPDetector(tmpFiles)))

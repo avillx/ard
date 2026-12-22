@@ -3,6 +3,7 @@ package tools
 import (
 	"ard/internal/agent"
 	"ard/internal/profile"
+	"ard/internal/session"
 	"ard/internal/subagent"
 	"context"
 	"errors"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"time"
 )
+
+const CallAgentToolServerName = "agent"
 
 type CallAgentToolServer struct {
 	*BuildInToolServer
@@ -41,8 +44,11 @@ You can call sub agent for delegateing task. To agent with diffirent capabilitie
 Sub agents is your side instance with clean context,
 Do it when operation too complex (5+ toolcalls).
 Request should be exhaustive: e.g. task, details, context and expected result.
-Called sub agent is stateless. If sub agent clarify something
-then sub agent need full request with clarificaton again.
+You can manage it sessions.
+Leave session_id blank and specify profile_id for create session
+Specify session_id and leave profile_id blank for request to aleady exist session
+You CAN set TODO's for agent. TODO's is list of requred steps to perform operation.
+Todo is optional; Set it only when point is required and agent must do it.
 `
 
 	profiles, err := t.profilesSvc.All()
@@ -55,12 +61,21 @@ then sub agent need full request with clarificaton again.
 
 	sb.WriteString(instruction + "\n")
 	sb.WriteString("Profiles:\n")
+	globalTools := []string{}
+	for _, a := range profiles {
+		if a.ID() != profile.GlobalProfileID {
+			continue
+		}
+		globalTools = append(globalTools, a.ToolServers()...)
+		break
+	}
 	for _, a := range profiles {
 		if a.ID() == profile.GlobalProfileID {
 			continue
 		}
-		fmt.Fprintf(&sb, "- **%s** %s\n", string(a.ID()), a.Description())
-		fmt.Fprintf(&sb, "  tools: %s\n\n", strings.Join(a.ToolServers(), ", "))
+		fmt.Fprintf(&sb, "- **ID**: %s. **Description**: %s\n", string(a.ID()), a.Description())
+		profileTools := append(a.ToolServers(), globalTools...)
+		fmt.Fprintf(&sb, "  **Tools**: %s\n\n", strings.Join(profileTools, ", "))
 	}
 
 	return sb.String()
@@ -89,23 +104,36 @@ func (t *CallAgentTool) Schema() map[string]any {
 	return map[string]any{
 		"type": "object",
 		"properties": map[string]any{
-			"name": map[string]any{
+			"profile_id": map[string]any{
+				"type": "string",
+				"description": "Target agent profile ID. Required for a new session; " +
+					"not required for request to already exist session",
+			},
+			"session_id": map[string]any{
 				"type":        "string",
-				"description": "Target agent name",
+				"description": "Id of agent session, leave it blank for create new session",
 			},
 			"request": map[string]any{
 				"type":        "string",
-				"description": "ask or question for agent",
+				"description": "Ask or question for agent",
+			},
+			"todos": map[string]any{
+				"type":        "array",
+				"description": "List of mandatory, sequential todos. Sub agent will follow it",
+				"items":       map[string]any{"type": "string"},
+				"minItems":    1,
 			},
 		},
-		"required": []string{"name", "request"},
+		"required": []string{"request"},
 	}
 }
 
 func (t *CallAgentTool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
 	args, err := UnwrapArgs[struct {
-		Name    profile.ID `json:"name"`
-		Request string     `json:"request"`
+		ProfileID profile.ID `json:"profile_id"`
+		Request   string     `json:"request"`
+		SessionID session.ID `json:"session_id"`
+		Todos     []string   `json:"todos"`
 	}](rawArgs)
 	if err != nil {
 		return nil, err
@@ -113,22 +141,26 @@ func (t *CallAgentTool) Call(ctx context.Context, rawArgs agent.ToolArguments) (
 
 	res, err := t.subagentSvc.Call(
 		ctx,
-		args.Name,
+		args.SessionID,
+		args.ProfileID,
 		args.Request,
+		args.Todos,
 	)
 	if err != nil {
-		if errors.Is(err, subagent.ErrCallStackOverflow) {
-			msg := "You already called as sub agent, solove problem by youself"
-			return nil, agent.NewAgentMistakeError(msg)
+		switch {
+		case errors.Is(err, subagent.ErrProfileSpecified):
+			return nil, agent.NewAgentMistakeErrorf("profile %s: %v", args.ProfileID, err)
+		case errors.Is(err, subagent.ErrProfileOrSessIDRequired):
+			explanation := "set profile ID for create a new session or specify id of aleady existed session"
+			return nil, agent.NewAgentMistakeErrorf("%v: %s", err, explanation)
+		case errors.Is(err, session.ErrSessionNotExist):
+			return nil, agent.NewAgentMistakeErrorf("session %s: %v", args.SessionID, err)
+		case errors.Is(err, profile.ErrProfileIsNotExist):
+			return nil, agent.NewAgentMistakeErrorf("profile %s: %v", args.ProfileID, err)
+		default:
+			return nil, err
 		}
-
-		if errors.Is(err, profile.ErrProfileIsNotExist) {
-			return nil, agent.NewAgentMistakeError(err.Error())
-		}
-
-		return nil, err
 	}
 
-	msg := fmt.Sprintf("# Agent %s respones:\n%s", args.Name, res)
-	return Result(msg), nil
+	return Result(res), nil
 }

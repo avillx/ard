@@ -95,6 +95,8 @@ func newTestService(t *testing.T, chatExec chat.Executor, repo session.SessionsR
 	return NewService(
 		chatExec,
 		sessService,
+		nil,
+		nil,
 		slog.New(slog.DiscardHandler),
 	)
 }
@@ -110,7 +112,7 @@ func TestCall_HappyPath(t *testing.T) {
 
 	svc := newTestService(t, chatExec, repo)
 
-	got, err := svc.Call(context.Background(), profile.ID("sub-agent"), "please do")
+	got, err := svc.Call(context.Background(), profile.ID("sub-agent"), "please do", nil)
 	if err != nil {
 		t.Fatalf("Call() error = %v", err)
 	}
@@ -128,7 +130,7 @@ func TestCall_CallStackOverflow(t *testing.T) {
 		ctx, _ = subAgentCallStack(ctx, subAgentCall{subagentProfile: profile.ID("nested")})
 	}
 
-	got, err := svc.Call(ctx, profile.ID("sub-agent"), "please do")
+	got, err := svc.Call(ctx, profile.ID("sub-agent"), "please do", nil)
 	if !errors.Is(err, ErrCallStackOverflow) {
 		t.Fatalf("Call() error = %v, want ErrCallStackOverflow", err)
 	}
@@ -147,7 +149,7 @@ func TestCall_LoopExitError(t *testing.T) {
 
 	svc := newTestService(t, chatExec, &stubSessionsRepo{})
 
-	got, err := svc.Call(context.Background(), profile.ID("sub-agent"), "please do")
+	got, err := svc.Call(context.Background(), profile.ID("sub-agent"), "please do", nil)
 	if err != nil {
 		t.Fatalf("Call() error = %v", err)
 	}
@@ -164,7 +166,7 @@ func TestCall_ChatError(t *testing.T) {
 
 	svc := newTestService(t, chatExec, &stubSessionsRepo{})
 
-	got, err := svc.Call(context.Background(), profile.ID("sub-agent"), "please do")
+	got, err := svc.Call(context.Background(), profile.ID("sub-agent"), "please do", nil)
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("Call() error = %v, want %v", err, sentinel)
 	}

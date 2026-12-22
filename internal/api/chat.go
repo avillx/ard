@@ -62,11 +62,11 @@ func (h *chatHandler) Chat(w http.ResponseWriter, r *http.Request) Response {
 	defer releaseProvidedTools()
 
 	err = h.chatDispatcher.Chat(r.Context(), chat.Request{
-		SessionID:           sessionID,
-		UserMessage:         agent.NewUserMessage(chatReqDTO.UserRequest),
-		Logging:             chatReqDTO.Logging,
-		ProvidedToolServers: providedToolServers,
-		Handler:             &streamEventHandler{stream: stream},
+		SessionID:             sessionID,
+		UserMessage:           agent.NewUserMessage(chatReqDTO.UserRequest),
+		Logging:               chatReqDTO.Logging,
+		AdditionalToolServers: providedToolServers,
+		Handler:               &streamEventHandler{stream: stream},
 	})
 	if err != nil {
 		stream.sendError(http.StatusBadRequest, err)

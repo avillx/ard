@@ -54,11 +54,11 @@ func (s *executor) processRecipientTask(ctx context.Context, profileID profile.I
 	return s.chatExecutor.Chat(
 		ctx,
 		chat.Request{
-			SessionID:           sessID,
-			UserMessage:         agent.NewUserMessage(request),
-			Logging:             true,
-			ProvidedToolServers: []agent.ToolServer{},
-			Handler:             &dropEventHandler{},
+			SessionID:             sessID,
+			UserMessage:           agent.NewUserMessage(request),
+			Logging:               true,
+			AdditionalToolServers: []agent.ToolServer{},
+			Handler:               &dropEventHandler{},
 		},
 	)
 }

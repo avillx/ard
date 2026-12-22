@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 )
 
 var ErrNoTODOTools = errors.New("agent has unsoloved todos, but has no tools to solove it")
@@ -77,14 +76,6 @@ func (h *UndoneTodoHook) Apply(
 	}
 
 	c.Done = false
-	caution := prompt.UndoneTodosCaution(todoToList(todos))
+	caution := prompt.UndoneTodosCaution(todo.RepresentItemsList(todos))
 	return c, agent.NewAgentMistakeError(caution)
-}
-
-func todoToList(todoItems []todo.Item) string {
-	var b strings.Builder
-	for _, t := range todoItems {
-		fmt.Fprintf(&b, "%d. %s\n", t.ID, t.Title)
-	}
-	return b.String()
 }
