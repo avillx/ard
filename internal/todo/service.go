@@ -90,6 +90,25 @@ func (s *Service) List(sessID session.ID) ([]Item, error) {
 	return s.repo.Get(sessID)
 }
 
+func (s *Service) UnsolovedTODOsList(sessID session.ID) ([]Item, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	todos, err := s.repo.Get(sessID)
+	if err != nil {
+		return nil, err
+	}
+
+	unsolovedTodos := []Item{}
+	for _, item := range todos {
+		if item.Status != Done && item.Status != Declined {
+			unsolovedTodos = append(unsolovedTodos, item)
+		}
+	}
+
+	return unsolovedTodos, nil
+}
+
 func isValidStatus(s Status) bool {
 	return s == Pending || s == Declined || s == Done || s == InProgress
 }

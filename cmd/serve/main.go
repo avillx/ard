@@ -98,8 +98,9 @@ func Run(ctx context.Context, envs []string) error {
 	activityAgregator := activity.NewAggregator(activityLogFiles, logger)
 	activitySvc := activity.NewService(activityAgregator, modelsSvc, activityConfigRepo, logger)
 	todoStorage := todo.NewInMemoryStore()
+	todoSvc := todo.NewService(todoStorage)
 	memoryFiles := files.NewMemoryFiles(fileStorage, logger)
-	agentHooks := hooks.NewAgentHooks(todoStorage, secretReplacer)
+	agentHooks := hooks.NewAgentHooks(todoSvc, profileSvc, secretReplacer)
 	skillFiles := files.NewSkillFiles(fileStorage, logger)
 	chatSvc := chat.NewService(profileSvc, sessSvc, modelsSvc, toolSvc,
 		chat.NewContextAssembler(skillFiles, memoryFiles, logger),
@@ -108,7 +109,6 @@ func Run(ctx context.Context, envs []string) error {
 	executor := task.NewExecutor(sessSvc, chatSvc, logger)
 	taskSvc := task.NewService(files.NewTaskConfigFile(fileStorage), executor,
 		cronFactory, profileSvc, logger)
-	todoSvc := todo.NewService(todoStorage)
 	fsToolSrv := tools.NewFileSystemToolServer(fileStorage, []string{path.Join("sessions", "**.jsonl")})
 	callAgentTS := tools.NewCallAgentToolServer(
 		subagent.NewService(chatSvc, sessSvc, logger),
@@ -116,7 +116,7 @@ func Run(ctx context.Context, envs []string) error {
 	shellTS := tools.NewShellToolServer(cfg.Datapath.Value,
 		secretSvc, cfg.AgentShell.Value, cfg.AgentShellAttributes.Value)
 	tools.MustConnect(toolSvc, "filesystem", fsToolSrv)
-	tools.MustConnect(toolSvc, "todo", tools.NewTodoToolServer(todoSvc))
+	tools.MustConnect(toolSvc, tools.TODOToolServerName, tools.NewTodoToolServer(todoSvc))
 	tools.MustConnect(toolSvc, "agent", callAgentTS)
 	tools.MustConnect(toolSvc, "shell", shellTS)
 	tmpSent := sentinel.New(cfg.Datapath.Value, logger,

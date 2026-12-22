@@ -10,6 +10,8 @@ import (
 	"strings"
 )
 
+const TODOToolServerName = "todo"
+
 type TodoToolServer struct {
 	*BuildInToolServer
 }
