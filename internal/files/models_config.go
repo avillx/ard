@@ -13,8 +13,8 @@ import (
 )
 
 const (
+	ModelsConfigFileName          = "models.toml"
 	ModelsConfigFileMode FileMode = 0o755
-	ModelsConfigFile              = "models.toml"
 	modelsConfigDoc               = `# Models config file
 # LLM models available for agents
 
@@ -57,10 +57,10 @@ const (
 
 var ModelsConfigFilePath = filepath.Join( //nolint: gochecknoglobals // os safe path
 	ConfigDir,
-	ModelsConfigFile,
+	ModelsConfigFileName,
 )
 
-var _ model.ProviderConfigRepo = (*ProviderFiles)(nil)
+var _ model.ProviderConfigRepo = (*ModelsConfigFile)(nil)
 
 type modelsConfigDTO map[model.ProviderID]providerDTO
 
@@ -71,17 +71,17 @@ type providerDTO struct {
 	Models       map[string]model.Config `toml:"models"`
 }
 
-type ProviderFiles struct {
+type ModelsConfigFile struct {
 	storage FileStorage
 
 	mu sync.RWMutex
 }
 
-func NewProviderFiles(storage FileStorage) *ProviderFiles {
-	return &ProviderFiles{storage: storage}
+func NewModelsConfigFile(storage FileStorage) *ModelsConfigFile {
+	return &ModelsConfigFile{storage: storage}
 }
 
-func (f *ProviderFiles) All() ([]model.ProviderConfig, error) {
+func (f *ModelsConfigFile) All() ([]model.ProviderConfig, error) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 
@@ -105,7 +105,7 @@ func (f *ProviderFiles) All() ([]model.ProviderConfig, error) {
 	return provConfs, nil
 }
 
-func (f *ProviderFiles) Get(id model.ProviderID) (model.ProviderConfig, error) {
+func (f *ModelsConfigFile) Get(id model.ProviderID) (model.ProviderConfig, error) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 
@@ -128,7 +128,7 @@ func (f *ProviderFiles) Get(id model.ProviderID) (model.ProviderConfig, error) {
 	}, nil
 }
 
-func (f *ProviderFiles) Save(cfg model.ProviderConfig) error {
+func (f *ModelsConfigFile) Save(cfg model.ProviderConfig) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -147,7 +147,7 @@ func (f *ProviderFiles) Save(cfg model.ProviderConfig) error {
 	return f.saveConfig(cfgDTO)
 }
 
-func (f *ProviderFiles) Delete(id model.ProviderID) error {
+func (f *ModelsConfigFile) Delete(id model.ProviderID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -161,7 +161,7 @@ func (f *ProviderFiles) Delete(id model.ProviderID) error {
 	return f.saveConfig(cfg)
 }
 
-func (f *ProviderFiles) loadConfig() (modelsConfigDTO, error) {
+func (f *ModelsConfigFile) loadConfig() (modelsConfigDTO, error) {
 	var dto modelsConfigDTO
 
 	data, err := f.storage.ReadFile(ModelsConfigFilePath)
@@ -177,7 +177,7 @@ func (f *ProviderFiles) loadConfig() (modelsConfigDTO, error) {
 	return dto, nil
 }
 
-func (f *ProviderFiles) saveConfig(dto modelsConfigDTO) error {
+func (f *ModelsConfigFile) saveConfig(dto modelsConfigDTO) error {
 	data, err := toml.Marshal(dto)
 	if err != nil {
 		return err

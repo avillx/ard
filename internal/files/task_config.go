@@ -16,9 +16,9 @@ import (
 )
 
 const (
-	TasksConfigFileMode = 0o755
-	TasksConfigFile     = "tasks.toml"
-	taskConfigDoc       = `# Cron tasks config
+	TasksConfigFileName          = "tasks.toml"
+	TasksConfigFileMode FileMode = 0o755
+	taskConfigDoc                = `# Cron tasks config
 
 # Tasks are planned requests sent to agent recipients on a cron schedule.
 # When a recipient receives a request, it works autonomously.
@@ -57,27 +57,32 @@ const (
 # After edit, ensure file consistency and comment integrity`
 )
 
-var TasksConfigFilePath = filepath.Join(ConfigDir, TasksConfigFile) //nolint: gochecknoglobals // for os independet path
+var TasksConfigFilePath = filepath.Join( //nolint: gochecknoglobals // for os independet path
+	ConfigDir,
+	TasksConfigFileName,
+)
 
-type TaskFiles struct {
+var _ task.Repo = (*TaskConfigFile)(nil)
+
+type TaskConfigFile struct {
 	mu      sync.RWMutex
 	storage FileStorage
 }
 
-func NewTaskFiles(storage FileStorage) *TaskFiles {
-	return &TaskFiles{
+func NewTaskConfigFile(storage FileStorage) *TaskConfigFile {
+	return &TaskConfigFile{
 		storage: storage,
 	}
 }
 
-func (tf *TaskFiles) All() (map[string]task.Config, error) {
+func (tf *TaskConfigFile) All() (map[string]task.Config, error) {
 	tf.mu.RLock()
 	defer tf.mu.RUnlock()
 
 	return loadTasks(tf.storage)
 }
 
-func (tf *TaskFiles) Get(id string) (task.Config, error) {
+func (tf *TaskConfigFile) Get(id string) (task.Config, error) {
 	tf.mu.RLock()
 	defer tf.mu.RUnlock()
 
@@ -94,7 +99,7 @@ func (tf *TaskFiles) Get(id string) (task.Config, error) {
 	return t, nil
 }
 
-func (tf *TaskFiles) Save(t task.Config) error {
+func (tf *TaskConfigFile) Save(t task.Config) error {
 	tf.mu.Lock()
 	defer tf.mu.Unlock()
 
@@ -107,7 +112,7 @@ func (tf *TaskFiles) Save(t task.Config) error {
 	return flushTasks(tf.storage, tasks)
 }
 
-func (tf *TaskFiles) Delete(id string) error {
+func (tf *TaskConfigFile) Delete(id string) error {
 	tf.mu.Lock()
 	defer tf.mu.Unlock()
 

@@ -76,14 +76,14 @@ func Run(ctx context.Context, envs []string) error {
 	logger = slog.New(logging.WithAgentLog(
 		logger.Handler(), maintainedLogFile))
 	tmpFiles := files.NewTemporaryFiles(fileStorage, logger)
-	secretsRepo := files.NewSecretsFiles(fileStorage)
+	secretsRepo := files.NewSecretsConfigFile(fileStorage)
 	secretReplacer := secrets.NewReplacer()
 	secretSvc := secrets.New(secretsRepo, []secrets.Subscriber{secretReplacer}, logger)
 	openaiFactory := openai.NewFactory(secretSvc)
 	modelsSvc := model.NewService(openaiFactory)
-	providerFiles := files.NewProviderFiles(fileStorage)
+	providerFiles := files.NewModelsConfigFile(fileStorage)
 	providerSvc := model.NewProviderService(modelsSvc, providerFiles, logger)
-	profilesRepo := files.NewProfileFiles(fileStorage)
+	profilesRepo := files.NewProfileConfigFile(fileStorage)
 	toolSvc := tools.NewService()
 	profileSvc := profile.NewService(toolSvc, modelsSvc, profilesRepo)
 	idGen := uuid.NewGenerator()
@@ -91,11 +91,11 @@ func Run(ctx context.Context, envs []string) error {
 	sessSvc := session.NewService(sessFiles, idGen, profileSvc, logger)
 	profileSvc.AttachSyncer(sessSvc)
 	sessionsCleaner := session.NewSessionsCleaner(sessFiles, cfg.SessRetention.Value, cronFactory, logger)
-	mcpRepo := files.NewMCPFiles(fileStorage)
+	mcpRepo := files.NewMCPConfigFile(fileStorage)
 	mcpSvc := mcp.NewService(toolSvc, mcpRepo, files.NewTMPFileSaver(fileStorage), logger)
 	activityConfigRepo := files.NewActivityConfigFile(fileStorage)
-	activityFiles := files.NewActivityFiles(fileStorage)
-	activityAgregator := activity.NewAggregator(activityFiles, logger)
+	activityLogFiles := files.NewActivityLogFiles(fileStorage)
+	activityAgregator := activity.NewAggregator(activityLogFiles, logger)
 	activitySvc := activity.NewService(activityAgregator, modelsSvc, activityConfigRepo, logger)
 	todoStorage := todo.NewInMemoryStore()
 	memoryFiles := files.NewMemoryFiles(fileStorage, logger)
@@ -106,7 +106,7 @@ func Run(ctx context.Context, envs []string) error {
 		activitySvc, agentHooks, logger)
 	chatDispatcher := chat.NewDispatcher(chatSvc)
 	executor := task.NewExecutor(sessSvc, chatSvc, logger)
-	taskSvc := task.NewService(files.NewTaskFiles(fileStorage), executor,
+	taskSvc := task.NewService(files.NewTaskConfigFile(fileStorage), executor,
 		cronFactory, profileSvc, logger)
 	todoSvc := todo.NewService(todoStorage)
 	fsToolSrv := tools.NewFileSystemToolServer(fileStorage, []string{path.Join("sessions", "**.jsonl")})
@@ -123,14 +123,14 @@ func Run(ctx context.Context, envs []string) error {
 		sentinel.WithWatch(files.TMPDir, files.NewTMPDetector(tmpFiles)))
 	cfgsDirPath := filepath.Join(cfg.Datapath.Value, files.ConfigDir)
 	cfgSent := sentinel.New(cfgsDirPath, logger,
-		sentinel.WithWatch(files.MCPConfigFile, files.NewMCPReloader(mcpSvc)),
-		sentinel.WithWatch(files.ActivityConfigFile, files.NewActivityReloader(activitySvc)),
-		sentinel.WithWatch(files.ModelsConfigFile, files.NewModelsReloader(providerSvc)),
-		sentinel.WithWatch(files.SecretsConfigFile, files.NewSecretsReloader(secretSvc)),
-		sentinel.WithWatch(files.TasksConfigFile, files.NewTasksReloader(taskSvc)))
+		sentinel.WithWatch(files.MCPConfigFileName, files.NewMCPReloader(mcpSvc)),
+		sentinel.WithWatch(files.ActivityConfigFileName, files.NewActivityReloader(activitySvc)),
+		sentinel.WithWatch(files.ModelsConfigFileName, files.NewModelsReloader(providerSvc)),
+		sentinel.WithWatch(files.SecretsConfigFileName, files.NewSecretsReloader(secretSvc)),
+		sentinel.WithWatch(files.TasksConfigFileName, files.NewTasksReloader(taskSvc)))
 	httpHandler := api.NewHTTPHandler(logger, idGen, taskSvc,
 		chatDispatcher, sessSvc, mcpSvc, providerSvc, activitySvc,
-		profileSvc, memoryFiles, memoryFiles, activityFiles)
+		profileSvc, memoryFiles, memoryFiles, activityLogFiles)
 
 	httpServer := http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port.Value),

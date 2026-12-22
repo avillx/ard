@@ -14,8 +14,8 @@ import (
 )
 
 const (
+	MCPConfigFileName          = "mcp.toml"
 	MCPConfigFileMode FileMode = 0o755
-	MCPConfigFile              = "mcp.toml"
 	mcpConfigDoc               = `# MCP servers connections config
 	# All MCP servers described here will be connected
 
@@ -46,21 +46,21 @@ const (
 	# After edit, ensure file consistency and comment integrity`
 )
 
-var MCPConfigFilePath = filepath.Join(ConfigDir, MCPConfigFile) //nolint: gochecknoglobals // for os independet path
+var MCPConfigFilePath = filepath.Join(ConfigDir, MCPConfigFileName) //nolint: gochecknoglobals // for os independet path
 
-var _ mcp.ConfigRepo = (*MCPFiles)(nil)
+var _ mcp.ConfigRepo = (*MCPConfigFile)(nil)
 
-type MCPFiles struct {
+type MCPConfigFile struct {
 	storage FileStorage
 
 	mu sync.Mutex
 }
 
-func NewMCPFiles(storage FileStorage) *MCPFiles {
-	return &MCPFiles{storage: storage}
+func NewMCPConfigFile(storage FileStorage) *MCPConfigFile {
+	return &MCPConfigFile{storage: storage}
 }
 
-func (f *MCPFiles) Save(id mcp.ServerID, cfg mcp.ServerGatewayConfig) error {
+func (f *MCPConfigFile) Save(id mcp.ServerID, cfg mcp.ServerGatewayConfig) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -79,7 +79,7 @@ func (f *MCPFiles) Save(id mcp.ServerID, cfg mcp.ServerGatewayConfig) error {
 	return f.storage.WriteFile(MCPConfigFilePath, data, ModeFilePerm)
 }
 
-func (f *MCPFiles) Load() (map[mcp.ServerID]mcp.ServerGatewayConfig, error) {
+func (f *MCPConfigFile) Load() (map[mcp.ServerID]mcp.ServerGatewayConfig, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -91,7 +91,7 @@ func (f *MCPFiles) Load() (map[mcp.ServerID]mcp.ServerGatewayConfig, error) {
 	return dto, nil
 }
 
-func (f *MCPFiles) LoadDTO() (map[mcp.ServerID]mcp.ServerGatewayConfig, error) {
+func (f *MCPConfigFile) LoadDTO() (map[mcp.ServerID]mcp.ServerGatewayConfig, error) {
 	data, err := f.storage.ReadFile(MCPConfigFilePath)
 	if err != nil {
 		return nil, err
@@ -100,7 +100,7 @@ func (f *MCPFiles) LoadDTO() (map[mcp.ServerID]mcp.ServerGatewayConfig, error) {
 	return UnmarshalMCPConfig(data)
 }
 
-func (f *MCPFiles) Delete(mcpServerID mcp.ServerID) error {
+func (f *MCPConfigFile) Delete(mcpServerID mcp.ServerID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 

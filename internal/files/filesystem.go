@@ -186,7 +186,7 @@ func (r *fileStorage) seed() error {
 		newFileSingature(ActivityConfigFilePath, activityConfigDoc, ActivityConfigFileMode),
 		newFileSingature(MCPConfigFilePath, mcpConfigDoc, MCPConfigFileMode),
 		newFileSingature(ModelsConfigFilePath, modelsConfigDoc, ModelsConfigFileMode),
-		newFileSingature(ProfileFilePath, "", ProfileFileMode),
+		newFileSingature(ProfileConfigFilePath, "", ProfileConfigFileMode),
 		newFileSingature(TasksConfigFilePath, taskConfigDoc, TasksConfigFileMode),
 	}
 

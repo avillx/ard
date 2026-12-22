@@ -13,8 +13,8 @@ import (
 )
 
 const (
+	ActivityConfigFileName          = "activity.toml"
 	ActivityConfigFileMode FileMode = 0o755
-	ActivityConfigFile              = "activity.toml"
 	activityConfigDoc      string   = `# Activity config
 
 # LLM called periodically to summarize a session segment and log it to activity.
@@ -38,24 +38,24 @@ const (
 
 var ActivityConfigFilePath = filepath.Join( //nolint: gochecknoglobals // os safe path
 	ConfigDir,
-	ActivityConfigFile,
+	ActivityConfigFileName,
 )
 
-var _ activity.ConfigRepo = (*ActivityFile)(nil)
+var _ activity.ConfigRepo = (*ActivityConfigFile)(nil)
 
-type ActivityFile struct {
+type ActivityConfigFile struct {
 	storage FileStorage
 
 	mu sync.Mutex
 }
 
-func NewActivityConfigFile(storage FileStorage) *ActivityFile {
-	return &ActivityFile{
+func NewActivityConfigFile(storage FileStorage) *ActivityConfigFile {
+	return &ActivityConfigFile{
 		storage: storage,
 	}
 }
 
-func (r *ActivityFile) Save(cfg activity.Config) error {
+func (r *ActivityConfigFile) Save(cfg activity.Config) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -73,7 +73,7 @@ func (r *ActivityFile) Save(cfg activity.Config) error {
 	return r.storage.WriteFile(ActivityConfigFilePath, data, ModeFilePerm)
 }
 
-func (r *ActivityFile) Load() (activity.Config, error) {
+func (r *ActivityConfigFile) Load() (activity.Config, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 

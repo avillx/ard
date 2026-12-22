@@ -9,28 +9,28 @@ import (
 )
 
 const (
-	ProfileFile     = "profiles.toml"
-	ProfileFileMode = 0o755
+	ProfileConfigFileName          = "profiles.toml"
+	ProfileConfigFileMode FileMode = 0o755
 )
 
-var ProfileFilePath = filepath.Join(ConfigDir, ProfileFile) //nolint: gochecknoglobals // os safe path
+var ProfileConfigFilePath = filepath.Join(ConfigDir, ProfileConfigFileName) //nolint: gochecknoglobals // os safe path
 
-var _ profile.Repo = (*ProfileFiles)(nil)
+var _ profile.Repo = (*ProfileConfigFile)(nil)
 
-type ProfileFiles struct {
+type ProfileConfigFile struct {
 	storage FileStorage
 	mu      sync.RWMutex
 }
 
-func NewProfileFiles(
+func NewProfileConfigFile(
 	storage FileStorage,
-) *ProfileFiles {
-	return &ProfileFiles{
+) *ProfileConfigFile {
+	return &ProfileConfigFile{
 		storage: storage,
 	}
 }
 
-func (s *ProfileFiles) Load() (map[profile.ID]profile.Profile, error) {
+func (s *ProfileConfigFile) Load() (map[profile.ID]profile.Profile, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -47,7 +47,7 @@ func (s *ProfileFiles) Load() (map[profile.ID]profile.Profile, error) {
 	return profiles, nil
 }
 
-func (s *ProfileFiles) Save(profiles map[profile.ID]profile.Profile) error {
+func (s *ProfileConfigFile) Save(profiles map[profile.ID]profile.Profile) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -65,8 +65,8 @@ func (s *ProfileFiles) Save(profiles map[profile.ID]profile.Profile) error {
 	return s.saveConfig(cfg)
 }
 
-func (s *ProfileFiles) loadConfig() (map[profile.ID]ProfileDTO, error) {
-	data, err := s.storage.ReadFile(ProfileFilePath)
+func (s *ProfileConfigFile) loadConfig() (map[profile.ID]ProfileDTO, error) {
+	data, err := s.storage.ReadFile(ProfileConfigFilePath)
 	if err != nil {
 		return nil, err
 	}
@@ -79,13 +79,13 @@ func (s *ProfileFiles) loadConfig() (map[profile.ID]ProfileDTO, error) {
 	return dto, nil
 }
 
-func (s *ProfileFiles) saveConfig(cfg map[profile.ID]ProfileDTO) error {
+func (s *ProfileConfigFile) saveConfig(cfg map[profile.ID]ProfileDTO) error {
 	data, err := toml.Marshal(cfg)
 	if err != nil {
 		return err
 	}
 
-	return s.storage.WriteFile(ProfileFilePath, data, ProfileFileMode)
+	return s.storage.WriteFile(ProfileConfigFilePath, data, ProfileConfigFileMode)
 }
 
 type ProfileDTO struct {

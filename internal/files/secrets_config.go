@@ -12,10 +12,10 @@ import (
 )
 
 const (
-	SecretsConfigFileMode = 0o700
-	SecretsConfigFile     = "secrets.toml"
+	SecretsConfigFileName          = "secrets.toml"
+	SecretsConfigFileMode FileMode = 0o700
 	//nolint: gosec // is a only doc, no secrets here
-	secretsFileDoc = `# Secrets storage
+	secretsConfigDoc = `# Secrets storage
 
 # Key names should prefer upper snake case (e.g. SOME_VARIABLE)
 # Variables must be unique, file format is toml, one variable per line
@@ -31,22 +31,22 @@ const (
 
 var SecretsConfigFilePath = filepath.Join( //nolint: gochecknoglobals // os safe path
 	ConfigDir,
-	SecretsConfigFile,
+	SecretsConfigFileName,
 )
 
-var _ secrets.Repo = (*SecretsFiles)(nil)
+var _ secrets.Repo = (*SecretsConfigFile)(nil)
 
-type SecretsFiles struct {
+type SecretsConfigFile struct {
 	storage FileStorage
 }
 
-func NewSecretsFiles(storage FileStorage) *SecretsFiles {
-	return &SecretsFiles{
+func NewSecretsConfigFile(storage FileStorage) *SecretsConfigFile {
+	return &SecretsConfigFile{
 		storage: storage,
 	}
 }
 
-func (sf *SecretsFiles) Load() (map[string]string, error) {
+func (sf *SecretsConfigFile) Load() (map[string]string, error) {
 	data, err := sf.storage.ReadFile(SecretsConfigFilePath)
 	if err != nil {
 		return nil, err
@@ -59,14 +59,14 @@ func (sf *SecretsFiles) Load() (map[string]string, error) {
 	return secrets, nil
 }
 
-func (sf *SecretsFiles) Save(secrets map[string]string) error {
+func (sf *SecretsConfigFile) Save(secrets map[string]string) error {
 	data, err := toml.Marshal(secrets)
 	if err != nil {
 		return err
 	}
 
 	dataWithDoc := bytes.Join(
-		[][]byte{[]byte(secretsFileDoc), data},
+		[][]byte{[]byte(secretsConfigDoc), data},
 		[]byte("\n\n"),
 	)
 

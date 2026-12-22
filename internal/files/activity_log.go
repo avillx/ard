@@ -16,19 +16,19 @@ const (
 	dayDuration              = 24 * time.Hour
 )
 
-var _ activity.Repo = (*ActivityFiles)(nil)
+var _ activity.Repo = (*ActivityLogFiles)(nil)
 
-type ActivityFiles struct {
+type ActivityLogFiles struct {
 	storage FileStorage
 }
 
-func NewActivityFiles(storage FileStorage) *ActivityFiles {
-	return &ActivityFiles{
+func NewActivityLogFiles(storage FileStorage) *ActivityLogFiles {
+	return &ActivityLogFiles{
 		storage: storage,
 	}
 }
 
-func (a *ActivityFiles) Log(r activity.Record) error {
+func (a *ActivityLogFiles) Log(r activity.Record) error {
 	data := []byte(r.String())
 
 	p := resolveActivityFilePath(time.Now())
@@ -47,7 +47,7 @@ func (a *ActivityFiles) Log(r activity.Record) error {
 	return err
 }
 
-func (a *ActivityFiles) GetActivity(date time.Time) (string, error) {
+func (a *ActivityLogFiles) GetActivity(date time.Time) (string, error) {
 	data, err := a.storage.ReadFile(resolveActivityFilePath(date))
 	if err != nil {
 		return "", err
@@ -55,7 +55,7 @@ func (a *ActivityFiles) GetActivity(date time.Time) (string, error) {
 	return string(data), nil
 }
 
-func (a *ActivityFiles) GetRange(
+func (a *ActivityLogFiles) GetRange(
 	from time.Time,
 	to time.Time,
 ) ([]activity.Log, error) {

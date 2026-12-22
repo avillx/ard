@@ -34,8 +34,8 @@ func NewAgentHooks(
 func newAgentFileAccessHook() (*FileAccessHook, error) {
 	return NewFileAccessHook([]Rule{
 		{Pattern: logging.AgentLogFile, Access: Read},
-		{Pattern: files.SecretsConfigFile, Access: Read},
-		{Pattern: files.ProfileFilePath, Access: No},
+		{Pattern: files.SecretsConfigFileName, Access: Read},
+		{Pattern: files.ProfileConfigFilePath, Access: No},
 		{Pattern: filepath.Join(files.SessionsDir, "**"), Access: No},
 		{Pattern: filepath.Join(files.ActivityDir, "**"), Access: Read},
 		{Pattern: "**", Access: Write},
