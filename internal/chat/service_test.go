@@ -18,32 +18,32 @@ import (
 
 var errProfileRepoNotConfigured = errors.New("profile repo is not configured")
 
-// mockProfileRepo implements profile.Repo.
-type mockProfileRepo struct {
-	profiles map[profile.ID]profile.Profile
-	loadErr  error
-	saveErr  error
+// mockProfilePatchRepo implements profile.PatchRepo.
+type mockProfilePatchRepo struct {
+	patches map[profile.ID]profile.Patch
+	loadErr error
+	saveErr error
 }
 
-func newMockProfileRepo(profiles ...profile.Profile) *mockProfileRepo {
-	repo := &mockProfileRepo{profiles: map[profile.ID]profile.Profile{}}
-	for _, p := range profiles {
-		repo.profiles[p.ID()] = p
+func newMockProfilePatchRepo(patches ...profile.Patch) *mockProfilePatchRepo {
+	repo := &mockProfilePatchRepo{patches: map[profile.ID]profile.Patch{}}
+	for _, p := range patches {
+		repo.patches[p.ID] = p
 	}
 	return repo
 }
 
-func (m *mockProfileRepo) Load() (map[profile.ID]profile.Profile, error) {
+func (m *mockProfilePatchRepo) Load() (map[profile.ID]profile.Patch, error) {
 	if m == nil {
 		return nil, errProfileRepoNotConfigured
 	}
 	if m.loadErr != nil {
 		return nil, m.loadErr
 	}
-	return m.profiles, nil
+	return m.patches, nil
 }
 
-func (m *mockProfileRepo) Save(map[profile.ID]profile.Profile) error {
+func (m *mockProfilePatchRepo) Save(map[profile.ID]profile.Patch) error {
 	if m == nil {
 		return nil
 	}
@@ -232,13 +232,20 @@ func newTestSession(id session.ID, profileID profile.ID) session.Session {
 	)
 }
 
-func newMockProfile(id profile.ID, toolServers ...string) profile.Profile {
-	return profile.NewProfile(id, "desc", "system", "model-1", toolServers, false)
+func newMockProfilePatch(id profile.ID, toolServers ...string) profile.Patch {
+	return profile.Patch{
+		ID:           id,
+		Description:  new("desc"),
+		SystemPrompt: new("system"),
+		Model:        new("model-1"),
+		ToolServers:  toolServers,
+		HasMemory:    new(false),
+	}
 }
 
 func newTestService(
 	t *testing.T,
-	storage profile.Repo,
+	storage profile.PatchRepo,
 	sessionRepo session.SessionsRepo,
 	modelRepo agent.ModelRegistry,
 	toolRegistry agent.ToolRegistry,
@@ -257,10 +264,36 @@ func newTestService(
 		activity = &mockActivityLogger{}
 	}
 
-	profileSvc := profile.NewService(toolRegistry, modelRepo, storage)
+	profileSvc := newTestProfileService(t, toolRegistry, modelRepo, storage)
 
 	logger := slog.New(slog.DiscardHandler)
 	return chat.NewService(profileSvc, sessionRepo, modelRepo, toolRegistry, builder, activity, nil, logger)
+}
+
+func newTestProfileService(
+	t *testing.T,
+	toolRegistry agent.ToolRegistry,
+	modelRepo agent.ModelRegistry,
+	storage profile.PatchRepo,
+) *profile.Service {
+	t.Helper()
+
+	if toolRegistry == nil {
+		toolRegistry = &mockToolRegistry{}
+	}
+	if modelRepo == nil {
+		modelRepo = &mockModelRegistry{}
+	}
+	if storage == nil {
+		storage = newMockProfilePatchRepo()
+	}
+
+	profileSvc := profile.NewService(toolRegistry, modelRepo, storage, slog.New(slog.DiscardHandler))
+	if err := profileSvc.Reload(context.Background()); err != nil {
+		t.Fatalf("profile service reload error = %v", err)
+	}
+
+	return profileSvc
 }
 
 func newChatRequest() chat.Request {
@@ -370,7 +403,7 @@ func captureContextIDs(t *testing.T, profileID profile.ID, sessionID session.ID)
 
 	svc := newTestService(
 		t,
-		newMockProfileRepo(newMockProfile(profileID)),
+		newMockProfilePatchRepo(newMockProfilePatch(profileID)),
 		&mockSessionsRepo{sess: newTestSession(sessionID, profileID)},
 		&mockModelRegistry{model: model},
 		&mockToolRegistry{},
@@ -428,7 +461,7 @@ func TestChat_IgnoresMissingToolServers(t *testing.T) {
 
 	svc := newTestService(
 		t,
-		newMockProfileRepo(newMockProfile("agent-1", "missing")),
+		newMockProfilePatchRepo(newMockProfilePatch("agent-1", "missing")),
 		&mockSessionsRepo{sess: newTestSession("sess-1", "agent-1")},
 		&mockModelRegistry{model: model},
 		registry,
@@ -478,7 +511,7 @@ func TestChat_SavesSessionMessages(t *testing.T) {
 
 	svc := newTestService(
 		t,
-		newMockProfileRepo(newMockProfile("agent-1", "echoserver")),
+		newMockProfilePatchRepo(newMockProfilePatch("agent-1", "echoserver")),
 		sessionsRepo,
 		&mockModelRegistry{model: model},
 		registry,
@@ -595,16 +628,21 @@ func TestRequest_ValidationErrors(t *testing.T) {
 }
 
 func TestRequest_ValidationHappyPath(t *testing.T) {
-	sentinel := errors.New("profile storage broken")
+	sentinel := errors.New("model registry broken")
 
-	storage := newMockProfileRepo()
-	storage.loadErr = sentinel
-
-	svc := newTestService(t, storage, nil, nil, nil, nil, nil)
+	svc := newTestService(
+		t,
+		newMockProfilePatchRepo(newMockProfilePatch("agent-1")),
+		nil,
+		&mockModelRegistry{err: sentinel},
+		nil,
+		nil,
+		nil,
+	)
 
 	err := svc.Chat(context.Background(), newChatRequest())
 	if !errors.Is(err, sentinel) {
-		t.Fatalf("expected profile storage error to propagate, got %v", err)
+		t.Fatalf("expected model registry error to propagate, got %v", err)
 	}
 }
 
@@ -621,7 +659,7 @@ func TestChat_LogsUserAndAgentMessages(t *testing.T) {
 
 	svc := newTestService(
 		t,
-		newMockProfileRepo(newMockProfile("agent-1")),
+		newMockProfilePatchRepo(newMockProfilePatch("agent-1")),
 		&mockSessionsRepo{sess: newTestSession("sess-1", "agent-1")},
 		&mockModelRegistry{model: model},
 		&mockToolRegistry{},
@@ -679,7 +717,7 @@ func TestChat_HappyPath(t *testing.T) {
 
 	svc := newTestService(
 		t,
-		newMockProfileRepo(newMockProfile("agent-1")),
+		newMockProfilePatchRepo(newMockProfilePatch("agent-1")),
 		sessionsRepo,
 		&mockModelRegistry{model: model},
 		&mockToolRegistry{},
@@ -743,7 +781,7 @@ func TestChat_ForwardsAllEvents(t *testing.T) {
 
 	svc := newTestService(
 		t,
-		newMockProfileRepo(newMockProfile("agent-1", "echoserver")),
+		newMockProfilePatchRepo(newMockProfilePatch("agent-1", "echoserver")),
 		&mockSessionsRepo{sess: newTestSession("sess-1", "agent-1")},
 		&mockModelRegistry{model: model},
 		registry,
@@ -797,7 +835,7 @@ func TestDispatcher_NewRequestCancelsPrevious(t *testing.T) {
 
 	svc := newTestService(
 		t,
-		newMockProfileRepo(newMockProfile("agent-1")),
+		newMockProfilePatchRepo(newMockProfilePatch("agent-1")),
 		&mockSessionsRepo{sess: newTestSession("sess-1", "agent-1")},
 		&mockModelRegistry{model: model},
 		&mockToolRegistry{},

@@ -53,7 +53,7 @@ func (c *stubProfileChecker) IsExist(profile.ID) (bool, error) {
 func newTestService(
 	repo session.SessionsRepo,
 	uuid session.UUIDGenerator,
-	checker session.ProfileExistChecker,
+	checker profile.ExistChecker,
 ) *session.Service {
 	return session.NewService(repo, uuid, checker, slog.New(slog.DiscardHandler))
 }

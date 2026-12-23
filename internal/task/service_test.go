@@ -142,27 +142,27 @@ func (r *taskRepoStub) deleted() []string {
 
 type profileRepoStub struct {
 	mu       sync.Mutex
-	profiles map[profile.ID]profile.Profile
+	profiles map[profile.ID]profile.Patch
 }
 
 func newProfileRepoStub(ids ...profile.ID) *profileRepoStub {
-	repo := &profileRepoStub{profiles: map[profile.ID]profile.Profile{}}
+	repo := &profileRepoStub{profiles: map[profile.ID]profile.Patch{}}
 	for _, id := range ids {
-		repo.profiles[id] = profile.NewProfile(id, "description", "system prompt", "model", nil, false)
+		repo.profiles[id] = profile.Patch{ID: id}
 	}
 	return repo
 }
 
-func (r *profileRepoStub) Load() (map[profile.ID]profile.Profile, error) {
+func (r *profileRepoStub) Load() (map[profile.ID]profile.Patch, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	out := make(map[profile.ID]profile.Profile, len(r.profiles))
+	out := make(map[profile.ID]profile.Patch, len(r.profiles))
 	maps.Copy(out, r.profiles)
 	return out, nil
 }
 
-func (r *profileRepoStub) Save(map[profile.ID]profile.Profile) error { return nil }
+func (r *profileRepoStub) Save(map[profile.ID]profile.Patch) error { return nil }
 
 type executorStub struct {
 	mu      sync.Mutex
@@ -216,13 +216,17 @@ func waitExecution(t *testing.T, exec *executorStub) task.Config {
 func newService(
 	t *testing.T,
 	repo task.Repo,
-	profiles profile.Repo,
+	profiles profile.PatchRepo,
 	exec task.Executor,
 	cronFactory func(string) (agent.Cron, error),
 ) *task.Service {
 	t.Helper()
 
-	profileSvc := profile.NewService(nil, nil, profiles)
+	profileSvc := profile.NewService(nil, nil, profiles, slog.New(slog.DiscardHandler))
+	if err := profileSvc.Reload(context.Background()); err != nil {
+		t.Fatalf("profile service reload error = %v", err)
+	}
+
 	return task.NewService(repo, exec, cronFactory, profileSvc, slog.New(slog.DiscardHandler))
 }
 

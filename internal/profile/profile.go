@@ -116,6 +116,7 @@ func (p *profile) Apply(patch Patch) {
 
 	if patch.ToolServers != nil {
 		patchTools := slices.Clone(patch.ToolServers)
+		patchTools = slices.DeleteFunc(patchTools, func(t string) bool { return slices.Contains(p.toolServers, t) })
 		p.toolServers = append(p.toolServers, patchTools...)
 	}
 

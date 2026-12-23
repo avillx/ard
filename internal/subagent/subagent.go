@@ -15,9 +15,17 @@ import (
 )
 
 var (
-	ErrProfileSpecified        = errors.New("session ID aleady present, no need to specify profile ID")
+	// ErrProfileSpecified is returned when sub agent called with specefied session ID and profile ID.
+	ErrProfileSpecified = errors.New("session ID aleady present, no need to specify profile ID")
+
+	// ErrProfileOrSessIDRequired is returned when sub agent callwed without specified session ID or profile ID.
 	ErrProfileOrSessIDRequired = errors.New("profile ID or session ID required for sub agent")
-	ErrSelfSessionAsSubAgent   = errors.New("agent call self running session as sub agent session")
+
+	// ErrSelfSessionAsSubAgent is returned when agent call sub agent with specfied current session where running now.
+	ErrSelfSessionAsSubAgent = errors.New("agent call self running session as sub agent session")
+
+	// ErrNoProfile is returned when in context kv stoage caller agent profile ID is not found.
+	ErrNoProfile = errors.New("no profile found in context. May be sub agent tool called not by agent")
 )
 
 type todoService interface {
@@ -165,9 +173,10 @@ func validateSessAndProfileIDs(
 	}
 
 	currentSessID, ok := chat.SessionIDFromContext(ctx)
-	if ok {
-		return fmt.Errorf("sub agent called not by agent")
+	if !ok {
+		return ErrNoProfile
 	}
+
 	if sessID == currentSessID {
 		return ErrSelfSessionAsSubAgent
 	}

@@ -18,9 +18,9 @@ func (h *profileHandler) GetAllProfilePatches(_ http.ResponseWriter, _ *http.Req
 		return NewInternalError(err)
 	}
 
-	dto := []ProfilePatchDTO{}
-	for _, p := range profiles {
-		dto = append(dto, profilePatchToDTO(p))
+	dto := map[profile.ID]ProfilePatchDTO{}
+	for pID, p := range profiles {
+		dto[pID] = profilePatchToDTO(p)
 	}
 
 	return NewJSONResponse(http.StatusOK, dto)
