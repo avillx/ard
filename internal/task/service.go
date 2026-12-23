@@ -22,37 +22,31 @@ type taskRuntime struct {
 	config  Config
 }
 
-var _ profile.Sync = (*Service)(nil)
-
 type Service struct {
-	mu          sync.Mutex
-	repo        Repo
-	runtimes    map[string]*taskRuntime
-	executor    Executor
-	cronFactory agent.CronFactory
-	profilesSvc *profile.Service
-	logger      *slog.Logger
+	mu                  sync.Mutex
+	repo                Repo
+	runtimes            map[string]*taskRuntime
+	executor            Executor
+	cronFactory         agent.CronFactory
+	profileExistChecker profile.ExistChecker
+	logger              *slog.Logger
 }
 
 func NewService(
 	repo Repo,
 	executor Executor,
 	cronFactory agent.CronFactory,
-	profilesSvc *profile.Service,
+	profileExistChecker profile.ExistChecker,
 	logger *slog.Logger,
 ) *Service {
-	svc := &Service{
-		repo:        repo,
-		runtimes:    map[string]*taskRuntime{},
-		cronFactory: cronFactory,
-		executor:    executor,
-		profilesSvc: profilesSvc,
-		logger:      logger.WithGroup("tasks"),
+	return &Service{
+		repo:                repo,
+		runtimes:            map[string]*taskRuntime{},
+		cronFactory:         cronFactory,
+		executor:            executor,
+		profileExistChecker: profileExistChecker,
+		logger:              logger.WithGroup("tasks"),
 	}
-
-	profilesSvc.AttachSyncer(svc)
-
-	return svc
 }
 
 func (s *Service) Run(ctx context.Context) error {
@@ -255,6 +249,37 @@ func (s *Service) Delete(name string) error {
 	return s.repo.Delete(name)
 }
 
+func (s *Service) validateRecipients(recipients []profile.ID) error {
+	for _, profileID := range recipients {
+		exist, err := s.profileExistChecker.IsExist(profileID)
+		if err != nil {
+			return err
+		}
+
+		if !exist {
+			return fmt.Errorf("%s: %w", profileID, ErrRecipientNotExist)
+		}
+	}
+
+	return nil
+}
+
+func (s *Service) validateIdentity(id string) error {
+	if _, err := s.repo.Get(id); err != nil {
+		if errors.Is(err, ErrTaskNotExist) {
+			return nil
+		}
+		return err
+	}
+	return fmt.Errorf("task %s: %w", id, ErrTaskExist)
+}
+
+var _ profile.Syncer = (*Service)(nil)
+
+// ProfileSyncerName implement profile.Syncer for name point of failure if suncronize is failed.
+func (s *Service) ProfileSyncerName() string { return "tasks" }
+
+// ProfileSyncerName implement profile.Syncer for delete tasks where used already deleted profile.
 func (s *Service) DeleteProfile(id profile.ID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -280,29 +305,4 @@ func (s *Service) DeleteProfile(id profile.ID) error {
 		}
 	}
 	return errors.Join(errs...)
-}
-
-func (s *Service) validateRecipients(recipients []profile.ID) error {
-	for _, profileID := range recipients {
-		exist, err := s.profilesSvc.IsExist(profileID)
-		if err != nil {
-			return err
-		}
-
-		if !exist {
-			return fmt.Errorf("%s: %w", profileID, ErrRecipientNotExist)
-		}
-	}
-
-	return nil
-}
-
-func (s *Service) validateIdentity(id string) error {
-	if _, err := s.repo.Get(id); err != nil {
-		if errors.Is(err, ErrTaskNotExist) {
-			return nil
-		}
-		return err
-	}
-	return fmt.Errorf("task %s: %w", id, ErrTaskExist)
 }

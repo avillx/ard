@@ -6,10 +6,7 @@ import (
 	"log/slog"
 )
 
-var (
-	_ SessionsRepo = (*Service)(nil)
-	_ profile.Sync = (*Service)(nil)
-)
+var _ SessionsRepo = (*Service)(nil)
 
 type SessionsRepo interface {
 	Session(SessionID ID) (Session, error)
@@ -22,14 +19,10 @@ type UUIDGenerator interface {
 	New() string
 }
 
-type ProfileExistChecker interface {
-	IsExist(profile.ID) (bool, error)
-}
-
 type Service struct {
 	repo                SessionsRepo
 	uuid                UUIDGenerator
-	profileExistChecker ProfileExistChecker
+	profileExistChecker profile.ExistChecker
 
 	logger *slog.Logger
 }
@@ -37,7 +30,7 @@ type Service struct {
 func NewService(
 	repo SessionsRepo,
 	uuid UUIDGenerator,
-	profileExistChecker ProfileExistChecker,
+	profileExistChecker profile.ExistChecker,
 	logger *slog.Logger,
 ) *Service {
 	return &Service{
@@ -114,6 +107,12 @@ func (s *Service) Header(sessID ID) (Header, error) {
 	return nil, ErrSessionNotExist
 }
 
+var _ profile.Syncer = (*Service)(nil)
+
+// ProfileSyncerName implement profile.Syncer
+func (s *Service) ProfileSyncerName() string { return "sessions" }
+
+// ProfileSyncerName implement profile.Syncer
 func (s *Service) DeleteProfile(profileID profile.ID) error {
 	headers, err := s.repo.Headers()
 	if err != nil {

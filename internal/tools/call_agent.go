@@ -61,10 +61,16 @@ Todo is optional; Set it only when point is required and agent must do it.
 
 	fmt.Fprintf(&sb, "%s\n\n", instruction)
 	fmt.Fprintf(&sb, "Profiles:\n")
-	for _, a := range profiles {
-		fmt.Fprintf(&sb, "- id: %s\n", string(a.ID()))
-		fmt.Fprintf(&sb, "  description: %s\n", a.Description())
-		fmt.Fprintf(&sb, "  tools: %s\n\n", strings.Join(a.ToolServers(), ", "))
+	for _, p := range profiles {
+		// Base profile for profile managmet by user. Agent should not be in context.
+		// replace 'base' id to `default` it's ok.
+		pID := p.ID()
+		if pID == profile.BaseProfileID {
+			pID = profile.DefaultProfileID
+		}
+		fmt.Fprintf(&sb, "- id: %s\n", string(pID))
+		fmt.Fprintf(&sb, "  description: %s\n", p.Description())
+		fmt.Fprintf(&sb, "  tools: %s\n\n", strings.Join(p.ToolServers(), ", "))
 	}
 
 	return sb.String()

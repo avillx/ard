@@ -85,7 +85,7 @@ func Run(ctx context.Context, envs []string) error {
 	providerSvc := model.NewProviderService(modelsSvc, providerFiles, logger)
 	profilesRepo := files.NewProfileConfigFile(fileStorage)
 	toolSvc := tools.NewService()
-	profileSvc := profile.NewService(toolSvc, modelsSvc, profilesRepo)
+	profileSvc := profile.NewService(toolSvc, modelsSvc, profilesRepo, logger)
 	idGen := uuid.NewGenerator()
 	sessFiles := files.NewSessionFiles(fileStorage)
 	sessSvc := session.NewService(sessFiles, idGen, profileSvc, logger)
@@ -109,6 +109,7 @@ func Run(ctx context.Context, envs []string) error {
 	executor := task.NewExecutor(sessSvc, chatSvc, logger)
 	taskSvc := task.NewService(files.NewTaskConfigFile(fileStorage), executor,
 		cronFactory, profileSvc, logger)
+	profileSvc.AttachSyncer(taskSvc)
 	fsToolSrv := tools.NewFileSystemToolServer(fileStorage, []string{path.Join("sessions", "**.jsonl")})
 	todoToolServer := tools.NewTodoToolServer(todoSvc)
 	subAgentSvc := subagent.NewService(chatDispatcher, sessSvc, todoToolServer,
@@ -129,7 +130,10 @@ func Run(ctx context.Context, envs []string) error {
 		sentinel.WithWatch(files.ActivityConfigFileName, files.NewActivityReloader(activitySvc)),
 		sentinel.WithWatch(files.ModelsConfigFileName, files.NewModelsReloader(providerSvc)),
 		sentinel.WithWatch(files.SecretsConfigFileName, files.NewSecretsReloader(secretSvc)),
-		sentinel.WithWatch(files.TasksConfigFileName, files.NewTasksReloader(taskSvc)))
+		sentinel.WithWatch(files.TasksConfigFileName, files.NewTasksReloader(taskSvc)),
+		sentinel.WithWatch(files.ProfileConfigFileName, files.NewProfilesReloader(profileSvc)),
+	)
+
 	httpHandler := api.NewHTTPHandler(logger, idGen, taskSvc,
 		chatDispatcher, sessSvc, mcpSvc, providerSvc, activitySvc,
 		profileSvc, memoryFiles, memoryFiles, activityLogFiles)
@@ -152,7 +156,7 @@ func Run(ctx context.Context, envs []string) error {
 
 	runServices(ctx, g, maintainedLogFile, tmpFiles, secretSvc,
 		providerSvc, mcpSvc, activitySvc, taskSvc, sessionsCleaner,
-		tmpSent, cfgSent)
+		tmpSent, cfgSent, profileSvc)
 
 	g.Go(func() error {
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

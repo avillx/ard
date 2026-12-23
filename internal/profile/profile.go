@@ -1,22 +1,24 @@
 package profile
 
 import (
-	"errors"
+	"ard/internal/prompt"
 	"fmt"
 	"slices"
+	"strings"
+)
+
+const (
+	// DefaultProfileID reserved profile name. Helper alias for base profile.
+	DefaultProfileID ID = "default"
+
+	DefaultProfileDescription string = "Default agent"
+	DefaultMemoryState        bool   = false
+	AnyModel                  string = ""
 )
 
 type ID string
 
-var (
-	ErrProfileIsNotExist = errors.New("profile is not exist")
-
-	ErrGlobalIsNotProfile = errors.New("global is all profiles wide settings, not an actual profile")
-
-	_ Profile = (*profile)(nil)
-)
-
-// TODO: divide pathch and Merge for avoid saveing external modified profiles
+var _ Profile = (*profile)(nil)
 
 type Profile interface {
 	ID() ID
@@ -25,8 +27,8 @@ type Profile interface {
 	Model() string
 	ToolServers() []string
 	HasMemory() bool
-	Patch(Profile)
-	Merge(Profile)
+	Apply(Patch)
+	Clone() Profile
 }
 
 type profile struct {
@@ -60,6 +62,17 @@ func NewProfile(
 	}
 }
 
+func NewDefaultBaseProfile() *profile {
+	return NewProfile(
+		BaseProfileID,
+		DefaultProfileDescription,
+		prompt.DefaultAgentProfile(),
+		AnyModel,
+		[]string{},
+		DefaultMemoryState,
+	)
+}
+
 func (p *profile) ID() ID                { return p.id }
 func (p *profile) Description() string   { return p.description }
 func (p *profile) SystemPrompt() string  { return p.systemPrompt }
@@ -67,44 +80,46 @@ func (p *profile) Model() string         { return p.model }
 func (p *profile) ToolServers() []string { return p.toolServers }
 func (p *profile) HasMemory() bool       { return p.hasMemory }
 
-func (p *profile) Patch(patch Profile) {
-	if patch.ID() != "" {
-		p.id = patch.ID()
-	}
-
-	if patch.Description() != "" {
-		p.description = patch.Description()
-	}
-
-	if patch.Model() != "" {
-		p.model = patch.Model()
-	}
-
-	if patch.SystemPrompt() != "" {
-		p.systemPrompt = patch.SystemPrompt()
-	}
-
-	if patch.ToolServers() != nil && len(patch.ToolServers()) > 0 {
-		p.toolServers = patch.ToolServers()
-	}
-
-	p.hasMemory = patch.HasMemory()
+func (p *profile) Clone() Profile {
+	clone := *p
+	clone.toolServers = slices.Clone(p.toolServers)
+	return &clone
 }
 
-func (p *profile) Merge(secondary Profile) {
-	// merge system prompts
-	if secondary.SystemPrompt() != "" {
-		// Order First is secondary prompt, then profile prompt
-		p.systemPrompt = fmt.Sprintf("%s\n\n%s", secondary.SystemPrompt(), p.systemPrompt)
+type Patch struct {
+	ID           ID
+	Description  *string
+	SystemPrompt *string
+	Model        *string
+	ToolServers  []string
+	HasMemory    *bool
+}
+
+func (p *profile) Apply(patch Patch) {
+	if patch.ID != "" {
+		p.id = patch.ID
 	}
 
-	// merge tool servers
-	if secondary.ToolServers() != nil && len(secondary.ToolServers()) > 0 {
-		for _, ts := range secondary.ToolServers() {
-			if slices.Contains(p.toolServers, ts) {
-				continue
-			}
-			p.toolServers = append(p.toolServers, ts)
-		}
+	if patch.Description != nil {
+		p.description = *patch.Description
+	}
+
+	if patch.Model != nil {
+		p.model = *patch.Model
+	}
+
+	// merge system prompts
+	if patch.SystemPrompt != nil {
+		p.systemPrompt = fmt.Sprintf("%s\n\n%s", p.systemPrompt, *patch.SystemPrompt)
+		p.systemPrompt = strings.TrimSpace(p.systemPrompt)
+	}
+
+	if patch.ToolServers != nil {
+		patchTools := slices.Clone(patch.ToolServers)
+		p.toolServers = append(p.toolServers, patchTools...)
+	}
+
+	if patch.HasMemory != nil {
+		p.hasMemory = *patch.HasMemory
 	}
 }

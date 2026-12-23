@@ -12,62 +12,29 @@ type profileHandler struct {
 	svc *profile.Service
 }
 
-// GET /profile.
-func (h *profileHandler) List(_ http.ResponseWriter, _ *http.Request) Response {
-	profiles, err := h.svc.All()
+func (h *profileHandler) GetAllProfilePatches(_ http.ResponseWriter, _ *http.Request) Response {
+	profiles, err := h.svc.AllPatches()
 	if err != nil {
 		return NewInternalError(err)
 	}
 
-	dto := map[profile.ID]ProfileDTO{}
+	dto := []ProfilePatchDTO{}
 	for _, p := range profiles {
-		dto[p.ID()] = profileToDTO(p)
+		dto = append(dto, profilePatchToDTO(p))
 	}
 
 	return NewJSONResponse(http.StatusOK, dto)
 }
 
-// POST /profile/{id} DTO.
-func (h *profileHandler) Create(_ http.ResponseWriter, r *http.Request) Response {
-	id := profile.ID(r.PathValue("id"))
+func (h *profileHandler) PostProfilePatch(_ http.ResponseWriter, r *http.Request) Response {
+	profileID := profile.ID(r.PathValue("id"))
 
-	ok, err := h.svc.IsExist(id)
-	if err != nil {
-		return NewInternalError(err)
-	}
-
-	if ok {
-		return NewBadRequest("already exist")
-	}
-
-	return h.saveAgt(id, r)
-}
-
-// PUT /profile/{id}.
-func (h *profileHandler) Update(_ http.ResponseWriter, r *http.Request) Response {
-	id := profile.ID(r.PathValue("id"))
-
-	// To ensure existence
-	//
-	exist, err := h.svc.IsExist(id)
-	if err != nil {
-		return NewInternalError(err)
-	}
-
-	if !exist {
-		return NewBadRequest("agent is not exist")
-	}
-
-	return h.saveAgt(id, r)
-}
-
-func (h *profileHandler) saveAgt(agentID profile.ID, r *http.Request) Response {
-	profileDTO, err := decodeValid[ProfileDTO](r)
+	profileDTO, err := decode[ProfilePatchDTO](r)
 	if err != nil {
 		return NewBadRequest(err.Error())
 	}
 
-	if err := h.svc.Save(dtoToProfile(agentID, profileDTO)); err != nil {
+	if err := h.svc.Save(dtoToProfilePatch(profileID, profileDTO)); err != nil {
 		if errors.Is(err, agent.ErrToolServerIsNotExist) ||
 			errors.Is(err, model.ErrModelNotExist) {
 			return NewBadRequest(err.Error())
@@ -79,8 +46,17 @@ func (h *profileHandler) saveAgt(agentID profile.ID, r *http.Request) Response {
 	return NewResponse(http.StatusOK)
 }
 
-// GET /profile/{id} // DTO.
-func (h *profileHandler) Read(_ http.ResponseWriter, r *http.Request) Response {
+func (h *profileHandler) DeleteProfilePatch(_ http.ResponseWriter, r *http.Request) Response {
+	id := profile.ID(r.PathValue("id"))
+
+	if err := h.svc.Delete(id); err != nil {
+		return NewInternalError(err)
+	}
+
+	return NewResponse(http.StatusOK)
+}
+
+func (h *profileHandler) GetCurrentProfile(_ http.ResponseWriter, r *http.Request) Response {
 	id := profile.ID(r.PathValue("id"))
 
 	exist, err := h.svc.IsExist(id)
@@ -89,7 +65,7 @@ func (h *profileHandler) Read(_ http.ResponseWriter, r *http.Request) Response {
 	}
 
 	if !exist {
-		return NewBadRequest("agent is not exist")
+		return NewBadRequest("profile is not exist")
 	}
 
 	p, err := h.svc.Get(id)
@@ -97,16 +73,5 @@ func (h *profileHandler) Read(_ http.ResponseWriter, r *http.Request) Response {
 		return NewInternalError(err)
 	}
 
-	return NewJSONResponse(http.StatusOK, profileToDTO(p))
-}
-
-// DELETE /profile/{id}.
-func (h *profileHandler) Delete(_ http.ResponseWriter, r *http.Request) Response {
-	id := profile.ID(r.PathValue("id"))
-
-	if err := h.svc.Delete(id); err != nil {
-		return NewInternalError(err)
-	}
-
-	return NewResponse(http.StatusOK)
+	return NewJSONResponse(http.StatusOK, profileToDto(p))
 }

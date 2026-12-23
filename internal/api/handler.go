@@ -105,11 +105,10 @@ func (s *HTTPHandler) registerRoutes() {
 	s.HandleFunc("POST /activity/config", activityHandler.SetConfig)
 
 	profHandler := &profileHandler{svc: s.profileSvc}
-	s.HandleFunc("GET /profile", profHandler.List)
-	s.HandleFunc("GET /profile/{id}", profHandler.Read)
-	s.HandleFunc("POST /profile/{id}", profHandler.Create)
-	s.HandleFunc("PUT /profile/{id}", profHandler.Update)
-	s.HandleFunc("DELETE /profile/{id}", profHandler.Delete)
+	s.HandleFunc("GET /profile", profHandler.GetAllProfilePatches)
+	s.HandleFunc("GET /profile/{id}", profHandler.GetCurrentProfile)
+	s.HandleFunc("POST /profile/{id}", profHandler.PostProfilePatch)
+	s.HandleFunc("DELETE /profile/{id}", profHandler.DeleteProfilePatch)
 
 	providerHandler := &providerHandler{providerSvc: s.providerSvc}
 	s.HandleFunc("GET /providers", providerHandler.GetAll)

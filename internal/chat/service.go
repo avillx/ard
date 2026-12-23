@@ -69,7 +69,7 @@ type SystemMessageBuilder interface {
 }
 
 type Service struct {
-	profileSvc           *profile.Service
+	profileOrigin        profile.Origin
 	sessionRepo          session.SessionsRepo
 	modelRepo            agent.ModelRegistry
 	toolRegistry         agent.ToolRegistry
@@ -81,7 +81,7 @@ type Service struct {
 }
 
 func NewService(
-	profileSvc *profile.Service,
+	profileOrigin profile.Origin,
 	sessionRepo session.SessionsRepo,
 	modelRepo agent.ModelRegistry,
 	toolRegistry agent.ToolRegistry,
@@ -91,7 +91,7 @@ func NewService(
 	logger *slog.Logger,
 ) *Service {
 	return &Service{
-		profileSvc:           profileSvc,
+		profileOrigin:        profileOrigin,
 		sessionRepo:          sessionRepo,
 		modelRepo:            modelRepo,
 		toolRegistry:         toolRegistry,
@@ -120,7 +120,7 @@ func (s *Service) buildChat(
 		return nil, err
 	}
 
-	p, err := s.profileSvc.Get(sess.ProfileID())
+	p, err := s.profileOrigin.Get(sess.ProfileID())
 	if err != nil {
 		return nil, err
 	}

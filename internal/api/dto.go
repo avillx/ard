@@ -158,41 +158,57 @@ func sessHeaderToDTO(header session.Header) HeaderDTO {
 }
 
 // Profiles.
-
 type ProfileDTO struct {
+	ID           string   `json:"id"`
 	Model        string   `json:"model,omitempty"`
-	Memory       bool     `json:"memory,omitempty"`
+	HasMemory    bool     `json:"has_memory,omitempty"`
 	Description  string   `json:"description,omitempty"`
 	ToolServers  []string `json:"tool_servers,omitempty"`
 	SystemPrompt string   `json:"system_prompt,omitempty"`
 }
 
-func (d ProfileDTO) Validate(_ context.Context) error {
-	if d.Model == "" {
-		return errors.New("must specified")
-	}
-	return nil
-}
-
-func profileToDTO(p profile.Profile) ProfileDTO {
+func profileToDto(p profile.Profile) ProfileDTO {
 	return ProfileDTO{
 		Model:        p.Model(),
-		Memory:       p.HasMemory(),
+		HasMemory:    p.HasMemory(),
 		Description:  p.Description(),
 		ToolServers:  p.ToolServers(),
 		SystemPrompt: p.SystemPrompt(),
 	}
 }
 
-func dtoToProfile(id profile.ID, dto ProfileDTO) profile.Profile {
-	return profile.NewProfile(
-		id,
-		dto.Description,
-		dto.SystemPrompt,
-		dto.Model,
-		dto.ToolServers,
-		dto.Memory,
-	)
+type ProfilePatchDTO struct {
+	Model        *string  `json:"model,omitempty"`
+	HasMemory    *bool    `json:"has_memory,omitempty"`
+	Description  *string  `json:"description,omitempty"`
+	ToolServers  []string `json:"tool_servers,omitempty"`
+	SystemPrompt *string  `json:"system_prompt,omitempty"`
+}
+
+func profilePatchToDTO(p profile.Patch) ProfilePatchDTO {
+	model := p.Model
+	hasMemory := p.HasMemory
+	description := p.Description
+	toolServers := p.ToolServers
+	systemPrompt := p.SystemPrompt
+	return ProfilePatchDTO{
+		Model:        model,
+		HasMemory:    hasMemory,
+		Description:  description,
+		ToolServers:  toolServers,
+		SystemPrompt: systemPrompt,
+	}
+}
+
+func dtoToProfilePatch(id profile.ID, dto ProfilePatchDTO) profile.Patch {
+	return profile.Patch{
+		ID:           id,
+		Description:  dto.Description,
+		SystemPrompt: dto.SystemPrompt,
+		Model:        dto.Model,
+		ToolServers:  dto.ToolServers,
+		HasMemory:    dto.HasMemory,
+	}
 }
 
 // Memory.
