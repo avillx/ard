@@ -34,7 +34,7 @@ func NewProviderService(
 }
 
 func (s *ProviderService) Run(ctx context.Context) error {
-	if err := s.Reload(); err != nil {
+	if err := s.Reload(ctx); err != nil {
 		s.logger.ErrorContext(ctx, "not loaded", "error", err)
 		// this case is not return cause service can be reloaded
 	}
@@ -42,7 +42,7 @@ func (s *ProviderService) Run(ctx context.Context) error {
 	return nil
 }
 
-func (s *ProviderService) Reload() error {
+func (s *ProviderService) Reload(ctx context.Context) error {
 	providers, err := s.repo.All()
 	if err != nil {
 		return err
@@ -50,7 +50,7 @@ func (s *ProviderService) Reload() error {
 
 	for _, p := range providers {
 		for _, e := range s.loadModels(p) {
-			s.logger.Error("failed to load model",
+			s.logger.ErrorContext(ctx, "failed to load model",
 				"provider", e.Provider,
 				"model", e.ModelName,
 				"error", e.Unwrap(),
@@ -58,7 +58,7 @@ func (s *ProviderService) Reload() error {
 		}
 	}
 
-	s.logger.Info("reloaded")
+	s.logger.InfoContext(ctx, "reloaded")
 
 	return nil
 }

@@ -22,9 +22,6 @@ const (
 	ReposDir     = "repos"
 	ReposDirMode = 0o777
 
-	ConfigDir     = "conf"
-	ConfigDirMode = 0o755
-
 	ModeFilePerm = 0o644
 	ModeDirPerm  = 0o755
 
@@ -98,43 +95,39 @@ type FileStorage interface {
 var _ FileStorage = (*fileStorage)(nil)
 
 type fileStorage struct {
-	rootDir    string
-	root       *os.Root
-	flock      *lockTable
-	readinesCh chan struct{}
+	rootDir string
+	root    *os.Root
+	flock   *lockTable
 }
 
 func NewFileStorage(dir string) *fileStorage {
 	return &fileStorage{
 		// Is dangerous but open root must be runtime operation not in DI
-		root:       nil,
-		rootDir:    dir,
-		flock:      newLockTable(),
-		readinesCh: make(chan struct{}, 1),
+		root:    nil,
+		rootDir: dir,
+		flock:   newLockTable(),
 	}
 }
 
-func (r *fileStorage) AwaitReady(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, InitTimeout)
-	defer cancel()
+func (r *fileStorage) Run(ctx context.Context, readyCh chan struct{}) error {
+	// prevent initializtion on declined context
 	select {
-	case <-r.readinesCh:
 	case <-ctx.Done():
-		return fmt.Errorf("file storage init on %s: %w", r.rootDir, ctx.Err())
+		return nil
+	default:
 	}
-	return nil
-}
 
-func (r *fileStorage) Run(ctx context.Context) error {
+	// init
 	if err := r.initRoot(); err != nil {
-		close(r.readinesCh)
+		close(readyCh)
 		return err
 	}
 	if err := r.seed(); err != nil {
-		close(r.readinesCh)
+		close(readyCh)
 		return err
 	}
-	close(r.readinesCh) // Theoreticly is unsafe but fs is a core of app and restart not assumed at all
+	close(readyCh) // Theoreticly is unsafe but fs is a core of app and restart not assumed at all
+
 	<-ctx.Done()
 	return nil
 }

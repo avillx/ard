@@ -28,6 +28,7 @@ func main() {
 	ctx := context.Background()
 	if err := run(ctx); err != nil {
 		slog.Error("run error", "error", err) //nolint: sloglint // app can die before logging configured
+		os.Exit(1)
 	}
 }
 

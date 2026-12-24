@@ -2,20 +2,12 @@ package files
 
 import (
 	"ard/internal/activity"
-	"ard/internal/sentinel"
-	"bytes"
-	"context"
 	"path/filepath"
 	"sync"
-
-	"github.com/fsnotify/fsnotify"
-	toml "github.com/pelletier/go-toml/v2"
 )
 
-const (
-	ActivityConfigFileName          = "activity.toml"
-	ActivityConfigFileMode FileMode = 0o755
-	activityConfigDoc      string   = `# Activity config
+const activityConfigDoc string = //
+`# Activity config
 
 # LLM called periodically to summarize a session segment and log it to activity.
 # [activity]
@@ -34,6 +26,10 @@ const (
 
 # Do not touch this comment!
 # After edit, ensure file consistency and comment integrity`
+
+const (
+	ActivityConfigFileName          = "activity.toml"
+	ActivityConfigFileMode FileMode = 0o755
 )
 
 var ActivityConfigFilePath = filepath.Join( //nolint: gochecknoglobals // os safe path
@@ -41,17 +37,26 @@ var ActivityConfigFilePath = filepath.Join( //nolint: gochecknoglobals // os saf
 	ActivityConfigFileName,
 )
 
+type ActivityConfigDTO struct {
+	Activity activity.Config `toml:"activity,omitempty"`
+}
+
 var _ activity.ConfigRepo = (*ActivityConfigFile)(nil)
 
 type ActivityConfigFile struct {
-	storage FileStorage
+	*ConfigFile[ActivityConfigDTO]
 
 	mu sync.Mutex
 }
 
 func NewActivityConfigFile(storage FileStorage) *ActivityConfigFile {
 	return &ActivityConfigFile{
-		storage: storage,
+		ConfigFile: NewConfigFile[ActivityConfigDTO](
+			storage,
+			ActivityConfigFilePath,
+			activityConfigDoc,
+			ActivityConfigFileMode,
+		),
 	}
 }
 
@@ -59,49 +64,17 @@ func (r *ActivityConfigFile) Save(cfg activity.Config) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	data, err := toml.Marshal(ActivityConfigDTO{Activity: cfg})
-	if err != nil {
-		return err
-	}
-
-	// with doc
-	data = bytes.Join(
-		[][]byte{[]byte(activityConfigDoc), data},
-		[]byte("\n\n"),
-	)
-
-	return r.storage.WriteFile(ActivityConfigFilePath, data, ModeFilePerm)
+	return r.SaveConfig(ActivityConfigDTO{Activity: cfg})
 }
 
 func (r *ActivityConfigFile) Load() (activity.Config, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	data, err := r.storage.ReadFile(ActivityConfigFilePath)
+	cfg, err := r.LoadConfig()
 	if err != nil {
 		return activity.Config{}, err
 	}
 
-	var dto *ActivityConfigDTO
-	if err := toml.Unmarshal(data, &dto); err != nil {
-		return activity.Config{}, err
-	}
-
-	if dto != nil {
-		return dto.Activity, nil
-	}
-
-	return activity.Config{}, nil
-}
-
-type ActivityConfigDTO struct {
-	Activity activity.Config `toml:"activity,omitempty"`
-}
-
-func NewActivityReloader(
-	activitySvc *activity.Service,
-) sentinel.Action {
-	return func(_ context.Context, _ fsnotify.Event) error {
-		return activitySvc.Reload()
-	}
+	return cfg.Activity, nil
 }

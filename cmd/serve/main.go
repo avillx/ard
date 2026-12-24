@@ -37,6 +37,7 @@ func main() {
 	ctx := context.Background()
 	if err := Run(ctx, os.Environ()); err != nil {
 		slog.Error("run error", "error", err) //nolint: sloglint // app can die before logging configured
+		os.Exit(1)
 	}
 }
 
@@ -67,21 +68,21 @@ func Run(ctx context.Context, envs []string) error {
 	secretSvc := secrets.New(secretsRepo, []secrets.Subscriber{secretReplacer}, logger)
 	openaiFactory := openai.NewFactory(secretSvc)
 	modelsSvc := model.NewService(openaiFactory)
-	providerFiles := files.NewModelsConfigFile(fileStorage)
-	providerSvc := model.NewProviderService(modelsSvc, providerFiles, logger)
-	profilesRepo := files.NewProfileConfigFile(fileStorage)
+	providerConfigFile := files.NewModelsConfigFile(fileStorage)
+	providerSvc := model.NewProviderService(modelsSvc, providerConfigFile, logger)
+	profilesConfigFile := files.NewProfileConfigFile(fileStorage)
 	toolSvc := tools.NewService()
-	profileSvc := profile.NewService(toolSvc, modelsSvc, profilesRepo, logger)
+	profileSvc := profile.NewService(toolSvc, modelsSvc, profilesConfigFile, logger)
 	idGen := uuid.NewGenerator()
 	sessFiles := files.NewSessionFiles(fileStorage)
 	sessSvc := session.NewService(sessFiles, idGen, profileSvc, profileSvc, logger)
 	sessionsCleaner := session.NewSessionsCleaner(sessFiles, cfg.SessRetention.Value, cron.NewCron, logger)
-	mcpRepo := files.NewMCPConfigFile(fileStorage)
-	mcpSvc := mcp.NewService(toolSvc, mcpRepo, files.NewTMPFileSaver(fileStorage), logger)
-	activityConfigRepo := files.NewActivityConfigFile(fileStorage)
+	mcpConfigFile := files.NewMCPConfigFile(fileStorage)
+	mcpSvc := mcp.NewService(toolSvc, mcpConfigFile, files.NewTMPFileSaver(fileStorage), logger)
+	activityConfigFile := files.NewActivityConfigFile(fileStorage)
 	activityLogFiles := files.NewActivityLogFiles(fileStorage)
 	activityAgregator := activity.NewAggregator(activityLogFiles, logger)
-	activitySvc := activity.NewService(activityAgregator, modelsSvc, activityConfigRepo, logger)
+	activitySvc := activity.NewService(activityAgregator, modelsSvc, activityConfigFile, logger)
 	todoStorage := todo.NewInMemoryStore()
 	todoSvc := todo.NewService(todoStorage)
 	memoryFiles := files.NewMemoryFiles(fileStorage, logger)
@@ -92,7 +93,8 @@ func Run(ctx context.Context, envs []string) error {
 		activitySvc, agentHooks, logger)
 	chatDispatcher := chat.NewDispatcher(chatSvc)
 	executor := task.NewExecutor(sessSvc, chatSvc, logger)
-	taskSvc := task.NewService(files.NewTaskConfigFile(fileStorage), executor,
+	taskConfigFile := files.NewTaskConfigFile(fileStorage)
+	taskSvc := task.NewService(taskConfigFile, executor,
 		cron.NewCron, profileSvc, profileSvc, logger)
 	fsToolSrv := tools.NewFileSystemToolServer(fileStorage)
 	todoToolServer := tools.NewTodoToolServer(todoSvc)
@@ -110,12 +112,12 @@ func Run(ctx context.Context, envs []string) error {
 		sentinel.WithWatch(files.TMPDir, files.NewTMPDetector(tmpFiles)))
 	cfgsDirPath := filepath.Join(cfg.Datapath.Value, files.ConfigDir)
 	cfgSent := sentinel.New(cfgsDirPath, logger,
-		sentinel.WithWatch(files.MCPConfigFileName, files.NewMCPReloader(mcpSvc)),
-		sentinel.WithWatch(files.ActivityConfigFileName, files.NewActivityReloader(activitySvc)),
-		sentinel.WithWatch(files.ModelsConfigFileName, files.NewModelsReloader(providerSvc)),
-		sentinel.WithWatch(files.SecretsConfigFileName, files.NewSecretsReloader(secretSvc)),
-		sentinel.WithWatch(files.TasksConfigFileName, files.NewTasksReloader(taskSvc)),
-		sentinel.WithWatch(files.ProfileConfigFileName, files.NewProfilesReloader(profileSvc)))
+		sentinel.WithWatch(files.MCPConfigFileName, mcpConfigFile.ReloaderFor(mcpSvc)),
+		sentinel.WithWatch(files.ActivityConfigFileName, activityConfigFile.ReloaderFor(activitySvc)),
+		sentinel.WithWatch(files.ModelsConfigFileName, providerConfigFile.ReloaderFor(providerSvc)),
+		sentinel.WithWatch(files.SecretsConfigFileName, secretsRepo.ReloaderFor(secretSvc)),
+		sentinel.WithWatch(files.TasksConfigFileName, taskConfigFile.ReloaderFor(taskSvc)),
+		sentinel.WithWatch(files.ProfileConfigFileName, profilesConfigFile.ReloaderFor(profileSvc)))
 	httpHandler := api.NewHTTPHandler(logger, idGen, taskSvc,
 		chatDispatcher, sessSvc, mcpSvc, providerSvc, activitySvc,
 		profileSvc, memoryFiles, memoryFiles, activityLogFiles)
@@ -124,10 +126,9 @@ func Run(ctx context.Context, envs []string) error {
 	// App Run
 	g, ctx := errgroup.WithContext(ctx)
 	{
-		g.Go(runWithCtx(ctx, fileStorage.Run))
-		if err := fileStorage.AwaitReady(ctx); err != nil {
-			return err
-		}
+		readyCh := make(chan struct{})
+		g.Go(func() error { return fileStorage.Run(ctx, readyCh) })
+		<-readyCh
 	}
 	{
 		g.Go(runWithCtx(ctx, maintainedLogFile.Run))

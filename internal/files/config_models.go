@@ -2,20 +2,12 @@ package files
 
 import (
 	"ard/internal/model"
-	"ard/internal/sentinel"
-	"bytes"
-	"context"
 	"path/filepath"
 	"sync"
-
-	"github.com/fsnotify/fsnotify"
-	toml "github.com/pelletier/go-toml/v2"
 )
 
-const (
-	ModelsConfigFileName          = "models.toml"
-	ModelsConfigFileMode FileMode = 0o755
-	modelsConfigDoc               = `# Models config file
+const modelsConfigDoc = //
+`# Models config file
 # LLM models available for agents
 
 # Unique provider ID
@@ -53,6 +45,10 @@ const (
 
 # Do not touch this comment!
 # After edit, ensure file consistency and comment integrity`
+
+const (
+	ModelsConfigFileName          = "models.toml"
+	ModelsConfigFileMode FileMode = 0o755
 )
 
 var ModelsConfigFilePath = filepath.Join( //nolint: gochecknoglobals // os safe path
@@ -72,13 +68,20 @@ type providerDTO struct {
 }
 
 type ModelsConfigFile struct {
-	storage FileStorage
+	*ConfigFile[modelsConfigDTO]
 
 	mu sync.RWMutex
 }
 
 func NewModelsConfigFile(storage FileStorage) *ModelsConfigFile {
-	return &ModelsConfigFile{storage: storage}
+	return &ModelsConfigFile{
+		ConfigFile: NewConfigFile[modelsConfigDTO](
+			storage,
+			ModelsConfigFilePath,
+			modelsConfigDoc,
+			ModelsConfigFileMode,
+		),
+	}
 }
 
 func (f *ModelsConfigFile) All() ([]model.ProviderConfig, error) {
@@ -87,7 +90,7 @@ func (f *ModelsConfigFile) All() ([]model.ProviderConfig, error) {
 
 	provConfs := []model.ProviderConfig{}
 
-	cfg, err := f.loadConfig()
+	cfg, err := f.LoadConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +112,7 @@ func (f *ModelsConfigFile) Get(id model.ProviderID) (model.ProviderConfig, error
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 
-	cfg, err := f.loadConfig()
+	cfg, err := f.LoadConfig()
 	if err != nil {
 		return model.ProviderConfig{}, err
 	}
@@ -132,7 +135,7 @@ func (f *ModelsConfigFile) Save(cfg model.ProviderConfig) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	cfgDTO, err := f.loadConfig()
+	cfgDTO, err := f.LoadConfig()
 	if err != nil {
 		return err
 	}
@@ -144,55 +147,19 @@ func (f *ModelsConfigFile) Save(cfg model.ProviderConfig) error {
 		Models:       cfg.Models,
 	}
 
-	return f.saveConfig(cfgDTO)
+	return f.SaveConfig(cfgDTO)
 }
 
 func (f *ModelsConfigFile) Delete(id model.ProviderID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	cfg, err := f.loadConfig()
+	cfg, err := f.LoadConfig()
 	if err != nil {
 		return err
 	}
 
 	delete(cfg, id)
 
-	return f.saveConfig(cfg)
-}
-
-func (f *ModelsConfigFile) loadConfig() (modelsConfigDTO, error) {
-	var dto modelsConfigDTO
-
-	data, err := f.storage.ReadFile(ModelsConfigFilePath)
-	if err != nil {
-		// TODO: create place holder if not exist
-		return dto, err
-	}
-
-	if err := toml.Unmarshal(data, &dto); err != nil {
-		return dto, err
-	}
-
-	return dto, nil
-}
-
-func (f *ModelsConfigFile) saveConfig(dto modelsConfigDTO) error {
-	data, err := toml.Marshal(dto)
-	if err != nil {
-		return err
-	}
-
-	dataWithDoc := bytes.Join(
-		[][]byte{[]byte(modelsConfigDoc), data},
-		[]byte("\n\n"),
-	)
-
-	return f.storage.WriteFile(ModelsConfigFilePath, dataWithDoc, ModeFilePerm)
-}
-
-func NewModelsReloader(modelsSvc *model.ProviderService) sentinel.Action {
-	return func(_ context.Context, _ fsnotify.Event) error {
-		return modelsSvc.Reload()
-	}
+	return f.SaveConfig(cfg)
 }

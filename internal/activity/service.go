@@ -40,7 +40,7 @@ func NewService(
 }
 
 func (s *Service) Run(ctx context.Context) error {
-	if err := s.Reload(); err != nil {
+	if err := s.Reload(ctx); err != nil {
 		s.logger.ErrorContext(ctx, "service is not loaded", "error", err)
 		// this case is not return cause service can be reloaded
 	}
@@ -56,7 +56,7 @@ func (s *Service) Commit(sessID session.ID, msgs []agent.Message) {
 	s.aggregator.Aggregate(sessID, msgs)
 }
 
-func (s *Service) Reload() error {
+func (s *Service) Reload(_ context.Context) error {
 	cfg, err := s.cfgRepo.Load()
 	if err != nil {
 		return err

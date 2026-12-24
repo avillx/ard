@@ -95,7 +95,7 @@ func TestService_ReloadErrorKeepsConfig(t *testing.T) {
 
 	env.cfgRepo.failLoad(errors.New("broken config"))
 
-	if err := env.svc.Reload(); err == nil {
+	if err := env.svc.Reload(context.TODO()); err == nil {
 		t.Fatal("expected Reload to fail")
 	}
 
@@ -119,7 +119,7 @@ func TestService_ReloadUnknownModelKeepsConfig(t *testing.T) {
 		ModelName: "unknown-model",
 	})
 
-	if err := env.svc.Reload(); !errors.Is(err, model.ErrModelNotExist) {
+	if err := env.svc.Reload(context.TODO()); !errors.Is(err, model.ErrModelNotExist) {
 		t.Fatalf("Reload() error = %v, want %v", err, model.ErrModelNotExist)
 	}
 
@@ -141,7 +141,7 @@ func TestService_ReloadAppliesNewInterval(t *testing.T) {
 		ModelName: otherModelName,
 	})
 
-	if err := env.svc.Reload(); err != nil {
+	if err := env.svc.Reload(context.TODO()); err != nil {
 		t.Fatalf("Reload() error = %v", err)
 	}
 
@@ -177,7 +177,7 @@ func TestService_SaveConfigAppliesOnlyOnReload(t *testing.T) {
 		t.Fatalf("stored config = %+v, want %+v", stored, saved)
 	}
 
-	if err := env.svc.Reload(); err != nil {
+	if err := env.svc.Reload(context.TODO()); err != nil {
 		t.Fatalf("Reload() error = %v", err)
 	}
 
@@ -300,7 +300,7 @@ func TestService_CommitAfterEnable(t *testing.T) {
 			Interval:  1,
 			ModelName: testModelName,
 		})
-		if err := env.svc.Reload(); err != nil {
+		if err := env.svc.Reload(context.TODO()); err != nil {
 			t.Fatalf("Reload() error = %v", err)
 		}
 
