@@ -50,19 +50,25 @@ func (c *stubProfileChecker) IsExist(profile.ID) (bool, error) {
 	return c.exists, nil
 }
 
+var _ profile.SourceOfTruth = (*stubProfileChecker)(nil)
+
+func (c *stubProfileChecker) AttachSyncer(syncer profile.Syncer) {
+}
+
 func newTestService(
 	repo session.SessionsRepo,
 	uuid session.UUIDGenerator,
 	checker profile.ExistChecker,
+	srcTrth profile.SourceOfTruth,
 ) *session.Service {
-	return session.NewService(repo, uuid, checker, slog.New(slog.DiscardHandler))
+	return session.NewService(repo, uuid, checker, srcTrth, slog.New(slog.DiscardHandler))
 }
 
 func TestCreate_UnknownProfileReturnsErr(t *testing.T) {
 	repo := &recordingSessionsRepo{}
 	uuid := &stubUUIDGenerator{id: "generated"}
 	checker := &stubProfileChecker{exists: false}
-	service := newTestService(repo, uuid, checker)
+	service := newTestService(repo, uuid, checker, checker)
 
 	_, err := service.Create(testProfileID, "")
 	if !errors.Is(err, profile.ErrProfileIsNotExist) {
@@ -79,7 +85,7 @@ func TestCreate_PropagatesProfileCheckerError(t *testing.T) {
 	repo := &recordingSessionsRepo{}
 	uuid := &stubUUIDGenerator{id: "generated"}
 	checker := &stubProfileChecker{isExistErr: checkerErr}
-	service := newTestService(repo, uuid, checker)
+	service := newTestService(repo, uuid, checker, checker)
 
 	_, err := service.Create(testProfileID, "")
 	if !errors.Is(err, checkerErr) {
@@ -96,7 +102,7 @@ func TestCreate_ExistingProfileSavesSessionWithInstruction(t *testing.T) {
 	repo := &recordingSessionsRepo{}
 	uuid := &stubUUIDGenerator{id: "generated"}
 	checker := &stubProfileChecker{exists: true}
-	service := newTestService(repo, uuid, checker)
+	service := newTestService(repo, uuid, checker, checker)
 
 	id, err := service.Create(testProfileID, instruction)
 	if err != nil {
@@ -130,7 +136,7 @@ func TestCreate_ExistingProfileWithoutInstructionStoresNoExtras(t *testing.T) {
 	repo := &recordingSessionsRepo{}
 	uuid := &stubUUIDGenerator{id: "generated"}
 	checker := &stubProfileChecker{exists: true}
-	service := newTestService(repo, uuid, checker)
+	service := newTestService(repo, uuid, checker, checker)
 
 	if _, err := service.Create(testProfileID, ""); err != nil {
 		t.Fatalf("unexpected error: %v", err)

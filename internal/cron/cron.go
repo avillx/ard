@@ -13,6 +13,11 @@ type RobfigCron struct {
 	schedule   robcron.Schedule
 }
 
+var _ agent.CronFactory = NewCron
+
+// NewCron is wraps NewRobfigCron for an implementaion of agent.Cronfactory.
+func NewCron(expression string) (agent.Cron, error) { return NewRobfigCron(expression) }
+
 func NewRobfigCron(expr string) (*RobfigCron, error) {
 	parser := robcron.NewParser(
 		robcron.Minute |

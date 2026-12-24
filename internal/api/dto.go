@@ -157,7 +157,6 @@ func sessHeaderToDTO(header session.Header) HeaderDTO {
 	}
 }
 
-// Profiles.
 type ProfileDTO struct {
 	ID           string   `json:"id"`
 	Model        string   `json:"model,omitempty"`

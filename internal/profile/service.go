@@ -56,9 +56,14 @@ type Origin interface {
 	Get(ID) (Profile, error)
 }
 
+type SourceOfTruth interface {
+	AttachSyncer(syncer Syncer)
+}
+
 var (
-	_ ExistChecker = (*Service)(nil)
-	_ Origin       = (*Service)(nil)
+	_ ExistChecker  = (*Service)(nil)
+	_ Origin        = (*Service)(nil)
+	_ SourceOfTruth = (*Service)(nil)
 )
 
 type Service struct {

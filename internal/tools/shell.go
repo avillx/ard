@@ -18,6 +18,8 @@ import (
 const defaultTimeout = 30 * time.Second
 
 const (
+	ShellToolServerName = "shell"
+
 	// edge timeout of the shell tool, set in runtime.
 	shellToolTimeout = 15 * time.Minute
 	// how long to wait for the child to exit after the process group kill.

@@ -3,7 +3,6 @@ package main
 
 import (
 	"ard/internal/activity"
-	"ard/internal/agent"
 	"ard/internal/api"
 	"ard/internal/chat"
 	"ard/internal/config"
@@ -24,23 +23,14 @@ import (
 	"ard/internal/tools"
 	"ard/internal/uuid"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"os"
 	"os/signal"
-	"path"
 	"path/filepath"
 	"syscall"
-	"time"
 
 	"golang.org/x/sync/errgroup"
-)
-
-const (
-	ShutdownTimeoutDuration = 10 * time.Second
-	ReadRequestTimeout      = 1 * time.Second
 )
 
 func main() {
@@ -52,11 +42,7 @@ func main() {
 
 //nolint:funlen // Is a long explicit DI
 func Run(ctx context.Context, envs []string) error {
-	ctx, stop := signal.NotifyContext(
-		ctx,
-		os.Interrupt,
-		syscall.SIGTERM,
-	)
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	// Parse Config
@@ -72,7 +58,7 @@ func Run(ctx context.Context, envs []string) error {
 
 	// App DI
 	fileStorage := files.NewFileStorage(cfg.Datapath.Value)
-	maintainedLogFile := logging.NewMaintainedLogFile(fileStorage, int(cfg.MaxLogLines.Value), cronFactory, logger)
+	maintainedLogFile := logging.NewMaintainedLogFile(fileStorage, int(cfg.MaxLogLines.Value), cron.NewCron, logger)
 	logger = slog.New(logging.WithAgentLog(
 		logger.Handler(), maintainedLogFile))
 	tmpFiles := files.NewTemporaryFiles(fileStorage, logger)
@@ -88,9 +74,8 @@ func Run(ctx context.Context, envs []string) error {
 	profileSvc := profile.NewService(toolSvc, modelsSvc, profilesRepo, logger)
 	idGen := uuid.NewGenerator()
 	sessFiles := files.NewSessionFiles(fileStorage)
-	sessSvc := session.NewService(sessFiles, idGen, profileSvc, logger)
-	profileSvc.AttachSyncer(sessSvc)
-	sessionsCleaner := session.NewSessionsCleaner(sessFiles, cfg.SessRetention.Value, cronFactory, logger)
+	sessSvc := session.NewService(sessFiles, idGen, profileSvc, profileSvc, logger)
+	sessionsCleaner := session.NewSessionsCleaner(sessFiles, cfg.SessRetention.Value, cron.NewCron, logger)
 	mcpRepo := files.NewMCPConfigFile(fileStorage)
 	mcpSvc := mcp.NewService(toolSvc, mcpRepo, files.NewTMPFileSaver(fileStorage), logger)
 	activityConfigRepo := files.NewActivityConfigFile(fileStorage)
@@ -108,9 +93,8 @@ func Run(ctx context.Context, envs []string) error {
 	chatDispatcher := chat.NewDispatcher(chatSvc)
 	executor := task.NewExecutor(sessSvc, chatSvc, logger)
 	taskSvc := task.NewService(files.NewTaskConfigFile(fileStorage), executor,
-		cronFactory, profileSvc, logger)
-	profileSvc.AttachSyncer(taskSvc)
-	fsToolSrv := tools.NewFileSystemToolServer(fileStorage, []string{path.Join("sessions", "**.jsonl")})
+		cron.NewCron, profileSvc, profileSvc, logger)
+	fsToolSrv := tools.NewFileSystemToolServer(fileStorage)
 	todoToolServer := tools.NewTodoToolServer(todoSvc)
 	subAgentSvc := subagent.NewService(chatDispatcher, sessSvc, todoToolServer,
 		todoSvc, profileSvc, []string{tools.CallAgentToolServerName},
@@ -118,10 +102,10 @@ func Run(ctx context.Context, envs []string) error {
 	callAgentTS := tools.NewCallAgentToolServer(subAgentSvc, profileSvc, logger)
 	shellTS := tools.NewShellToolServer(cfg.Datapath.Value,
 		secretSvc, cfg.AgentShell.Value, cfg.AgentShellAttributes.Value)
-	tools.MustConnect(toolSvc, "filesystem", fsToolSrv)
+	tools.MustConnect(toolSvc, tools.FileSystemToolServerName, fsToolSrv)
 	tools.MustConnect(toolSvc, tools.TODOToolServerName, todoToolServer)
 	tools.MustConnect(toolSvc, tools.CallAgentToolServerName, callAgentTS)
-	tools.MustConnect(toolSvc, "shell", shellTS)
+	tools.MustConnect(toolSvc, tools.ShellToolServerName, shellTS)
 	tmpSent := sentinel.New(cfg.Datapath.Value, logger,
 		sentinel.WithWatch(files.TMPDir, files.NewTMPDetector(tmpFiles)))
 	cfgsDirPath := filepath.Join(cfg.Datapath.Value, files.ConfigDir)
@@ -131,65 +115,45 @@ func Run(ctx context.Context, envs []string) error {
 		sentinel.WithWatch(files.ModelsConfigFileName, files.NewModelsReloader(providerSvc)),
 		sentinel.WithWatch(files.SecretsConfigFileName, files.NewSecretsReloader(secretSvc)),
 		sentinel.WithWatch(files.TasksConfigFileName, files.NewTasksReloader(taskSvc)),
-		sentinel.WithWatch(files.ProfileConfigFileName, files.NewProfilesReloader(profileSvc)),
-	)
-
+		sentinel.WithWatch(files.ProfileConfigFileName, files.NewProfilesReloader(profileSvc)))
 	httpHandler := api.NewHTTPHandler(logger, idGen, taskSvc,
 		chatDispatcher, sessSvc, mcpSvc, providerSvc, activitySvc,
 		profileSvc, memoryFiles, memoryFiles, activityLogFiles)
+	httpServer := api.NewServer(httpHandler, int(cfg.Port.Value), logger)
 
-	httpServer := http.Server{
-		Addr:              fmt.Sprintf(":%d", cfg.Port.Value),
-		Handler:           httpHandler,
-		ReadHeaderTimeout: ReadRequestTimeout,
-		ReadTimeout:       ReadRequestTimeout,
-	}
-
-	// Run service
+	// App Run
 	g, ctx := errgroup.WithContext(ctx)
-	g.Go(func() error {
-		return fileStorage.Run(ctx)
-	})
-	if err := fileStorage.AwaitReady(ctx); err != nil {
-		return err
-	}
-
-	runServices(ctx, g, maintainedLogFile, tmpFiles, secretSvc,
-		providerSvc, mcpSvc, activitySvc, taskSvc, sessionsCleaner,
-		tmpSent, cfgSent, profileSvc)
-
-	g.Go(func() error {
-		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	{
+		g.Go(runWithCtx(ctx, fileStorage.Run))
+		if err := fileStorage.AwaitReady(ctx); err != nil {
 			return err
 		}
-		stop()
-		return nil
-	})
+	}
+	{
+		g.Go(runWithCtx(ctx, maintainedLogFile.Run))
+		g.Go(runWithCtx(ctx, tmpFiles.Run))
+		g.Go(runWithCtx(ctx, secretSvc.Run))
+		g.Go(runWithCtx(ctx, providerSvc.Run))
+		g.Go(runWithCtx(ctx, mcpSvc.Run))
+		g.Go(runWithCtx(ctx, activitySvc.Run))
+		g.Go(runWithCtx(ctx, taskSvc.Run))
+		g.Go(runWithCtx(ctx, sessionsCleaner.Run))
+		g.Go(runWithCtx(ctx, tmpSent.Run))
+		g.Go(runWithCtx(ctx, cfgSent.Run))
+		g.Go(runWithCtx(ctx, profileSvc.Run))
+	}
+	{
+		g.Go(runWithCtx(ctx, httpServer.Run))
+	}
+
 	logger.WarnContext(ctx, "system is running", "config", cfg)
-	if err := g.Wait(); err != nil {
-		logger.Error("system", "error", err) //nolint: sloglint // context drops when at least one goroutine dies
-	}
-
-	// shutting down
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), ShutdownTimeoutDuration)
-	defer cancel()
-	logger.WarnContext(shutdownCtx, "system shutdown")
-	return httpServer.Shutdown(shutdownCtx)
+	return g.Wait()
 }
 
-func cronFactory(expression string) (agent.Cron, error) { return cron.NewRobfigCron(expression) }
-
-type Runnable interface {
-	Run(context.Context) error
-}
-
-func runServices(ctx context.Context, errgrp *errgroup.Group, runnable ...Runnable) {
-	select {
-	case <-ctx.Done():
-		return
-	default:
-	}
-	for _, r := range runnable {
-		errgrp.Go(func() error { return r.Run(ctx) })
+// runWithCtx wrap given function to run with injected context.
+// Assumed to use it for wrap service.Run functions for errorgroup Go func.
+func runWithCtx(ctx context.Context, f func(context.Context) error) func() error {
+	return func() error {
+		return f(ctx)
 	}
 }

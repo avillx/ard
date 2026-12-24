@@ -88,6 +88,11 @@ type stubProfileChecker struct {
 	err    error
 }
 
+var _ profile.SourceOfTruth = (*stubProfileChecker)(nil)
+
+func (c stubProfileChecker) AttachSyncer(syncer profile.Syncer) {
+}
+
 func (c stubProfileChecker) IsExist(profile.ID) (bool, error) {
 	return c.exists, c.err
 }
@@ -159,10 +164,13 @@ func newTestService(
 		todoToolServer = &stubTodoToolServer{}
 	}
 
+	profileChecker := stubProfileChecker{exists: true}
+
 	sessService := session.NewService(
 		repo,
 		stubUUID{id: "session-1"},
-		stubProfileChecker{exists: true},
+		profileChecker,
+		profileChecker,
 		slog.New(slog.DiscardHandler),
 	)
 

@@ -37,9 +37,10 @@ func NewService(
 	executor Executor,
 	cronFactory agent.CronFactory,
 	profileExistChecker profile.ExistChecker,
+	profileSourceOfTruth profile.SourceOfTruth,
 	logger *slog.Logger,
 ) *Service {
-	return &Service{
+	svc := &Service{
 		repo:                repo,
 		runtimes:            map[string]*taskRuntime{},
 		cronFactory:         cronFactory,
@@ -47,6 +48,8 @@ func NewService(
 		profileExistChecker: profileExistChecker,
 		logger:              logger.WithGroup("tasks"),
 	}
+	profileSourceOfTruth.AttachSyncer(svc)
+	return svc
 }
 
 func (s *Service) Run(ctx context.Context) error {

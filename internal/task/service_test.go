@@ -227,7 +227,7 @@ func newService(
 		t.Fatalf("profile service reload error = %v", err)
 	}
 
-	return task.NewService(repo, exec, cronFactory, profileSvc, slog.New(slog.DiscardHandler))
+	return task.NewService(repo, exec, cronFactory, profileSvc, profileSvc, slog.New(slog.DiscardHandler))
 }
 
 // runService keeps the service running until the test ends, since tasks are executed by Run.

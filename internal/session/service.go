@@ -31,14 +31,17 @@ func NewService(
 	repo SessionsRepo,
 	uuid UUIDGenerator,
 	profileExistChecker profile.ExistChecker,
+	profileSourceOfTruth profile.SourceOfTruth,
 	logger *slog.Logger,
 ) *Service {
-	return &Service{
+	svc := &Service{
 		repo:                repo,
 		uuid:                uuid,
 		profileExistChecker: profileExistChecker,
 		logger:              logger.WithGroup("sessions"),
 	}
+	profileSourceOfTruth.AttachSyncer(svc)
+	return svc
 }
 
 func (s *Service) Create(profileID profile.ID, instruction string) (ID, error) {
@@ -109,10 +112,10 @@ func (s *Service) Header(sessID ID) (Header, error) {
 
 var _ profile.Syncer = (*Service)(nil)
 
-// ProfileSyncerName implement profile.Syncer
+// ProfileSyncerName implement profile.Syncer.
 func (s *Service) ProfileSyncerName() string { return "sessions" }
 
-// ProfileSyncerName implement profile.Syncer
+// DeleteProfile implement profile.Syncer.
 func (s *Service) DeleteProfile(profileID profile.ID) error {
 	headers, err := s.repo.Headers()
 	if err != nil {

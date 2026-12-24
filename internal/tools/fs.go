@@ -8,9 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 
 	"github.com/bmatcuk/doublestar/v4"
 )
+
+const FileSystemToolServerName = "filesystem"
 
 type FileSystemToolServer struct {
 	*BuildInToolServer
@@ -18,7 +21,9 @@ type FileSystemToolServer struct {
 	storage files.FileStorage
 }
 
-func NewFileSystemToolServer(storage files.FileStorage, skipPatterns []string) *FileSystemToolServer {
+func NewFileSystemToolServer(storage files.FileStorage) *FileSystemToolServer {
+	skipPatterns := []string{path.Join("sessions", "**.jsonl")}
+
 	// validate skip patterns
 	for _, p := range skipPatterns {
 		if !doublestar.ValidatePattern(p) {
