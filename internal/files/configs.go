@@ -42,6 +42,7 @@ func NewConfigFile[T any](
 func (f *ConfigFile[T]) SaveConfig(configData T) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
 	data, err := toml.Marshal(configData)
 	if err != nil {
 		return err

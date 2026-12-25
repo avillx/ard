@@ -34,6 +34,10 @@ func NewSessionFiles(storage *Storage) *SessionFiles {
 }
 
 func (r *SessionFiles) Session(sessionID session.ID) (session.Session, error) {
+	// For prevent access by agent
+	tryChmod(r.storage.Root(), SessionsDir, SessionsDirMode)
+	defer tryChmod(r.storage.Root(), SessionsDir, ModeNoAccess)
+
 	sessionFilePath := resolveSessionPath(sessionID)
 
 	data, err := r.storage.Root().ReadFile(sessionFilePath)
@@ -48,6 +52,10 @@ func (r *SessionFiles) Session(sessionID session.ID) (session.Session, error) {
 }
 
 func (r *SessionFiles) Save(s session.Session) error {
+	// For prevent access by agent
+	tryChmod(r.storage.Root(), SessionsDir, SessionsDirMode)
+	defer tryChmod(r.storage.Root(), SessionsDir, ModeNoAccess)
+
 	data, err := marshalSession(s)
 	if err != nil {
 		return err
@@ -62,6 +70,10 @@ func (r *SessionFiles) Save(s session.Session) error {
 }
 
 func (r *SessionFiles) Delete(sessionID session.ID) error {
+	// For prevent access by agent
+	tryChmod(r.storage.Root(), SessionsDir, SessionsDirMode)
+	defer tryChmod(r.storage.Root(), SessionsDir, ModeNoAccess)
+
 	sessionFilePath := resolveSessionPath(sessionID)
 
 	err := r.storage.Root().Remove(sessionFilePath)
@@ -73,6 +85,10 @@ func (r *SessionFiles) Delete(sessionID session.ID) error {
 }
 
 func (r *SessionFiles) Headers() ([]session.Header, error) {
+	// For prevent access by agent
+	tryChmod(r.storage.Root(), SessionsDir, SessionsDirMode)
+	defer tryChmod(r.storage.Root(), SessionsDir, ModeNoAccess)
+
 	files, err := fs.ReadDir(r.storage.Root().FS(), SessionsDir)
 	if err != nil {
 		// if session folder is not exist well it nil count of headers

@@ -3,6 +3,7 @@ package files
 import (
 	"ard/internal/chat"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -52,7 +53,6 @@ func (f *SkillFiles) Skills() (map[string]string, error) {
 
 func (f *SkillFiles) loadSkills(p string) (map[string]string, error) {
 	type skillFrontmatterDTO struct {
-		ID          string `yaml:"name"                  toml:"name"`
 		Description string `yaml:"description,omitempty" toml:"description,omitempty"`
 	}
 
@@ -69,11 +69,6 @@ func (f *SkillFiles) loadSkills(p string) (map[string]string, error) {
 	walkDirFunc := func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			f.logger.Error("walking dir", "path", p, "error", err)
-			return nil
-		}
-
-		// skip when entry is empty
-		if d == nil {
 			return nil
 		}
 
@@ -97,6 +92,7 @@ func (f *SkillFiles) loadSkills(p string) (map[string]string, error) {
 		dto, err := resolveFrontmatter[skillFrontmatterDTO](data)
 		if err != nil {
 			f.logger.Error("frontmatter parsing", "path", p, "error", err)
+			skillIndex[p] = fmt.Sprintf("SKILL.md found. Frontmatter is broken")
 			return nil
 		}
 

@@ -26,6 +26,8 @@ const (
 	ModeFilePerm = 0o644
 	ModeFileRX   = 0o555
 	ModeDirPerm  = 0o755
+	// ModeNoAccess mode for prevent agent access. Assumed chmod in before service usage.
+	ModeNoAccess = 0o077
 
 	InitTimeout = 10 * time.Second
 )
@@ -87,7 +89,7 @@ func seed(r *os.Root) error {
 		ReposDir:    ReposDirMode,
 		ConfigDir:   ConfigDirMode,
 		SkillsDir:   SkillsDirMode,
-		SessionsDir: SessionsDirMode,
+		SessionsDir: ModeNoAccess,
 		TMPDir:      TMPDirMode,
 	}
 
@@ -102,7 +104,7 @@ func seed(r *os.Root) error {
 		newFileSingature(ActivityConfigFilePath, activityConfigDoc, ActivityConfigFileMode),
 		newFileSingature(MCPConfigFilePath, mcpConfigDoc, MCPConfigFileMode),
 		newFileSingature(ModelsConfigFilePath, modelsConfigDoc, ModelsConfigFileMode),
-		newFileSingature(ProfileConfigFilePath, profileConfigDoc, ProfileConfigFileMode),
+		newFileSingature(ProfileConfigFilePath, profileConfigDoc, ModeNoAccess),
 		newFileSingature(TasksConfigFilePath, taskConfigDoc, TasksConfigFileMode),
 	}
 
@@ -252,4 +254,8 @@ func recursiveChmod(r *os.Root, filemode fs.FileMode) error {
 
 		return r.Chmod(p, filemode)
 	})
+}
+
+func tryChmod(r *os.Root, p string, mode fs.FileMode) {
+	_ = r.Chmod(p, mode)
 }

@@ -49,10 +49,7 @@ func (f *MemoryFiles) MemoryIndex() (map[string]string, error) {
 			return nil
 		}
 
-		if d == nil {
-			return nil
-		}
-
+		// skip dirs
 		if d.IsDir() {
 			return nil
 		}
@@ -67,8 +64,8 @@ func (f *MemoryFiles) MemoryIndex() (map[string]string, error) {
 			Hook string `yaml:"hook"`
 		}](data)
 		if err != nil {
-			f.logger.Error("resolve frontmatter", "path", p, "error", err)
-			index[filepath.Clean(p)] = fmt.Sprintf("Has broken frontmatter: %v", err)
+			f.logger.Error("frontmatter parsing", "path", p, "error", err)
+			index[filepath.Clean(p)] = fmt.Sprintf("memory file found. Frontmatter is broken")
 			return nil
 		}
 

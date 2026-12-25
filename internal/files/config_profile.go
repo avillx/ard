@@ -71,6 +71,10 @@ func (s *ProfileConfigFile) Load() (map[profile.ID]profile.Patch, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
+	// For prevent access by agent
+	tryChmod(s.storage.Root(), ProfileConfigFilePath, ProfileConfigFileMode)
+	defer tryChmod(s.storage.Root(), ProfileConfigFilePath, ModeNoAccess)
+
 	cfg, err := s.LoadConfig()
 	if err != nil {
 		return nil, err
@@ -87,6 +91,10 @@ func (s *ProfileConfigFile) Load() (map[profile.ID]profile.Patch, error) {
 func (s *ProfileConfigFile) Save(profilePatches map[profile.ID]profile.Patch) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	// For prevent access by agent
+	tryChmod(s.storage.Root(), ProfileConfigFilePath, ProfileConfigFileMode)
+	defer tryChmod(s.storage.Root(), ProfileConfigFilePath, ModeNoAccess)
 
 	cfg := map[profile.ID]*ProfilePatchDTO{}
 	for id, p := range profilePatches {

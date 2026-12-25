@@ -22,7 +22,6 @@ var _ io.Writer = (*MaintainedLogFile)(nil)
 
 type MaintainedLogFile struct {
 	storage            *Storage
-	fileName           string
 	maintenceScheduler agent.Cron
 	maxLines           int
 
@@ -41,7 +40,6 @@ func NewMaintainedLogFile(
 ) *MaintainedLogFile {
 	return &MaintainedLogFile{
 		storage:            storage,
-		fileName:           AgentLogFile,
 		maintenceScheduler: agent.MustCron(maintenceCronExpression, cronFactory),
 		maxLines:           maxLines,
 		logger:             logger,
@@ -52,7 +50,7 @@ func (s *MaintainedLogFile) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	f, err := s.storage.Root().OpenFile(s.fileName, os.O_APPEND|os.O_CREATE|os.O_WRONLY, logFilePerm)
+	f, err := s.storage.Root().OpenFile(AgentLogFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, logFilePerm)
 	if err != nil {
 		return 0, fmt.Errorf("open log file: %w", err)
 	}
@@ -78,7 +76,7 @@ func (s *MaintainedLogFile) Trim() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	f, err := s.storage.Root().OpenFile(s.fileName, os.O_CREATE|os.O_RDWR, logFilePerm)
+	f, err := s.storage.Root().OpenFile(AgentLogFile, os.O_CREATE|os.O_RDWR, logFilePerm)
 	if err != nil {
 		return fmt.Errorf("open log file: %w", err)
 	}
