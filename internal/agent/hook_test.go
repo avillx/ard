@@ -1,8 +1,7 @@
-package runtime_test
+package agent_test
 
 import (
 	"ard/internal/agent"
-	"ard/internal/runtime"
 	"context"
 	"errors"
 	"testing"
@@ -20,7 +19,7 @@ func TestApplyHooks_AppliesInOrder(t *testing.T) {
 		}
 	}
 
-	result, err := runtime.ApplyHooks(
+	result, err := agent.ApplyHooks(
 		context.Background(),
 		[]any{appendHook("-a"), appendHook("-b")},
 		completion,
@@ -37,13 +36,13 @@ func TestApplyHooks_SkipsUnrelatedHooks(t *testing.T) {
 	completion := &agent.Completion{Content: "start"}
 
 	unrelated := &mockToolCallHook{
-		fn: func(ctx context.Context, c *runtime.PreToolCall) (*runtime.PreToolCall, error) {
+		fn: func(ctx context.Context, c *agent.PreToolCall) (*agent.PreToolCall, error) {
 			t.Fatal("unrelated hook must not be applied")
 			return c, nil
 		},
 	}
 
-	result, err := runtime.ApplyHooks(
+	result, err := agent.ApplyHooks(
 		context.Background(),
 		[]any{unrelated},
 		completion,
@@ -73,7 +72,7 @@ func TestApplyHooks_PropagatesErrorWithCurrentValue(t *testing.T) {
 		},
 	}
 
-	result, err := runtime.ApplyHooks(
+	result, err := agent.ApplyHooks(
 		context.Background(),
 		[]any{first, failing},
 		completion,

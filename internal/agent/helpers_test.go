@@ -1,8 +1,7 @@
-package runtime_test
+package agent_test
 
 import (
 	"ard/internal/agent"
-	"ard/internal/runtime"
 	"context"
 	"sync"
 	"testing"
@@ -95,24 +94,24 @@ func (h *mockCompletionHook) Apply(
 }
 
 type mockToolCallHook struct {
-	fn func(context.Context, *runtime.PreToolCall) (*runtime.PreToolCall, error)
+	fn func(context.Context, *agent.PreToolCall) (*agent.PreToolCall, error)
 }
 
 func (h *mockToolCallHook) Apply(
 	ctx context.Context,
-	c *runtime.PreToolCall,
-) (*runtime.PreToolCall, error) {
+	c *agent.PreToolCall,
+) (*agent.PreToolCall, error) {
 	return h.fn(ctx, c)
 }
 
 type mockToolResultHook struct {
-	fn func(context.Context, *runtime.PostToolCall) (*runtime.PostToolCall, error)
+	fn func(context.Context, *agent.PostToolCall) (*agent.PostToolCall, error)
 }
 
 func (h *mockToolResultHook) Apply(
 	ctx context.Context,
-	a *runtime.PostToolCall,
-) (*runtime.PostToolCall, error) {
+	a *agent.PostToolCall,
+) (*agent.PostToolCall, error) {
 	return h.fn(ctx, a)
 }
 
@@ -123,24 +122,24 @@ func runLoop(
 	msgs []agent.Message,
 	tools []agent.Tool,
 	hooks []any,
-) []runtime.Event {
+) []agent.Event {
 	t.Helper()
 
-	evCh := make(chan runtime.Event, 64)
+	evCh := make(chan agent.Event, 64)
 	done := make(chan struct{})
 
 	go func() {
 		defer close(done)
-		runtime.RunAgentLoop(ctx, model, msgs, tools, evCh, hooks)
+		agent.RunAgentLoop(ctx, model, msgs, tools, evCh, hooks)
 	}()
 
-	var events []runtime.Event
+	var events []agent.Event
 
 	for {
 		select {
 		case ev := <-evCh:
 			events = append(events, ev)
-			if _, ok := ev.(*runtime.LoopExitEvent); ok {
+			if _, ok := ev.(*agent.LoopExitEvent); ok {
 				<-done
 				return events
 			}
@@ -150,7 +149,7 @@ func runLoop(
 	}
 }
 
-func findEvent[T any](events []runtime.Event) (T, bool) {
+func findEvent[T any](events []agent.Event) (T, bool) {
 	for _, ev := range events {
 		if typed, ok := ev.(T); ok {
 			return typed, true
@@ -160,7 +159,7 @@ func findEvent[T any](events []runtime.Event) (T, bool) {
 	return zero, false
 }
 
-func countEvents[T any](events []runtime.Event) int {
+func countEvents[T any](events []agent.Event) int {
 	n := 0
 	for _, ev := range events {
 		if _, ok := ev.(T); ok {

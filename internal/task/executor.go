@@ -5,7 +5,6 @@ import (
 	"ard/internal/chat"
 	"ard/internal/profile"
 	"ard/internal/prompt"
-	"ard/internal/runtime"
 	"ard/internal/session"
 	"context"
 	"log/slog"
@@ -67,26 +66,26 @@ var _ chat.EventHandler = (*dropEventHandler)(nil)
 
 type dropEventHandler struct{}
 
-func (*dropEventHandler) HandleCompletionMistakeEvent(context.Context, *runtime.CompletionMistakeEvent) error {
+func (*dropEventHandler) HandleCompletionMistakeEvent(context.Context, *agent.CompletionMistakeEvent) error {
 	return nil
 }
 
-func (*dropEventHandler) HandleCompactionEvent(context.Context, *runtime.CompactionEvent) error {
+func (*dropEventHandler) HandleCompactionEvent(context.Context, *agent.CompactionEvent) error {
 	return nil
 }
 
-func (*dropEventHandler) HandleCompleteEvent(context.Context, *runtime.CompleteEvent) error {
+func (*dropEventHandler) HandleCompleteEvent(context.Context, *agent.CompleteEvent) error {
 	return nil
 }
 
-func (*dropEventHandler) HandleLoopExitEvent(context.Context, *runtime.LoopExitEvent) error {
+func (*dropEventHandler) HandleLoopExitEvent(context.Context, *agent.LoopExitEvent) error {
 	return nil
 }
 
-func (*dropEventHandler) HandleToolCallErrEvent(context.Context, *runtime.ToolCallErrEvent) error {
+func (*dropEventHandler) HandleToolCallErrEvent(context.Context, *agent.ToolCallErrEvent) error {
 	return nil
 }
 
-func (*dropEventHandler) HandleToolResultEvent(context.Context, *runtime.ToolResultEvent) error {
+func (*dropEventHandler) HandleToolResultEvent(context.Context, *agent.ToolResultEvent) error {
 	return nil
 }

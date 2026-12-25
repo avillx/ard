@@ -1,7 +1,6 @@
-package runtime
+package agent
 
 import (
-	"ard/internal/agent"
 	"time"
 )
 
@@ -21,11 +20,11 @@ func newBaseEvent() baseEvent {
 type CompactionEvent struct {
 	baseEvent
 
-	compactedContext []agent.Message
+	compactedContext []Message
 	summary          string
 }
 
-func NewCompactionEvent(summary string, compactedContext []agent.Message) *CompactionEvent {
+func NewCompactionEvent(summary string, compactedContext []Message) *CompactionEvent {
 	return &CompactionEvent{
 		baseEvent:        newBaseEvent(),
 		summary:          summary,
@@ -37,35 +36,35 @@ func (ev *CompactionEvent) Summary() string {
 	return ev.summary
 }
 
-func (ev *CompactionEvent) CompactedContext() []agent.Message {
+func (ev *CompactionEvent) CompactedContext() []Message {
 	return ev.compactedContext
 }
 
 type CompleteEvent struct {
 	baseEvent
 
-	completion *agent.Completion
+	completion *Completion
 }
 
-func NewCompleteEvent(completion *agent.Completion) *CompleteEvent {
+func NewCompleteEvent(completion *Completion) *CompleteEvent {
 	return &CompleteEvent{
 		baseEvent:  newBaseEvent(),
 		completion: completion,
 	}
 }
 
-func (e *CompleteEvent) Complete() *agent.Completion {
+func (e *CompleteEvent) Complete() *Completion {
 	return e.completion
 }
 
 type ToolResultEvent struct {
 	baseEvent
 
-	call   *agent.ToolCall
-	result *agent.ToolResult
+	call   *ToolCall
+	result *ToolResult
 }
 
-func NewToolCallResultEvent(call *agent.ToolCall, result *agent.ToolResult) *ToolResultEvent {
+func NewToolCallResultEvent(call *ToolCall, result *ToolResult) *ToolResultEvent {
 	return &ToolResultEvent{
 		baseEvent: newBaseEvent(),
 		result:    result,
@@ -73,23 +72,23 @@ func NewToolCallResultEvent(call *agent.ToolCall, result *agent.ToolResult) *Too
 	}
 }
 
-func (e *ToolResultEvent) Call() *agent.ToolCall {
+func (e *ToolResultEvent) Call() *ToolCall {
 	return e.call
 }
 
-func (e *ToolResultEvent) Result() *agent.ToolResult {
+func (e *ToolResultEvent) Result() *ToolResult {
 	return e.result
 }
 
 type ToolCallErrEvent struct {
 	baseEvent
 
-	toolName agent.ToolName
-	toolArgs agent.ToolArguments
+	toolName ToolName
+	toolArgs ToolArguments
 	err      error
 }
 
-func NewErrToolCallEvent(toolName agent.ToolName, args agent.ToolArguments, err error) *ToolCallErrEvent {
+func NewErrToolCallEvent(toolName ToolName, args ToolArguments, err error) *ToolCallErrEvent {
 	return &ToolCallErrEvent{
 		baseEvent: newBaseEvent(),
 		toolName:  toolName,
@@ -98,11 +97,11 @@ func NewErrToolCallEvent(toolName agent.ToolName, args agent.ToolArguments, err 
 	}
 }
 
-func (e *ToolCallErrEvent) ToolName() agent.ToolName {
+func (e *ToolCallErrEvent) ToolName() ToolName {
 	return e.toolName
 }
 
-func (e *ToolCallErrEvent) ToolArgs() agent.ToolArguments {
+func (e *ToolCallErrEvent) ToolArgs() ToolArguments {
 	return e.toolArgs
 }
 

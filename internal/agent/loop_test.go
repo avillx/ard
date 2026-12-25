@@ -1,9 +1,8 @@
-package runtime_test
+package agent_test
 
 import (
 	"ard/internal/agent"
 	"ard/internal/prompt"
-	"ard/internal/runtime"
 	"context"
 	"errors"
 	"strings"
@@ -28,7 +27,7 @@ func TestRunAgentLoop_ExitsOnDone(t *testing.T) {
 		nil,
 	)
 
-	complete, ok := findEvent[*runtime.CompleteEvent](events)
+	complete, ok := findEvent[*agent.CompleteEvent](events)
 	if !ok {
 		t.Fatalf("expected complete event, got %#v", events)
 	}
@@ -36,7 +35,7 @@ func TestRunAgentLoop_ExitsOnDone(t *testing.T) {
 		t.Fatalf("unexpected completion content: %q", complete.Complete().Content)
 	}
 
-	exit, ok := findEvent[*runtime.LoopExitEvent](events)
+	exit, ok := findEvent[*agent.LoopExitEvent](events)
 	if !ok {
 		t.Fatalf("expected loop exit event, got %#v", events)
 	}
@@ -63,11 +62,11 @@ func TestRunAgentLoop_ExitsOnMaxTurns(t *testing.T) {
 		nil,
 	)
 
-	exit, ok := findEvent[*runtime.LoopExitEvent](events)
+	exit, ok := findEvent[*agent.LoopExitEvent](events)
 	if !ok {
 		t.Fatalf("expected loop exit event, got %#v", events)
 	}
-	if exit.Err() == nil || !errors.Is(exit.Err(), runtime.ErrMaxTurnsExceeded) {
+	if exit.Err() == nil || !errors.Is(exit.Err(), agent.ErrMaxTurnsExceeded) {
 		t.Fatalf("expected max turns error, got %v", exit.Err())
 	}
 }
@@ -83,7 +82,7 @@ func TestRunAgentLoop_ExitsOnCancellation(t *testing.T) {
 
 	events := runLoop(t, ctx, model, []agent.Message{agent.NewUserMessage("hello")}, nil, nil)
 
-	exit, ok := findEvent[*runtime.LoopExitEvent](events)
+	exit, ok := findEvent[*agent.LoopExitEvent](events)
 	if !ok {
 		t.Fatalf("expected loop exit event, got %#v", events)
 	}
@@ -106,7 +105,7 @@ func TestRunAgentLoop_AbortsOnCompletionError(t *testing.T) {
 	msgs := []agent.Message{agent.NewUserMessage("hello")}
 	events := runLoop(t, context.Background(), model, msgs, nil, nil)
 
-	exit, ok := findEvent[*runtime.LoopExitEvent](events)
+	exit, ok := findEvent[*agent.LoopExitEvent](events)
 	if !ok {
 		t.Fatalf("expected loop exit event, got %#v", events)
 	}
@@ -152,7 +151,7 @@ func TestRunAgentLoop_ToolCallRoundTrip(t *testing.T) {
 		t.Fatal("expected tool to be called")
 	}
 
-	result, ok := findEvent[*runtime.ToolResultEvent](events)
+	result, ok := findEvent[*agent.ToolResultEvent](events)
 	if !ok {
 		t.Fatalf("expected tool result event, got %#v", events)
 	}
@@ -160,7 +159,7 @@ func TestRunAgentLoop_ToolCallRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected tool result: %#v", result.Result().Result)
 	}
 
-	exit, ok := findEvent[*runtime.LoopExitEvent](events)
+	exit, ok := findEvent[*agent.LoopExitEvent](events)
 	if !ok || exit.Err() != nil {
 		t.Fatalf("expected clean exit, got %#v", events)
 	}
@@ -192,11 +191,11 @@ func TestRunAgentLoop_RecoversFromToolPanic(t *testing.T) {
 		nil,
 	)
 
-	if _, ok := findEvent[*runtime.ToolCallErrEvent](events); !ok {
+	if _, ok := findEvent[*agent.ToolCallErrEvent](events); !ok {
 		t.Fatalf("expected tool call error event, got %#v", events)
 	}
 
-	result, ok := findEvent[*runtime.ToolResultEvent](events)
+	result, ok := findEvent[*agent.ToolResultEvent](events)
 	if !ok {
 		t.Fatalf("expected tool result event, got %#v", events)
 	}
@@ -205,7 +204,7 @@ func TestRunAgentLoop_RecoversFromToolPanic(t *testing.T) {
 		t.Fatalf("expected synthesized result, got nil result")
 	}
 
-	exit, ok := findEvent[*runtime.LoopExitEvent](events)
+	exit, ok := findEvent[*agent.LoopExitEvent](events)
 	if !ok || exit.Err() != nil {
 		t.Fatalf("expected loop to continue after panic, got %#v", events)
 	}
@@ -242,7 +241,7 @@ func TestRunAgentLoop_ToolAgentMistake(t *testing.T) {
 		nil,
 	)
 
-	toolErr, ok := findEvent[*runtime.ToolCallErrEvent](events)
+	toolErr, ok := findEvent[*agent.ToolCallErrEvent](events)
 	if !ok {
 		t.Fatalf("expected tool call error event, got %#v", events)
 	}
@@ -250,7 +249,7 @@ func TestRunAgentLoop_ToolAgentMistake(t *testing.T) {
 		t.Fatalf("expected agent mistake, got %v", toolErr.Err())
 	}
 
-	result, ok := findEvent[*runtime.ToolResultEvent](events)
+	result, ok := findEvent[*agent.ToolResultEvent](events)
 	if len(result.Result().Result) <= 0 {
 		t.Fatalf("expected synthesized result, got nil result")
 	}
@@ -284,15 +283,15 @@ func TestRunAgentLoop_CompletionMistakesExceedLimit(t *testing.T) {
 		[]any{hook},
 	)
 
-	if got := countEvents[*runtime.CompletionMistakeEvent](events); got != 3 {
+	if got := countEvents[*agent.CompletionMistakeEvent](events); got != 3 {
 		t.Fatalf("expected 3 completion mistake events, got %d", got)
 	}
 
-	exit, ok := findEvent[*runtime.LoopExitEvent](events)
+	exit, ok := findEvent[*agent.LoopExitEvent](events)
 	if !ok {
 		t.Fatalf("expected loop exit event, got %#v", events)
 	}
-	if exit.Err() == nil || !errors.Is(exit.Err(), runtime.ErrTooManyMistakes) {
+	if exit.Err() == nil || !errors.Is(exit.Err(), agent.ErrTooManyMistakes) {
 		t.Fatalf("expected mistakes limit error, got %v", exit.Err())
 	}
 }
@@ -356,7 +355,7 @@ func TestRunAgentLoop_CompactsOnOverflow(t *testing.T) {
 		settings: agent.ModelSettings{},
 		ctxLimit: 100_000,
 		responses: []mockCompletion{
-			{err: runtime.ErrContextOverflow},
+			{err: agent.ErrContextOverflow},
 			{completion: &agent.Completion{Content: "compacted summary"}},
 			{completion: &agent.Completion{Done: true, Content: "final"}},
 		},
@@ -371,7 +370,7 @@ func TestRunAgentLoop_CompactsOnOverflow(t *testing.T) {
 
 	events := runLoop(t, context.Background(), model, msgs, nil, nil)
 
-	compaction, ok := findEvent[*runtime.CompactionEvent](events)
+	compaction, ok := findEvent[*agent.CompactionEvent](events)
 	if !ok {
 		t.Fatalf("expected compaction event, got %#v", events)
 	}
@@ -401,7 +400,7 @@ func TestRunAgentLoop_CompactsOnOverflow(t *testing.T) {
 		t.Fatalf("expected compaction prompt as system message, got %#v", compactionCall[0])
 	}
 
-	exit, ok := findEvent[*runtime.LoopExitEvent](events)
+	exit, ok := findEvent[*agent.LoopExitEvent](events)
 	if !ok || exit.Err() != nil {
 		t.Fatalf("expected clean exit after compaction, got %#v", events)
 	}
@@ -431,7 +430,7 @@ func TestRunAgentLoop_CompactsOnThreshold(t *testing.T) {
 		nil,
 	)
 
-	compaction, ok := findEvent[*runtime.CompactionEvent](events)
+	compaction, ok := findEvent[*agent.CompactionEvent](events)
 	if !ok {
 		t.Fatalf("expected compaction event, got %#v", events)
 	}
@@ -439,7 +438,7 @@ func TestRunAgentLoop_CompactsOnThreshold(t *testing.T) {
 		t.Fatalf("unexpected summary: %q", compaction.Summary())
 	}
 
-	exit, ok := findEvent[*runtime.LoopExitEvent](events)
+	exit, ok := findEvent[*agent.LoopExitEvent](events)
 	if !ok || exit.Err() != nil {
 		t.Fatalf("expected clean exit, got %#v", events)
 	}
@@ -450,7 +449,7 @@ func TestRunAgentLoop_CompactionFailureExits(t *testing.T) {
 		settings: agent.ModelSettings{},
 		ctxLimit: 100_000,
 		responses: []mockCompletion{
-			{err: runtime.ErrContextOverflow},
+			{err: agent.ErrContextOverflow},
 			{err: context.DeadlineExceeded},
 		},
 	}
@@ -464,7 +463,7 @@ func TestRunAgentLoop_CompactionFailureExits(t *testing.T) {
 		nil,
 	)
 
-	exit, ok := findEvent[*runtime.LoopExitEvent](events)
+	exit, ok := findEvent[*agent.LoopExitEvent](events)
 	if !ok {
 		t.Fatalf("expected loop exit event, got %#v", events)
 	}
@@ -498,7 +497,7 @@ func TestRunAgentLoop_AppliesCompletionHook(t *testing.T) {
 		[]any{hook},
 	)
 
-	complete, ok := findEvent[*runtime.CompleteEvent](events)
+	complete, ok := findEvent[*agent.CompleteEvent](events)
 	if !ok {
 		t.Fatalf("expected complete event, got %#v", events)
 	}
@@ -519,13 +518,13 @@ func TestRunAgentLoop_AppliesToolHooks(t *testing.T) {
 	}
 
 	callHook := &mockToolCallHook{
-		fn: func(ctx context.Context, c *runtime.PreToolCall) (*runtime.PreToolCall, error) {
+		fn: func(ctx context.Context, c *agent.PreToolCall) (*agent.PreToolCall, error) {
 			c.Arguments = agent.ToolArguments(`{"hooked":true}`)
 			return c, nil
 		},
 	}
 	resultHook := &mockToolResultHook{
-		fn: func(ctx context.Context, a *runtime.PostToolCall) (*runtime.PostToolCall, error) {
+		fn: func(ctx context.Context, a *agent.PostToolCall) (*agent.PostToolCall, error) {
 			a.ToolResult = agent.NewToolResult(a.ToolCall.ID, "hooked result")
 			return a, nil
 		},
@@ -558,7 +557,7 @@ func TestRunAgentLoop_AppliesToolHooks(t *testing.T) {
 		t.Fatalf("expected pre-call hook to rewrite args, got %q", string(gotArgs))
 	}
 
-	result, ok := findEvent[*runtime.ToolResultEvent](events)
+	result, ok := findEvent[*agent.ToolResultEvent](events)
 	if !ok {
 		t.Fatalf("expected tool result event, got %#v", events)
 	}
@@ -593,7 +592,7 @@ func TestRunAgentLoop_CompletionHookErrorAborts(t *testing.T) {
 		[]any{hook},
 	)
 
-	exit, ok := findEvent[*runtime.LoopExitEvent](events)
+	exit, ok := findEvent[*agent.LoopExitEvent](events)
 	if !ok {
 		t.Fatalf("expected loop exit event, got %#v", events)
 	}
@@ -620,7 +619,7 @@ func TestRunAgentLoop_ToolCallHookErrorIsReported(t *testing.T) {
 	}
 
 	hook := &mockToolCallHook{
-		fn: func(ctx context.Context, c *runtime.PreToolCall) (*runtime.PreToolCall, error) {
+		fn: func(ctx context.Context, c *agent.PreToolCall) (*agent.PreToolCall, error) {
 			return nil, errHookRejectedToolCall
 		},
 	}
@@ -634,7 +633,7 @@ func TestRunAgentLoop_ToolCallHookErrorIsReported(t *testing.T) {
 		[]any{hook},
 	)
 
-	toolErr, ok := findEvent[*runtime.ToolCallErrEvent](events)
+	toolErr, ok := findEvent[*agent.ToolCallErrEvent](events)
 	if !ok {
 		t.Fatalf("expected tool call error event, got %#v", events)
 	}
@@ -642,7 +641,7 @@ func TestRunAgentLoop_ToolCallHookErrorIsReported(t *testing.T) {
 		t.Fatalf("expected hook error in tool call error, got %v", toolErr.Err())
 	}
 
-	exit, ok := findEvent[*runtime.LoopExitEvent](events)
+	exit, ok := findEvent[*agent.LoopExitEvent](events)
 	if !ok || exit.Err() != nil {
 		t.Fatalf("expected loop to continue after hook error, got %#v", events)
 	}

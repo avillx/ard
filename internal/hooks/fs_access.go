@@ -2,7 +2,6 @@ package hooks
 
 import (
 	"ard/internal/agent"
-	"ard/internal/runtime"
 	"ard/internal/tools"
 	"context"
 	"errors"
@@ -34,7 +33,7 @@ type Rule struct {
 	Access  Access
 }
 
-var _ runtime.ToolCallHook = (*FileAccessHook)(nil)
+var _ agent.ToolCallHook = (*FileAccessHook)(nil)
 
 type FileAccessHook struct {
 	rules []Rule
@@ -53,7 +52,7 @@ func NewFileAccessHook(rules ...Rule) (*FileAccessHook, error) {
 	}, nil
 }
 
-func (h *FileAccessHook) Apply(_ context.Context, tc *runtime.PreToolCall) (*runtime.PreToolCall, error) {
+func (h *FileAccessHook) Apply(_ context.Context, tc *agent.PreToolCall) (*agent.PreToolCall, error) {
 	paths, err := resolvePaths(tc)
 	if err != nil {
 		// if not file tool then just ignore
@@ -134,7 +133,7 @@ func containsSymlink(p string) (bool, error) {
 	}
 }
 
-func resolvePaths(tc *runtime.PreToolCall) ([]string, error) {
+func resolvePaths(tc *agent.PreToolCall) ([]string, error) {
 	switch tc.ToolName {
 	case
 		readToolName,

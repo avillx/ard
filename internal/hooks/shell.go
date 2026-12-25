@@ -2,7 +2,6 @@ package hooks
 
 import (
 	"ard/internal/agent"
-	"ard/internal/runtime"
 	"ard/internal/tools"
 	"context"
 	"fmt"
@@ -43,7 +42,7 @@ func (r *RegexShellPattern) Message() string {
 	return r.message
 }
 
-var _ runtime.ToolResultHook = (*ShellHook)(nil)
+var _ agent.ToolResultHook = (*ShellHook)(nil)
 
 type ShellHook struct {
 	patterns []ShellPattern
@@ -84,8 +83,8 @@ func NewShellHook() (*ShellHook, error) {
 
 func (h *ShellHook) Apply(
 	_ context.Context,
-	tc *runtime.PostToolCall,
-) (*runtime.PostToolCall, error) {
+	tc *agent.PostToolCall,
+) (*agent.PostToolCall, error) {
 	if tc.ToolName != shellToolName {
 		return tc, nil
 	}

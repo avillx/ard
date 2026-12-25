@@ -3,7 +3,6 @@ package chat
 import (
 	"ard/internal/agent"
 	"ard/internal/profile"
-	"ard/internal/runtime"
 	"ard/internal/session"
 	"context"
 	"errors"
@@ -77,11 +76,11 @@ func (c *Chat) Run(
 	)
 
 	// sink
-	evCh := make(chan runtime.Event, runtimeEventBuffer)
+	evCh := make(chan agent.Event, runtimeEventBuffer)
 
 	go func() {
 		defer close(evCh)
-		runtime.RunAgentLoop(
+		agent.RunAgentLoop(
 			ctx,
 			c.model,
 			c.buildContext(um),
@@ -96,7 +95,7 @@ func (c *Chat) Run(
 	}
 }
 
-func handleEventHandlerGroup(ctx context.Context, ev runtime.Event, eventHandlers []EventHandler, logger *slog.Logger) {
+func handleEventHandlerGroup(ctx context.Context, ev agent.Event, eventHandlers []EventHandler, logger *slog.Logger) {
 	var wg sync.WaitGroup
 	for _, h := range eventHandlers {
 		wg.Go(func() {
@@ -108,19 +107,19 @@ func handleEventHandlerGroup(ctx context.Context, ev runtime.Event, eventHandler
 	wg.Wait()
 }
 
-func handleEvent(ctx context.Context, h EventHandler, rawEv runtime.Event) error {
+func handleEvent(ctx context.Context, h EventHandler, rawEv agent.Event) error {
 	switch ev := rawEv.(type) {
-	case *runtime.LoopExitEvent:
+	case *agent.LoopExitEvent:
 		return h.HandleLoopExitEvent(ctx, ev)
-	case *runtime.ToolCallErrEvent:
+	case *agent.ToolCallErrEvent:
 		return h.HandleToolCallErrEvent(ctx, ev)
-	case *runtime.ToolResultEvent:
+	case *agent.ToolResultEvent:
 		return h.HandleToolResultEvent(ctx, ev)
-	case *runtime.CompletionMistakeEvent:
+	case *agent.CompletionMistakeEvent:
 		return h.HandleCompletionMistakeEvent(ctx, ev)
-	case *runtime.CompleteEvent:
+	case *agent.CompleteEvent:
 		return h.HandleCompleteEvent(ctx, ev)
-	case *runtime.CompactionEvent:
+	case *agent.CompactionEvent:
 		return h.HandleCompactionEvent(ctx, ev)
 	default:
 		return fmt.Errorf("unknown event")

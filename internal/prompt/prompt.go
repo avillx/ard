@@ -1,7 +1,6 @@
 package prompt
 
 import (
-	"ard/internal/agent"
 	"bytes"
 	_ "embed"
 	"fmt"
@@ -112,7 +111,7 @@ var excludedModalityTmpl = template.Must(
 	template.New("excluded_unsupported_modality").Parse(excludedModalityRaw),
 )
 
-func ExcludedUnsupportedModality(modality agent.Modality) string {
+func ExcludedUnsupportedModality(modality string) string {
 	vars := map[string]any{
 		"Modality": modality,
 	}

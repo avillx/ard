@@ -1,12 +1,11 @@
-package runtime
+package agent
 
 import (
-	"ard/internal/agent"
 	"context"
 )
 
 type (
-	CompletionHook Hook[*agent.Completion]
+	CompletionHook Hook[*Completion]
 	ToolCallHook   Hook[*PreToolCall]
 	ToolResultHook Hook[*PostToolCall]
 )
@@ -16,13 +15,13 @@ type Hook[T any] interface {
 }
 
 type PreToolCall struct {
-	ToolName  agent.ToolName
-	Arguments agent.ToolArguments
+	ToolName  ToolName
+	Arguments ToolArguments
 }
 
 type PostToolCall struct {
-	*agent.ToolCall
-	*agent.ToolResult
+	*ToolCall
+	*ToolResult
 }
 
 func ApplyHooks[T any](ctx context.Context, hooks []any, event T) (T, error) {

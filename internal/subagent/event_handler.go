@@ -1,9 +1,9 @@
 package subagent
 
 import (
+	"ard/internal/agent"
 	"ard/internal/chat"
 	"ard/internal/profile"
-	"ard/internal/runtime"
 	"ard/internal/session"
 	"ard/internal/todo"
 	"context"
@@ -52,7 +52,7 @@ func NewEventHandler(
 	}
 }
 
-func (h *subAgentEventHandler) HandleCompleteEvent(_ context.Context, ev *runtime.CompleteEvent) error {
+func (h *subAgentEventHandler) HandleCompleteEvent(_ context.Context, ev *agent.CompleteEvent) error {
 	respond := ev.Complete().Content
 	if respond != "" {
 		h.lastContent = ev.Complete().Content
@@ -60,7 +60,7 @@ func (h *subAgentEventHandler) HandleCompleteEvent(_ context.Context, ev *runtim
 	return nil
 }
 
-func (h *subAgentEventHandler) HandleLoopExitEvent(_ context.Context, ev *runtime.LoopExitEvent) error {
+func (h *subAgentEventHandler) HandleLoopExitEvent(_ context.Context, ev *agent.LoopExitEvent) error {
 	h.loopExitErr = ev.Err()
 	h.stopedAt = time.Now()
 	return nil
@@ -68,23 +68,23 @@ func (h *subAgentEventHandler) HandleLoopExitEvent(_ context.Context, ev *runtim
 
 func (h *subAgentEventHandler) HandleCompletionMistakeEvent(
 	_ context.Context,
-	ev *runtime.CompletionMistakeEvent,
+	ev *agent.CompletionMistakeEvent,
 ) error {
 	h.mistakes = append(h.mistakes, ev.Err())
 	return nil
 }
 
-func (h *subAgentEventHandler) HandleCompactionEvent(context.Context, *runtime.CompactionEvent) error {
+func (h *subAgentEventHandler) HandleCompactionEvent(context.Context, *agent.CompactionEvent) error {
 	h.compactionsCount++
 	return nil
 }
 
-func (h *subAgentEventHandler) HandleToolCallErrEvent(_ context.Context, ev *runtime.ToolCallErrEvent) error {
+func (h *subAgentEventHandler) HandleToolCallErrEvent(_ context.Context, ev *agent.ToolCallErrEvent) error {
 	h.toolErrs = append(h.toolErrs, fmt.Errorf("tool %s: %w", ev.ToolName(), ev.Err()))
 	return nil
 }
 
-func (*subAgentEventHandler) HandleToolResultEvent(context.Context, *runtime.ToolResultEvent) error {
+func (*subAgentEventHandler) HandleToolResultEvent(context.Context, *agent.ToolResultEvent) error {
 	return nil
 }
 

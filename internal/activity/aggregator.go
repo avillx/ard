@@ -3,7 +3,6 @@ package activity
 import (
 	"ard/internal/agent"
 	"ard/internal/prompt"
-	"ard/internal/runtime"
 	"ard/internal/session"
 	"context"
 	"errors"
@@ -176,7 +175,7 @@ func (s *Aggregator) extractActivity(ctx context.Context, buf *messageBuffer) (s
 
 	// TODO: replace model.Complete on a RunAgenLoop to eliminate buffer overflow case
 	// No is only model error retrys
-	completion, err := runtime.CompletionWithModelErrHandling(ctx, model, activityMessages)
+	completion, err := agent.CompletionWithModelErrHandling(ctx, model, activityMessages)
 	if err != nil {
 		return "", err
 	}

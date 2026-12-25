@@ -4,7 +4,6 @@ import (
 	"ard/internal/agent"
 	"ard/internal/chat"
 	"ard/internal/profile"
-	"ard/internal/runtime"
 	"ard/internal/session"
 	"ard/internal/subagent"
 	"ard/internal/todo"
@@ -18,7 +17,7 @@ import (
 )
 
 type stubExecutor struct {
-	events   []runtime.Event
+	events   []agent.Event
 	chatErr  error
 	requests []chat.Request
 }
@@ -35,19 +34,19 @@ func (e *stubExecutor) Chat(ctx context.Context, r chat.Request) error {
 	return e.chatErr
 }
 
-func dispatchEvent(ctx context.Context, h chat.EventHandler, ev runtime.Event) error {
+func dispatchEvent(ctx context.Context, h chat.EventHandler, ev agent.Event) error {
 	switch ev := ev.(type) {
-	case *runtime.CompleteEvent:
+	case *agent.CompleteEvent:
 		return h.HandleCompleteEvent(ctx, ev)
-	case *runtime.LoopExitEvent:
+	case *agent.LoopExitEvent:
 		return h.HandleLoopExitEvent(ctx, ev)
-	case *runtime.CompactionEvent:
+	case *agent.CompactionEvent:
 		return h.HandleCompactionEvent(ctx, ev)
-	case *runtime.CompletionMistakeEvent:
+	case *agent.CompletionMistakeEvent:
 		return h.HandleCompletionMistakeEvent(ctx, ev)
-	case *runtime.ToolCallErrEvent:
+	case *agent.ToolCallErrEvent:
 		return h.HandleToolCallErrEvent(ctx, ev)
-	case *runtime.ToolResultEvent:
+	case *agent.ToolResultEvent:
 		return h.HandleToolResultEvent(ctx, ev)
 	default:
 		return fmt.Errorf("unexpected event type %T", ev)
@@ -189,9 +188,9 @@ func newTestService(
 func TestCall_HappyPath(t *testing.T) {
 	repo := &stubSessionsRepo{}
 	chatExec := &stubExecutor{
-		events: []runtime.Event{
-			runtime.NewCompleteEvent(&agent.Completion{Content: "done", Done: true}),
-			runtime.NewLoopExitEvent(nil),
+		events: []agent.Event{
+			agent.NewCompleteEvent(&agent.Completion{Content: "done", Done: true}),
+			agent.NewLoopExitEvent(nil),
 		},
 	}
 
@@ -214,9 +213,9 @@ func TestCall_ResumeSession(t *testing.T) {
 		},
 	}
 	chatExec := &stubExecutor{
-		events: []runtime.Event{
-			runtime.NewCompleteEvent(&agent.Completion{Content: "resumed", Done: true}),
-			runtime.NewLoopExitEvent(nil),
+		events: []agent.Event{
+			agent.NewCompleteEvent(&agent.Completion{Content: "resumed", Done: true}),
+			agent.NewLoopExitEvent(nil),
 		},
 	}
 
@@ -263,9 +262,9 @@ func TestCall_RejectsBothProfileAndSession(t *testing.T) {
 
 func TestCall_LoopExitError(t *testing.T) {
 	chatExec := &stubExecutor{
-		events: []runtime.Event{
-			runtime.NewCompleteEvent(&agent.Completion{Content: "partial", Done: true}),
-			runtime.NewLoopExitEvent(errors.New("loop broke")),
+		events: []agent.Event{
+			agent.NewCompleteEvent(&agent.Completion{Content: "partial", Done: true}),
+			agent.NewLoopExitEvent(errors.New("loop broke")),
 		},
 	}
 

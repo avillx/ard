@@ -1,7 +1,6 @@
-package runtime
+package agent
 
 import (
-	"ard/internal/agent"
 	"ard/internal/prompt"
 	"context"
 	"fmt"
@@ -16,23 +15,23 @@ const (
 
 func doCompact(
 	ctx context.Context,
-	model agent.Model,
-	msgs []agent.Message,
+	model Model,
+	msgs []Message,
 	evCh chan Event,
-) ([]agent.Message, error) {
+) ([]Message, error) {
 	if len(msgs) <= 1 {
 		return nil, fmt.Errorf("must be at least one message")
 	}
 
 	var (
-		preContextMsgs          []agent.Message
-		onCompactionContextMsgs []agent.Message
-		tailContextMsgs         []agent.Message
+		preContextMsgs          []Message
+		onCompactionContextMsgs []Message
+		tailContextMsgs         []Message
 	)
 
 	// keep system prompt message
-	preContextMsgs = []agent.Message{}
-	if systemMsg, ok := msgs[0].(*agent.SystemMessage); ok {
+	preContextMsgs = []Message{}
+	if systemMsg, ok := msgs[0].(*SystemMessage); ok {
 		preContextMsgs = append(preContextMsgs, systemMsg)
 		msgs = msgs[1:]
 	}
@@ -42,10 +41,10 @@ func doCompact(
 	onCompactionContextMsgs = msgs[:divide]
 	tailContextMsgs = msgs[divide:]
 
-	compactionRequest := agent.StringifyConversation(onCompactionContextMsgs)
-	compactionContext := []agent.Message{
-		agent.NewSystemMessage(prompt.Compaction()),
-		agent.NewUserMessage(compactionRequest),
+	compactionRequest := StringifyConversation(onCompactionContextMsgs)
+	compactionContext := []Message{
+		NewSystemMessage(prompt.Compaction()),
+		NewUserMessage(compactionRequest),
 	}
 
 	// call llm
@@ -56,7 +55,7 @@ func doCompact(
 
 	// assemble new context
 	summary := prompt.SummaryExplanation(completion.Content)
-	tailContextMsgs = roleSafePushback(tailContextMsgs, agent.NewUserMessage(summary))
+	tailContextMsgs = roleSafePushback(tailContextMsgs, NewUserMessage(summary))
 	compactedContext := slices.Concat(preContextMsgs, tailContextMsgs)
 
 	evCh <- NewCompactionEvent(
@@ -68,9 +67,9 @@ func doCompact(
 }
 
 func roleSafePushback(
-	messages []agent.Message,
-	newFirstMessage agent.Message,
-) []agent.Message {
+	messages []Message,
+	newFirstMessage Message,
+) []Message {
 	firstMessage := messages[0]
 
 	if firstMessage.Role() == newFirstMessage.Role() {
@@ -83,7 +82,7 @@ func roleSafePushback(
 		return messages
 	}
 
-	newStack := []agent.Message{}
+	newStack := []Message{}
 	newStack = append(newStack, newFirstMessage)
 	newStack = append(newStack, messages...)
 	return newStack

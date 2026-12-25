@@ -4,7 +4,6 @@ import (
 	"ard/internal/agent"
 	"ard/internal/chat"
 	"ard/internal/prompt"
-	"ard/internal/runtime"
 	"ard/internal/session"
 	"ard/internal/todo"
 	"context"
@@ -15,7 +14,7 @@ type todoSoloveChecker interface {
 	UnsolovedTODOsList(sessID session.ID) ([]todo.Item, error)
 }
 
-var _ runtime.CompletionHook = (*UndoneTodoHook)(nil)
+var _ agent.CompletionHook = (*UndoneTodoHook)(nil)
 
 type UndoneTodoHook struct {
 	todoChecker todoSoloveChecker

@@ -1,9 +1,6 @@
-package runtime
-
-// TODO: rename package to loop or agentloop
+package agent
 
 import (
-	"ard/internal/agent"
 	"context"
 	"errors"
 	"fmt"
@@ -29,9 +26,9 @@ var (
 
 func RunAgentLoop(
 	ctx context.Context,
-	model agent.Model,
-	messages []agent.Message,
-	tools []agent.Tool,
+	model Model,
+	messages []Message,
+	tools []Tool,
 	evCh chan Event,
 	hooks []any,
 ) {
@@ -43,7 +40,7 @@ func RunAgentLoop(
 
 		var (
 			err        error
-			completion *agent.Completion
+			completion *Completion
 		)
 
 		messages, completion, err = resolveCompletionWithOverflowHanlding(ctx, model, tools, messages, hooks, evCh)
@@ -63,15 +60,15 @@ func RunAgentLoop(
 
 func resolveCompletionWithOverflowHanlding(
 	ctx context.Context,
-	model agent.Model,
-	tools []agent.Tool,
-	messages []agent.Message,
+	model Model,
+	tools []Tool,
+	messages []Message,
 	hooks []any,
 	evCh chan Event,
-) ([]agent.Message, *agent.Completion, error) {
+) ([]Message, *Completion, error) {
 	var (
 		err        error
-		completion *agent.Completion
+		completion *Completion
 	)
 	for range compactionAttemptBudget {
 		// this array is for case when overflow error recieved
@@ -110,14 +107,14 @@ func resolveCompletionWithOverflowHanlding(
 //	resolveCompletionWithOverflowHanlding + resolveCompletionWithModelErrHandling
 func resolveCompletionWithMistakeHandling(
 	ctx context.Context,
-	model agent.Model,
-	tools []agent.Tool,
-	messages []agent.Message,
+	model Model,
+	tools []Tool,
+	messages []Message,
 	hooks []any,
 	evCh chan Event,
-) ([]agent.Message, *agent.Completion, error) {
+) ([]Message, *Completion, error) {
 	var (
-		completion *agent.Completion
+		completion *Completion
 		err        error
 	)
 	for range completionMistakesBudget {
@@ -135,7 +132,7 @@ func resolveCompletionWithMistakeHandling(
 		if err == nil {
 			return messages, completion, nil
 		}
-		mistakeErr, ok := errors.AsType[*agent.AgentMistakeError](err)
+		mistakeErr, ok := errors.AsType[*AgentMistakeError](err)
 		// return on unknown error in hook
 		if !ok {
 			return nil, nil, err
@@ -144,7 +141,7 @@ func resolveCompletionWithMistakeHandling(
 		evCh <- NewCompletionMistakeEvent(err)
 		// TODO: must add tool calls and tool call result placeholders for safe comption as is
 		// otherwise it broke cache
-		cautionMsg := agent.NewUserMessage(mistakeErr.Message())
+		cautionMsg := NewUserMessage(mistakeErr.Message())
 		messages = append(messages, cautionMsg)
 	}
 	return nil, nil, ErrTooManyMistakes
@@ -152,12 +149,12 @@ func resolveCompletionWithMistakeHandling(
 
 func resolveCompletionWithModelErrHandling(
 	ctx context.Context,
-	model agent.Model,
-	tools []agent.Tool,
-	messages []agent.Message,
+	model Model,
+	tools []Tool,
+	messages []Message,
 	hooks []any,
 	evCh chan Event,
-) ([]agent.Message, *agent.Completion, error) {
+) ([]Message, *Completion, error) {
 	var err error
 	for range completionModelErrBudget {
 		completion, err := model.Complete(
@@ -171,7 +168,7 @@ func resolveCompletionWithModelErrHandling(
 			messages = resolveToolCalls(ctx, tools, completion.ToolCalls, messages, hooks, evCh)
 			return messages, completion, nil
 		}
-		retryableErr, ok := errors.AsType[agent.RetryableModelError](err)
+		retryableErr, ok := errors.AsType[RetryableModelError](err)
 		// return on unretryable error
 		if !ok {
 			return nil, nil, err
@@ -184,38 +181,38 @@ func resolveCompletionWithModelErrHandling(
 }
 
 func applyCompletionEvent(
-	messages []agent.Message,
-	completion *agent.Completion,
+	messages []Message,
+	completion *Completion,
 	evCh chan Event,
-) []agent.Message {
+) []Message {
 	evCh <- NewCompleteEvent(completion)
-	agentMsg := agent.NewAgentMessage(completion.Content, completion.ToolCalls)
+	agentMsg := NewAgentMessage(completion.Content, completion.ToolCalls)
 	return append(messages, agentMsg)
 }
 
 func resolveToolCalls(
 	ctx context.Context,
-	tools []agent.Tool,
-	toolcalls []*agent.ToolCall,
-	messages []agent.Message,
+	tools []Tool,
+	toolcalls []*ToolCall,
+	messages []Message,
 	hooks []any,
 	evCh chan Event,
-) []agent.Message {
+) []Message {
 	toolMap := toolsToMap(tools)
 
 	for _, call := range toolcalls {
 		result, err := resolveToolCallWithHooks(ctx, toolMap, call, hooks)
 		if err != nil {
 			explanation := explainToolCallErr(call, evCh, err)
-			result = agent.NewToolResult(call.ID, explanation)
+			result = NewToolResult(call.ID, explanation)
 		}
 		evCh <- NewToolCallResultEvent(call, result)
-		messages = append(messages, agent.NewToolResultMessage(result))
+		messages = append(messages, NewToolResultMessage(result))
 	}
 	return messages
 }
 
-func explainToolCallErr(tc *agent.ToolCall, evCh chan Event, err error) string {
+func explainToolCallErr(tc *ToolCall, evCh chan Event, err error) string {
 	evCh <- NewErrToolCallEvent(tc.ToolName, tc.Arguments, err)
 
 	msgs := []string{"toolcall error"}
@@ -225,7 +222,7 @@ func explainToolCallErr(tc *agent.ToolCall, evCh chan Event, err error) string {
 		err = nil
 	}
 
-	if agentMistakeErr, ok := errors.AsType[*agent.AgentMistakeError](err); ok {
+	if agentMistakeErr, ok := errors.AsType[*AgentMistakeError](err); ok {
 		msgs = append(msgs, agentMistakeErr.Message())
 		err = nil
 	}
@@ -239,10 +236,10 @@ func explainToolCallErr(tc *agent.ToolCall, evCh chan Event, err error) string {
 
 func resolveToolCallWithHooks(
 	ctx context.Context,
-	toolkit map[agent.ToolName]agent.Tool,
-	call *agent.ToolCall,
+	toolkit map[ToolName]Tool,
+	call *ToolCall,
 	hooks []any,
-) (result *agent.ToolResult, err error) { //nolint: nonamedreturns // is a require for recover
+) (result *ToolResult, err error) { //nolint: nonamedreturns // is a require for recover
 	// catch panic
 	defer func() {
 		if p := recover(); p != nil {
@@ -272,7 +269,7 @@ func resolveToolCallWithHooks(
 		return nil, err
 	}
 
-	toolResult := agent.NewToolResult(call.ID, content)
+	toolResult := NewToolResult(call.ID, content)
 	// apply post call hooks
 	toolResult, err = applyPostToolCallHooks(ctx, call, toolResult, hooks)
 	if err != nil {
@@ -284,9 +281,9 @@ func resolveToolCallWithHooks(
 
 func applyPreCallHooks(
 	ctx context.Context,
-	call *agent.ToolCall,
+	call *ToolCall,
 	hooks []any,
-) (*agent.ToolCall, error) {
+) (*ToolCall, error) {
 	if len(hooks) == 0 {
 		return call, nil
 	}
@@ -304,10 +301,10 @@ func applyPreCallHooks(
 
 func applyPostToolCallHooks(
 	ctx context.Context,
-	call *agent.ToolCall,
-	result *agent.ToolResult,
+	call *ToolCall,
+	result *ToolResult,
 	hooks []any,
-) (*agent.ToolResult, error) {
+) (*ToolResult, error) {
 	if len(hooks) == 0 {
 		return result, nil
 	}
@@ -325,7 +322,7 @@ func applyPostToolCallHooks(
 
 func resolveContextWithToolAwareTimeout(
 	ctx context.Context,
-	tool agent.Tool,
+	tool Tool,
 ) (context.Context, context.CancelFunc) {
 	timeout := defaultToolCallTimeout
 	if customTO, ok := tool.(interface{ TimeOut() time.Duration }); ok {
@@ -334,7 +331,7 @@ func resolveContextWithToolAwareTimeout(
 	return context.WithTimeout(ctx, timeout)
 }
 
-func resolveMaxTurns(settings agent.ModelSettings) int {
+func resolveMaxTurns(settings ModelSettings) int {
 	v, ok := settings["max_turns"]
 	if !ok {
 		return defaultTurnsLimit
@@ -350,11 +347,11 @@ func resolveMaxTurns(settings agent.ModelSettings) int {
 
 func ensureCompaction(
 	ctx context.Context,
-	completion *agent.Completion,
-	model agent.Model,
-	msgs []agent.Message,
+	completion *Completion,
+	model Model,
+	msgs []Message,
 	evCh chan Event,
-) ([]agent.Message, error) {
+) ([]Message, error) {
 	// no need to compact
 	if !shouldCompact(
 		completion.InputTokens,
@@ -373,9 +370,9 @@ func ensureCompaction(
 // CompletionWithModelErrHandling helper for external call completion.
 func CompletionWithModelErrHandling(
 	ctx context.Context,
-	model agent.Model,
-	messages []agent.Message,
-) (*agent.Completion, error) {
+	model Model,
+	messages []Message,
+) (*Completion, error) {
 	// just for swallow events
 	evCh := make(chan Event)
 	defer close(evCh)
@@ -384,7 +381,7 @@ func CompletionWithModelErrHandling(
 		}
 	}()
 
-	_, completion, err := resolveCompletionWithModelErrHandling(ctx, model, []agent.Tool{}, messages, []any{}, evCh)
+	_, completion, err := resolveCompletionWithModelErrHandling(ctx, model, []Tool{}, messages, []any{}, evCh)
 	return completion, err
 }
 
@@ -397,8 +394,8 @@ func ensureInterruption(ctx context.Context) bool {
 	return false
 }
 
-func toolsToMap(tools []agent.Tool) map[agent.ToolName]agent.Tool {
-	toolMap := map[agent.ToolName]agent.Tool{}
+func toolsToMap(tools []Tool) map[ToolName]Tool {
+	toolMap := map[ToolName]Tool{}
 
 	if len(tools) == 0 {
 		return toolMap

@@ -2,11 +2,10 @@ package hooks
 
 import (
 	"ard/internal/agent"
-	"ard/internal/runtime"
 	"context"
 )
 
-var _ runtime.ToolResultHook = (*ContentSizeLimitHook)(nil)
+var _ agent.ToolResultHook = (*ContentSizeLimitHook)(nil)
 
 const (
 	percentScale     = 100
@@ -19,8 +18,8 @@ type ContentSizeLimitHook struct {
 
 func (h *ContentSizeLimitHook) Apply(
 	_ context.Context,
-	tc *runtime.PostToolCall,
-) (*runtime.PostToolCall, error) {
+	tc *agent.PostToolCall,
+) (*agent.PostToolCall, error) {
 	// validation
 	var buf []byte
 	for _, p := range tc.Result {

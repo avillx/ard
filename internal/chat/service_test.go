@@ -4,7 +4,6 @@ import (
 	"ard/internal/agent"
 	"ard/internal/chat"
 	"ard/internal/profile"
-	"ard/internal/runtime"
 	"ard/internal/session"
 	"context"
 	"errors"
@@ -304,7 +303,7 @@ func newChatRequest() chat.Request {
 	}
 }
 
-func runChat(t *testing.T, svc *chat.Service, ctx context.Context, req chat.Request) (error, []runtime.Event) {
+func runChat(t *testing.T, svc *chat.Service, ctx context.Context, req chat.Request) (error, []agent.Event) {
 	t.Helper()
 
 	recorder, ok := req.Handler.(*recordEventHandler)
@@ -330,39 +329,39 @@ func runChat(t *testing.T, svc *chat.Service, ctx context.Context, req chat.Requ
 
 // recordEventHandler keeps every event the chat service dispatches.
 type recordEventHandler struct {
-	events []runtime.Event
+	events []agent.Event
 }
 
-func (h *recordEventHandler) record(ev runtime.Event) error {
+func (h *recordEventHandler) record(ev agent.Event) error {
 	h.events = append(h.events, ev)
 	return nil
 }
 
-func (h *recordEventHandler) HandleCompleteEvent(_ context.Context, ev *runtime.CompleteEvent) error {
+func (h *recordEventHandler) HandleCompleteEvent(_ context.Context, ev *agent.CompleteEvent) error {
 	return h.record(ev)
 }
 
-func (h *recordEventHandler) HandleLoopExitEvent(_ context.Context, ev *runtime.LoopExitEvent) error {
+func (h *recordEventHandler) HandleLoopExitEvent(_ context.Context, ev *agent.LoopExitEvent) error {
 	return h.record(ev)
 }
 
-func (h *recordEventHandler) HandleCompactionEvent(_ context.Context, ev *runtime.CompactionEvent) error {
+func (h *recordEventHandler) HandleCompactionEvent(_ context.Context, ev *agent.CompactionEvent) error {
 	return h.record(ev)
 }
 
-func (h *recordEventHandler) HandleCompletionMistakeEvent(_ context.Context, ev *runtime.CompletionMistakeEvent) error {
+func (h *recordEventHandler) HandleCompletionMistakeEvent(_ context.Context, ev *agent.CompletionMistakeEvent) error {
 	return h.record(ev)
 }
 
-func (h *recordEventHandler) HandleToolCallErrEvent(_ context.Context, ev *runtime.ToolCallErrEvent) error {
+func (h *recordEventHandler) HandleToolCallErrEvent(_ context.Context, ev *agent.ToolCallErrEvent) error {
 	return h.record(ev)
 }
 
-func (h *recordEventHandler) HandleToolResultEvent(_ context.Context, ev *runtime.ToolResultEvent) error {
+func (h *recordEventHandler) HandleToolResultEvent(_ context.Context, ev *agent.ToolResultEvent) error {
 	return h.record(ev)
 }
 
-func findEvent[T any](events []runtime.Event) (T, bool) {
+func findEvent[T any](events []agent.Event) (T, bool) {
 	for _, ev := range events {
 		if typed, ok := ev.(T); ok {
 			return typed, true
@@ -372,7 +371,7 @@ func findEvent[T any](events []runtime.Event) (T, bool) {
 	return zero, false
 }
 
-func requireEvent[T any](t *testing.T, ev runtime.Event) T {
+func requireEvent[T any](t *testing.T, ev agent.Event) T {
 	t.Helper()
 
 	var zero T
@@ -474,7 +473,7 @@ func TestChat_IgnoresMissingToolServers(t *testing.T) {
 		t.Fatalf("expected no error on missing tool servers, got %v", err)
 	}
 
-	if _, ok := findEvent[*runtime.LoopExitEvent](events); !ok {
+	if _, ok := findEvent[*agent.LoopExitEvent](events); !ok {
 		t.Fatalf("expected loop exit event, got %#v", events)
 	}
 }
@@ -730,7 +729,7 @@ func TestChat_HappyPath(t *testing.T) {
 		t.Fatalf("unexpected chat error: %v", err)
 	}
 
-	complete, ok := findEvent[*runtime.CompleteEvent](events)
+	complete, ok := findEvent[*agent.CompleteEvent](events)
 	if !ok {
 		t.Fatalf("expected complete event, got %#v", events)
 	}
@@ -738,7 +737,7 @@ func TestChat_HappyPath(t *testing.T) {
 		t.Fatalf("unexpected completion content %q", got)
 	}
 
-	loopExit, ok := findEvent[*runtime.LoopExitEvent](events)
+	loopExit, ok := findEvent[*agent.LoopExitEvent](events)
 	if !ok {
 		t.Fatalf("expected loop exit event, got %#v", events)
 	}
@@ -798,19 +797,19 @@ func TestChat_ForwardsAllEvents(t *testing.T) {
 		t.Fatalf("expected 4 events, got %d: %#v", len(events), events)
 	}
 
-	first := requireEvent[*runtime.CompleteEvent](t, events[0])
+	first := requireEvent[*agent.CompleteEvent](t, events[0])
 	if got := len(first.Complete().ToolCalls); got != 1 {
 		t.Fatalf("expected first completion to have 1 tool call, got %d", got)
 	}
 
-	requireEvent[*runtime.ToolResultEvent](t, events[1])
+	requireEvent[*agent.ToolResultEvent](t, events[1])
 
-	second := requireEvent[*runtime.CompleteEvent](t, events[2])
+	second := requireEvent[*agent.CompleteEvent](t, events[2])
 	if !second.Complete().Done {
 		t.Fatal("expected second completion to be done")
 	}
 
-	loopExit := requireEvent[*runtime.LoopExitEvent](t, events[3])
+	loopExit := requireEvent[*agent.LoopExitEvent](t, events[3])
 	if loopExit.Err() != nil {
 		t.Fatalf("expected clean loop exit, got %v", loopExit.Err())
 	}

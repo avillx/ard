@@ -4,7 +4,6 @@ import (
 	"ard/internal/agent"
 	"ard/internal/profile"
 	"ard/internal/prompt"
-	"ard/internal/runtime"
 	"ard/internal/session"
 	"context"
 	"errors"
@@ -12,12 +11,12 @@ import (
 )
 
 type EventHandler interface {
-	HandleCompletionMistakeEvent(ctx context.Context, ev *runtime.CompletionMistakeEvent) error
-	HandleCompactionEvent(ctx context.Context, ev *runtime.CompactionEvent) error
-	HandleCompleteEvent(ctx context.Context, ev *runtime.CompleteEvent) error
-	HandleLoopExitEvent(ctx context.Context, ev *runtime.LoopExitEvent) error
-	HandleToolCallErrEvent(ctx context.Context, ev *runtime.ToolCallErrEvent) error
-	HandleToolResultEvent(ctx context.Context, ev *runtime.ToolResultEvent) error
+	HandleCompletionMistakeEvent(ctx context.Context, ev *agent.CompletionMistakeEvent) error
+	HandleCompactionEvent(ctx context.Context, ev *agent.CompactionEvent) error
+	HandleCompleteEvent(ctx context.Context, ev *agent.CompleteEvent) error
+	HandleLoopExitEvent(ctx context.Context, ev *agent.LoopExitEvent) error
+	HandleToolCallErrEvent(ctx context.Context, ev *agent.ToolCallErrEvent) error
+	HandleToolResultEvent(ctx context.Context, ev *agent.ToolResultEvent) error
 }
 
 type SessionSaveSink interface {
@@ -51,7 +50,7 @@ func NewChatEventHandler(
 	}
 }
 
-func (h *ChatEventHandler) HandleLoopExitEvent(ctx context.Context, ev *runtime.LoopExitEvent) error {
+func (h *ChatEventHandler) HandleLoopExitEvent(ctx context.Context, ev *agent.LoopExitEvent) error {
 	switch err := ev.Err(); {
 	case err == nil:
 		h.logger.InfoContext(ctx, "loop exit")
@@ -70,7 +69,7 @@ func (h *ChatEventHandler) HandleLoopExitEvent(ctx context.Context, ev *runtime.
 	return nil
 }
 
-func (h *ChatEventHandler) HandleToolCallErrEvent(ctx context.Context, ev *runtime.ToolCallErrEvent) error {
+func (h *ChatEventHandler) HandleToolCallErrEvent(ctx context.Context, ev *agent.ToolCallErrEvent) error {
 	err := ev.Err()
 	if _, ok := errors.AsType[*agent.AgentMistakeError](err); ok {
 		h.logger.WarnContext(ctx, "bad tool call",
@@ -85,7 +84,7 @@ func (h *ChatEventHandler) HandleToolCallErrEvent(ctx context.Context, ev *runti
 	return nil
 }
 
-func (h *ChatEventHandler) HandleToolResultEvent(ctx context.Context, ev *runtime.ToolResultEvent) error {
+func (h *ChatEventHandler) HandleToolResultEvent(ctx context.Context, ev *agent.ToolResultEvent) error {
 	h.logger.InfoContext(ctx, "tool result recivied",
 		"tool", ev.Call().ToolName,
 	)
@@ -93,14 +92,14 @@ func (h *ChatEventHandler) HandleToolResultEvent(ctx context.Context, ev *runtim
 	return nil
 }
 
-func (h *ChatEventHandler) HandleCompletionMistakeEvent(ctx context.Context, ev *runtime.CompletionMistakeEvent) error {
+func (h *ChatEventHandler) HandleCompletionMistakeEvent(ctx context.Context, ev *agent.CompletionMistakeEvent) error {
 	h.logger.InfoContext(ctx, "compltion mistake",
 		"error", ev.Err(),
 	)
 	return nil
 }
 
-func (h *ChatEventHandler) HandleCompleteEvent(ctx context.Context, ev *runtime.CompleteEvent) error {
+func (h *ChatEventHandler) HandleCompleteEvent(ctx context.Context, ev *agent.CompleteEvent) error {
 	c := ev.Complete()
 	h.logger.InfoContext(ctx, "completion",
 		"tool_calls", len(c.ToolCalls),
@@ -119,7 +118,7 @@ func (h *ChatEventHandler) HandleCompleteEvent(ctx context.Context, ev *runtime.
 	return nil
 }
 
-func (h *ChatEventHandler) HandleCompactionEvent(ctx context.Context, ev *runtime.CompactionEvent) error {
+func (h *ChatEventHandler) HandleCompactionEvent(ctx context.Context, ev *agent.CompactionEvent) error {
 	h.logger.WarnContext(ctx, "session compacted")
 	h.sess.OverwriteMessages(0, ev.CompactedContext())
 	return nil

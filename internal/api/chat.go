@@ -3,7 +3,6 @@ package api
 import (
 	"ard/internal/agent"
 	"ard/internal/chat"
-	"ard/internal/runtime"
 	"ard/internal/session"
 	"context"
 	"errors"
@@ -85,7 +84,7 @@ type streamEventHandler struct {
 	stream *Stream
 }
 
-func (h *streamEventHandler) HandleCompletionMistakeEvent(_ context.Context, ev *runtime.CompletionMistakeEvent) error {
+func (h *streamEventHandler) HandleCompletionMistakeEvent(_ context.Context, ev *agent.CompletionMistakeEvent) error {
 	h.stream.send(CompletionMistakeDTO{
 		Type:  CompleteMistake,
 		Cause: ev.Err().Error(),
@@ -93,7 +92,7 @@ func (h *streamEventHandler) HandleCompletionMistakeEvent(_ context.Context, ev 
 	return nil
 }
 
-func (h *streamEventHandler) HandleCompactionEvent(_ context.Context, ev *runtime.CompactionEvent) error {
+func (h *streamEventHandler) HandleCompactionEvent(_ context.Context, ev *agent.CompactionEvent) error {
 	h.stream.send(CompactionDTO{
 		Type: Compaction,
 		// TODO: eliminate this shit
@@ -103,7 +102,7 @@ func (h *streamEventHandler) HandleCompactionEvent(_ context.Context, ev *runtim
 	return nil
 }
 
-func (h *streamEventHandler) HandleCompleteEvent(_ context.Context, ev *runtime.CompleteEvent) error {
+func (h *streamEventHandler) HandleCompleteEvent(_ context.Context, ev *agent.CompleteEvent) error {
 	c := ev.Complete()
 	h.stream.send(CompletionDTO{
 		Type:      Complete,
@@ -114,11 +113,11 @@ func (h *streamEventHandler) HandleCompleteEvent(_ context.Context, ev *runtime.
 	return nil
 }
 
-func (h *streamEventHandler) HandleLoopExitEvent(_ context.Context, ev *runtime.LoopExitEvent) error {
+func (h *streamEventHandler) HandleLoopExitEvent(_ context.Context, ev *agent.LoopExitEvent) error {
 	cause := ""
 	// eliminate cancellation error
 	if errors.Is(ev.Err(), context.Canceled) {
-		ev = runtime.NewLoopExitEvent(nil)
+		ev = agent.NewLoopExitEvent(nil)
 	}
 	if err := ev.Err(); err != nil {
 		cause = err.Error()
@@ -130,7 +129,7 @@ func (h *streamEventHandler) HandleLoopExitEvent(_ context.Context, ev *runtime.
 	return nil
 }
 
-func (h *streamEventHandler) HandleToolCallErrEvent(_ context.Context, ev *runtime.ToolCallErrEvent) error {
+func (h *streamEventHandler) HandleToolCallErrEvent(_ context.Context, ev *agent.ToolCallErrEvent) error {
 	h.stream.send(ToolErrorDTO{
 		Type:     ToolError,
 		Cause:    ev.Err().Error(),
@@ -140,7 +139,7 @@ func (h *streamEventHandler) HandleToolCallErrEvent(_ context.Context, ev *runti
 	return nil
 }
 
-func (h *streamEventHandler) HandleToolResultEvent(_ context.Context, ev *runtime.ToolResultEvent) error {
+func (h *streamEventHandler) HandleToolResultEvent(_ context.Context, ev *agent.ToolResultEvent) error {
 	tr := ev.Result()
 	h.stream.send(ToolResultDTO{
 		Type:   ToolResult,

@@ -2,7 +2,6 @@ package openai
 
 import (
 	"ard/internal/agent"
-	"ard/internal/runtime"
 	"errors"
 
 	"github.com/openai/openai-go/v3"
@@ -243,7 +242,7 @@ func CompletionToReasonResult(completion *openai.ChatCompletion) (*agent.Complet
 	}
 
 	if IsContextLimit(finishReason) {
-		return result, runtime.ErrContextOverflow
+		return result, agent.ErrContextOverflow
 	}
 
 	return result, nil

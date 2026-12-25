@@ -3,7 +3,6 @@ package hooks_test
 import (
 	"ard/internal/agent"
 	"ard/internal/hooks"
-	"ard/internal/runtime"
 	"ard/internal/tools"
 	"context"
 	"encoding/json"
@@ -28,8 +27,8 @@ var (
 	moveName  = (&tools.MoveTool{}).Name()
 )
 
-func newPreToolCall(name agent.ToolName, data agent.ToolArguments) *runtime.PreToolCall {
-	return &runtime.PreToolCall{
+func newPreToolCall(name agent.ToolName, data agent.ToolArguments) *agent.PreToolCall {
+	return &agent.PreToolCall{
 		ToolName:  name,
 		Arguments: data,
 	}
@@ -45,7 +44,7 @@ func newHook(t *testing.T, rules ...hooks.Rule) *hooks.FileAccessHook {
 	return h
 }
 
-func pathCall(t *testing.T, name agent.ToolName, p string) *runtime.PreToolCall {
+func pathCall(t *testing.T, name agent.ToolName, p string) *agent.PreToolCall {
 	t.Helper()
 
 	raw, err := json.Marshal(pathArgs{Path: p})
@@ -55,7 +54,7 @@ func pathCall(t *testing.T, name agent.ToolName, p string) *runtime.PreToolCall 
 	return newPreToolCall(name, raw)
 }
 
-func moveCall(t *testing.T, src, dst string) *runtime.PreToolCall {
+func moveCall(t *testing.T, src, dst string) *agent.PreToolCall {
 	t.Helper()
 
 	raw, err := json.Marshal(moveArgs{Src: src, Dst: dst})
@@ -73,7 +72,7 @@ func assertDenied(t *testing.T, err error) {
 	}
 }
 
-func assertAllowed(t *testing.T, tc *runtime.PreToolCall, err error) {
+func assertAllowed(t *testing.T, tc *agent.PreToolCall, err error) {
 	t.Helper()
 
 	if err != nil {
@@ -179,7 +178,7 @@ func TestApply_ReadOnlyBlocksWriteTools(t *testing.T) {
 	h := newHook(t, hooks.Rule{Pattern: filepath.Join("shared", "**"), Access: hooks.Read})
 
 	for _, name := range []agent.ToolName{editName, writeName, moveName} {
-		var tc *runtime.PreToolCall
+		var tc *agent.PreToolCall
 		if name == moveName {
 			tc = moveCall(t, p, filepath.Join("shared", "dst.md"))
 		} else {
