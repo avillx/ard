@@ -11,19 +11,19 @@ import (
 )
 
 const (
-	MemoryDir              = "memory"
-	MemoryDirMode FileMode = 0o755
+	MemoryDir                 = "memory"
+	MemoryDirMode fs.FileMode = 0o755
 )
 
 var _ agent.MemoryIndexer = (*MemoryFiles)(nil)
 
 type MemoryFiles struct {
-	storage FileStorage
+	storage *Storage
 	logger  *slog.Logger
 }
 
 func NewMemoryFiles(
-	storage FileStorage,
+	storage *Storage,
 	logger *slog.Logger,
 ) *MemoryFiles {
 	return &MemoryFiles{
@@ -35,7 +35,7 @@ func NewMemoryFiles(
 func (f *MemoryFiles) MemoryIndex() (map[string]string, error) {
 	index := map[string]string{}
 
-	if _, err := fs.Stat(f.storage.FS(), MemoryDir); err != nil {
+	if _, err := fs.Stat(f.storage.Root().FS(), MemoryDir); err != nil {
 		// no folder no memory
 		if errors.Is(err, fs.ErrNotExist) {
 			return index, nil
@@ -43,7 +43,7 @@ func (f *MemoryFiles) MemoryIndex() (map[string]string, error) {
 		return nil, err
 	}
 
-	err := fs.WalkDir(f.storage.FS(), MemoryDir, func(p string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(f.storage.Root().FS(), MemoryDir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			f.logger.Error("walking dir", "path", p, "error", err)
 			return nil
@@ -57,7 +57,7 @@ func (f *MemoryFiles) MemoryIndex() (map[string]string, error) {
 			return nil
 		}
 
-		data, err := f.storage.ReadFile(p)
+		data, err := f.storage.Root().ReadFile(p)
 		if err != nil {
 			f.logger.Error("read file", "path", p, "error", err)
 			return nil
@@ -83,14 +83,14 @@ func (f *MemoryFiles) MemoryIndex() (map[string]string, error) {
 }
 
 func (f *MemoryFiles) GetMemory(name string) (string, error) {
-	enties, err := fs.ReadDir(f.storage.FS(), MemoryDir)
+	enties, err := fs.ReadDir(f.storage.Root().FS(), MemoryDir)
 	if err != nil {
 		return "", err
 	}
 
 	for _, e := range enties {
 		if strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())) == name {
-			data, err := f.storage.ReadFile(filepath.Join(MemoryDir, e.Name()))
+			data, err := f.storage.Root().ReadFile(filepath.Join(MemoryDir, e.Name()))
 			if err != nil {
 				return "", err
 			}

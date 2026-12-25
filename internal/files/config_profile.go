@@ -2,6 +2,7 @@ package files
 
 import (
 	"ard/internal/profile"
+	"io/fs"
 	"path/filepath"
 	"sync"
 )
@@ -10,8 +11,8 @@ const profileConfigDoc = //
 ``
 
 const (
-	ProfileConfigFileName          = "profiles.toml"
-	ProfileConfigFileMode FileMode = 0o755
+	ProfileConfigFileName             = "profiles.toml"
+	ProfileConfigFileMode fs.FileMode = 0o755
 )
 
 var ProfileConfigFilePath = filepath.Join(ConfigDir, ProfileConfigFileName) //nolint: gochecknoglobals // os safe path
@@ -54,7 +55,7 @@ type ProfileConfigFile struct {
 }
 
 func NewProfileConfigFile(
-	storage FileStorage,
+	storage *Storage,
 ) *ProfileConfigFile {
 	return &ProfileConfigFile{
 		ConfigFile: NewConfigFile[ProfileConfigFileDTO](

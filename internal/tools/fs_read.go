@@ -22,11 +22,11 @@ const (
 )
 
 type ReadTool struct {
-	storage      files.FileStorage
+	storage      *files.Storage
 	skipPatterns []string
 }
 
-func NewReadTool(storage files.FileStorage, skipPatterns []string) *ReadTool {
+func NewReadTool(storage *files.Storage, skipPatterns []string) *ReadTool {
 	return &ReadTool{
 		storage:      storage,
 		skipPatterns: skipPatterns,
@@ -72,7 +72,7 @@ func (t *ReadTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 	}
 
 	// read directory
-	info, err := t.storage.Stat(args.Path)
+	info, err := t.storage.Root().Stat(args.Path)
 	if err != nil {
 		return nil, mapErrs(err)
 	}
@@ -86,7 +86,7 @@ func (t *ReadTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 
 	// if is image
 	if imageType := detectImageType(args.Path); imageType != "" {
-		data, err := t.storage.ReadFile(args.Path)
+		data, err := t.storage.Root().ReadFile(args.Path)
 		if err != nil {
 			return nil, err
 		}
@@ -107,7 +107,7 @@ func (t *ReadTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 }
 
 func (t *ReadTool) ReadTextFile(p string, start, end *int) (string, error) {
-	data, err := t.storage.ReadFile(p)
+	data, err := t.storage.Root().ReadFile(p)
 	if err != nil {
 		return "", mapErrs(err)
 	}
@@ -127,7 +127,7 @@ func (t *ReadTool) ReadTextFile(p string, start, end *int) (string, error) {
 func (t *ReadTool) ReadDir(p string) (string, error) {
 	var sb strings.Builder
 	rootParts := strings.Split(p, string(os.PathSeparator))
-	err := fs.WalkDir(t.storage.FS(), filepath.ToSlash(p), func(path string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(t.storage.Root().FS(), filepath.ToSlash(p), func(path string, d fs.DirEntry, err error) error {
 		// Should skip by pattern
 		for _, pattern := range t.skipPatterns {
 			if doublestar.PathMatchUnvalidated(pattern, path) {
@@ -184,7 +184,7 @@ func (t *ReadTool) defineLabels(path string, d fs.DirEntry, err error) []string 
 		labels = append(labels, formatSize(size))
 	}
 
-	data, err := t.storage.ReadFile(path)
+	data, err := t.storage.Root().ReadFile(path)
 	if err == nil {
 		if isBinary(data) {
 			// Binary file add binary label

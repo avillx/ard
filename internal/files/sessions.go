@@ -17,17 +17,17 @@ import (
 )
 
 const (
-	SessionsDir              = "sessions"
-	SessionsDirMode FileMode = 0o755
+	SessionsDir                 = "sessions"
+	SessionsDirMode fs.FileMode = 0o755
 )
 
 var _ session.SessionsRepo = (*SessionFiles)(nil)
 
 type SessionFiles struct {
-	storage FileStorage
+	storage *Storage
 }
 
-func NewSessionFiles(storage FileStorage) *SessionFiles {
+func NewSessionFiles(storage *Storage) *SessionFiles {
 	return &SessionFiles{
 		storage: storage,
 	}
@@ -36,7 +36,7 @@ func NewSessionFiles(storage FileStorage) *SessionFiles {
 func (r *SessionFiles) Session(sessionID session.ID) (session.Session, error) {
 	sessionFilePath := resolveSessionPath(sessionID)
 
-	data, err := r.storage.ReadFile(sessionFilePath)
+	data, err := r.storage.Root().ReadFile(sessionFilePath)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, session.ErrSessionNotExist
@@ -53,18 +53,18 @@ func (r *SessionFiles) Save(s session.Session) error {
 		return err
 	}
 
-	if err := r.storage.MkdirAll(SessionsDir, ModeDirPerm); err != nil {
+	if err := r.storage.Root().MkdirAll(SessionsDir, ModeDirPerm); err != nil {
 		return err
 	}
 
 	sessionFilePath := resolveSessionPath(s.ID())
-	return r.storage.WriteFile(sessionFilePath, data, ModeFilePerm)
+	return r.storage.Root().WriteFile(sessionFilePath, data, ModeFilePerm)
 }
 
 func (r *SessionFiles) Delete(sessionID session.ID) error {
 	sessionFilePath := resolveSessionPath(sessionID)
 
-	err := r.storage.Remove(sessionFilePath)
+	err := r.storage.Root().Remove(sessionFilePath)
 	if errors.Is(err, fs.ErrNotExist) {
 		return session.ErrSessionNotExist
 	}
@@ -73,7 +73,7 @@ func (r *SessionFiles) Delete(sessionID session.ID) error {
 }
 
 func (r *SessionFiles) Headers() ([]session.Header, error) {
-	files, err := fs.ReadDir(r.storage.FS(), SessionsDir)
+	files, err := fs.ReadDir(r.storage.Root().FS(), SessionsDir)
 	if err != nil {
 		// if session folder is not exist well it nil count of headers
 		if errors.Is(err, fs.ErrNotExist) {
@@ -90,7 +90,7 @@ func (r *SessionFiles) Headers() ([]session.Header, error) {
 		sessID := session.ID(rawID)
 
 		pathToFile := filepath.Join(SessionsDir, fileName)
-		f, err := r.storage.OpenFile(pathToFile, os.O_RDONLY, 0)
+		f, err := r.storage.Root().OpenFile(pathToFile, os.O_RDONLY, 0)
 		if err != nil {
 			brokenHeader := session.NewBrokenHeaderError(sessID, err)
 			brokenHeaders = append(brokenHeaders, brokenHeader)

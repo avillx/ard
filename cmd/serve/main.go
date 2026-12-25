@@ -58,8 +58,8 @@ func Run(ctx context.Context, envs []string) error {
 	slog.SetDefault(logger)
 
 	// App DI
-	fileStorage := files.NewFileStorage(cfg.Datapath.Value)
-	maintainedLogFile := logging.NewMaintainedLogFile(fileStorage, int(cfg.MaxLogLines.Value), cron.NewCron, logger)
+	fileStorage := files.NewStorage()
+	maintainedLogFile := files.NewMaintainedLogFile(fileStorage, int(cfg.MaxLogLines.Value), cron.NewCron, logger)
 	logger = slog.New(logging.WithAgentLog(
 		logger.Handler(), maintainedLogFile))
 	tmpFiles := files.NewTemporaryFiles(fileStorage, logger)
@@ -126,9 +126,9 @@ func Run(ctx context.Context, envs []string) error {
 	// App Run
 	g, ctx := errgroup.WithContext(ctx)
 	{
-		readyCh := make(chan struct{})
-		g.Go(func() error { return fileStorage.Run(ctx, readyCh) })
-		<-readyCh
+		if err := fileStorage.Init(ctx, cfg.Datapath.Value); err != nil {
+			return err
+		}
 	}
 	{
 		g.Go(runWithCtx(ctx, maintainedLogFile.Run))

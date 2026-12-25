@@ -2,6 +2,7 @@ package files
 
 import (
 	"ard/internal/model"
+	"io/fs"
 	"path/filepath"
 	"sync"
 )
@@ -47,8 +48,8 @@ const modelsConfigDoc = //
 # After edit, ensure file consistency and comment integrity`
 
 const (
-	ModelsConfigFileName          = "models.toml"
-	ModelsConfigFileMode FileMode = 0o755
+	ModelsConfigFileName             = "models.toml"
+	ModelsConfigFileMode fs.FileMode = 0o755
 )
 
 var ModelsConfigFilePath = filepath.Join( //nolint: gochecknoglobals // os safe path
@@ -73,7 +74,7 @@ type ModelsConfigFile struct {
 	mu sync.RWMutex
 }
 
-func NewModelsConfigFile(storage FileStorage) *ModelsConfigFile {
+func NewModelsConfigFile(storage *Storage) *ModelsConfigFile {
 	return &ModelsConfigFile{
 		ConfigFile: NewConfigFile[modelsConfigDTO](
 			storage,

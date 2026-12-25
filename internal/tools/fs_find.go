@@ -17,11 +17,11 @@ import (
 var lineBreaker = []byte("\n") //nolint: gochecknoglobals // slice of bytes can't be const so it variable
 
 type FindTool struct {
-	storage      files.FileStorage
+	storage      *files.Storage
 	skipPatterns []string
 }
 
-func NewFindTool(fs files.FileStorage, skipPatterns []string) *FindTool {
+func NewFindTool(fs *files.Storage, skipPatterns []string) *FindTool {
 	return &FindTool{
 		storage:      fs,
 		skipPatterns: skipPatterns,
@@ -96,7 +96,7 @@ func (t *FindTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 
 func (t *FindTool) regexMatchedLines(path string, regex *regexp.Regexp) ([]string, error) {
 	matchedLines := []string{}
-	data, err := t.storage.ReadFile(path)
+	data, err := t.storage.Root().ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +117,7 @@ func (t *FindTool) regexMatchedLines(path string, regex *regexp.Regexp) ([]strin
 
 func (t *FindTool) glob(glob string) ([]string, error) {
 	matches := []string{}
-	err := doublestar.GlobWalk(t.storage.FS(), filepath.ToSlash(glob), func(path string, d fs.DirEntry) error {
+	err := doublestar.GlobWalk(t.storage.Root().FS(), filepath.ToSlash(glob), func(path string, d fs.DirEntry) error {
 		if d.IsDir() {
 			return nil
 		}

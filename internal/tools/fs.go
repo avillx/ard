@@ -18,10 +18,10 @@ const FileSystemToolServerName = "filesystem"
 type FileSystemToolServer struct {
 	*BuildInToolServer
 
-	storage files.FileStorage
+	storage *files.Storage
 }
 
-func NewFileSystemToolServer(storage files.FileStorage) *FileSystemToolServer {
+func NewFileSystemToolServer(storage *files.Storage) *FileSystemToolServer {
 	skipPatterns := []string{path.Join("sessions", "**.jsonl")}
 
 	// validate skip patterns

@@ -1,13 +1,13 @@
-package logging
+package files
 
 import (
 	"ard/internal/agent"
-	"ard/internal/files"
 	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"sync"
 	"time"
 )
@@ -21,7 +21,7 @@ const (
 var _ io.Writer = (*MaintainedLogFile)(nil)
 
 type MaintainedLogFile struct {
-	storage            files.OpenFileStorage
+	storage            *Storage
 	fileName           string
 	maintenceScheduler agent.Cron
 	maxLines           int
@@ -34,7 +34,7 @@ type MaintainedLogFile struct {
 }
 
 func NewMaintainedLogFile(
-	storage files.OpenFileStorage,
+	storage *Storage,
 	maxLines int,
 	cronFactory agent.CronFactory,
 	logger *slog.Logger,
@@ -52,7 +52,7 @@ func (s *MaintainedLogFile) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	f, err := s.storage.OpenFile(s.fileName, files.O_APPEND|files.O_CREATE|files.O_WRONLY, logFilePerm)
+	f, err := s.storage.Root().OpenFile(s.fileName, os.O_APPEND|os.O_CREATE|os.O_WRONLY, logFilePerm)
 	if err != nil {
 		return 0, fmt.Errorf("open log file: %w", err)
 	}
@@ -78,7 +78,7 @@ func (s *MaintainedLogFile) Trim() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	f, err := s.storage.OpenFile(s.fileName, files.O_CREATE|files.O_RDWR, logFilePerm)
+	f, err := s.storage.Root().OpenFile(s.fileName, os.O_CREATE|os.O_RDWR, logFilePerm)
 	if err != nil {
 		return fmt.Errorf("open log file: %w", err)
 	}

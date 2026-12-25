@@ -15,20 +15,20 @@ import (
 )
 
 const (
-	TMPEntryTTL          = 10 * time.Minute
-	TMPDir               = "tmp"
-	TMPDirMode  FileMode = 0o777
+	TMPEntryTTL             = 10 * time.Minute
+	TMPDir                  = "tmp"
+	TMPDirMode  fs.FileMode = 0o777
 )
 
 type TemporaryFiles struct {
 	timers  map[string]*time.Timer
-	storage FileStorage
+	storage *Storage
 
 	logger *slog.Logger
 	mu     sync.Mutex
 }
 
-func NewTemporaryFiles(storage FileStorage, logger *slog.Logger) *TemporaryFiles {
+func NewTemporaryFiles(storage *Storage, logger *slog.Logger) *TemporaryFiles {
 	return &TemporaryFiles{
 		timers:  map[string]*time.Timer{},
 		storage: storage,
@@ -37,10 +37,10 @@ func NewTemporaryFiles(storage FileStorage, logger *slog.Logger) *TemporaryFiles
 }
 
 func (f *TemporaryFiles) Reload(_ context.Context) error {
-	entry, err := fs.ReadDir(f.storage.FS(), TMPDir)
+	entry, err := fs.ReadDir(f.storage.Root().FS(), TMPDir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return f.storage.MkdirAll(TMPDir, TMPDirMode)
+			return f.storage.Root().MkdirAll(TMPDir, TMPDirMode)
 		}
 		return err
 	}
@@ -87,7 +87,7 @@ func (f *TemporaryFiles) watchFor(p string) {
 
 		logger := f.logger.With("path", p)
 		logger.Info("deletion")
-		if err := f.storage.RemoveAll(p); err != nil {
+		if err := f.storage.Root().RemoveAll(p); err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
 				logger.Error("deletion", "error", err)
 			}

@@ -2,6 +2,7 @@ package files
 
 import (
 	"ard/internal/activity"
+	"io/fs"
 	"path/filepath"
 	"sync"
 )
@@ -28,8 +29,8 @@ const activityConfigDoc string = //
 # After edit, ensure file consistency and comment integrity`
 
 const (
-	ActivityConfigFileName          = "activity.toml"
-	ActivityConfigFileMode FileMode = 0o755
+	ActivityConfigFileName             = "activity.toml"
+	ActivityConfigFileMode fs.FileMode = 0o755
 )
 
 var ActivityConfigFilePath = filepath.Join( //nolint: gochecknoglobals // os safe path
@@ -49,7 +50,7 @@ type ActivityConfigFile struct {
 	mu sync.Mutex
 }
 
-func NewActivityConfigFile(storage FileStorage) *ActivityConfigFile {
+func NewActivityConfigFile(storage *Storage) *ActivityConfigFile {
 	return &ActivityConfigFile{
 		ConfigFile: NewConfigFile[ActivityConfigDTO](
 			storage,

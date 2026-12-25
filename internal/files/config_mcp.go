@@ -2,6 +2,7 @@ package files
 
 import (
 	"ard/internal/mcp"
+	"io/fs"
 	"path/filepath"
 	"sync"
 )
@@ -37,8 +38,8 @@ const mcpConfigDoc = //
 # After edit, ensure file consistency and comment integrity`
 
 const (
-	MCPConfigFileName          = "mcp.toml"
-	MCPConfigFileMode FileMode = 0o755
+	MCPConfigFileName             = "mcp.toml"
+	MCPConfigFileMode fs.FileMode = 0o755
 )
 
 var MCPConfigFilePath = filepath.Join(ConfigDir, MCPConfigFileName) //nolint: gochecknoglobals // for os independet path
@@ -91,7 +92,7 @@ type MCPConfigFile struct {
 	mu sync.Mutex
 }
 
-func NewMCPConfigFile(storage FileStorage) *MCPConfigFile {
+func NewMCPConfigFile(storage *Storage) *MCPConfigFile {
 	return &MCPConfigFile{
 		ConfigFile: NewConfigFile[MCPServerConfigFileDTO](
 			storage,
@@ -147,10 +148,10 @@ func (f *MCPConfigFile) Delete(id mcp.ServerID) error {
 var _ mcp.FileSink = (*TMPFileSaver)(nil)
 
 type TMPFileSaver struct {
-	storage FileStorage
+	storage *Storage
 }
 
-func NewTMPFileSaver(storage FileStorage) *TMPFileSaver {
+func NewTMPFileSaver(storage *Storage) *TMPFileSaver {
 	return &TMPFileSaver{
 		storage: storage,
 	}
@@ -158,7 +159,7 @@ func NewTMPFileSaver(storage FileStorage) *TMPFileSaver {
 
 func (s *TMPFileSaver) SaveFile(name string, data []byte) (string, error) {
 	savePath := filepath.Join(TMPDir, name)
-	if err := s.storage.WriteFile(savePath, data, ModeFilePerm); err != nil {
+	if err := s.storage.Root().WriteFile(savePath, data, ModeFilePerm); err != nil {
 		return "", err
 	}
 	return savePath, nil

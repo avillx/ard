@@ -5,6 +5,7 @@ import (
 	"ard/internal/files"
 	"context"
 	"fmt"
+	"os"
 )
 
 type WriteMode string
@@ -15,7 +16,7 @@ const (
 )
 
 type WriteTool struct {
-	storage files.FileStorage
+	storage *files.Storage
 }
 
 func (t *WriteTool) Name() agent.ToolName { return "write" }
@@ -59,9 +60,9 @@ func (t *WriteTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agen
 	data := []byte(args.Content)
 
 	if args.Mode == Append {
-		f, err := t.storage.OpenFile(
+		f, err := t.storage.Root().OpenFile(
 			args.Path,
-			files.O_APPEND|files.O_WRONLY|files.O_CREATE,
+			os.O_APPEND|os.O_WRONLY|os.O_CREATE,
 			files.ModeFilePerm,
 		)
 		if err != nil {
@@ -77,7 +78,7 @@ func (t *WriteTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agen
 		return Result(msg), nil
 	}
 
-	if err := t.storage.WriteFile(args.Path, data, files.ModeFilePerm); err != nil {
+	if err := t.storage.Root().WriteFile(args.Path, data, files.ModeFilePerm); err != nil {
 		return nil, mapErrs(err)
 	}
 

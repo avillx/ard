@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	SkillsDirMode FileMode = 0o777
-	SkillsDir              = "skills"
+	SkillsDirMode fs.FileMode = 0o777
+	SkillsDir                 = "skills"
 
 	// SkillsSystemDir is a directory for store system skills
 	// delivered with agent.
@@ -21,12 +21,12 @@ const (
 var _ chat.SkillsRepo = (*SkillFiles)(nil)
 
 type SkillFiles struct {
-	storage FileStorage
+	storage *Storage
 	logger  *slog.Logger
 }
 
 func NewSkillFiles(
-	storage FileStorage,
+	storage *Storage,
 	logger *slog.Logger,
 ) *SkillFiles {
 	return &SkillFiles{
@@ -59,7 +59,7 @@ func (f *SkillFiles) loadSkills(p string) (map[string]string, error) {
 	skillIndex := map[string]string{}
 
 	// missing folder means no skills
-	if _, err := fs.Stat(f.storage.FS(), p); err != nil {
+	if _, err := fs.Stat(f.storage.Root().FS(), p); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return skillIndex, nil
 		}
@@ -88,7 +88,7 @@ func (f *SkillFiles) loadSkills(p string) (map[string]string, error) {
 		}
 
 		// read file
-		data, err := f.storage.ReadFile(p)
+		data, err := f.storage.Root().ReadFile(p)
 		if err != nil {
 			return err
 		}
@@ -106,7 +106,7 @@ func (f *SkillFiles) loadSkills(p string) (map[string]string, error) {
 		return nil
 	}
 
-	if err := fs.WalkDir(f.storage.FS(), p, walkDirFunc); err != nil {
+	if err := fs.WalkDir(f.storage.Root().FS(), p, walkDirFunc); err != nil {
 		return nil, err
 	}
 

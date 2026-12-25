@@ -8,7 +8,7 @@ import (
 )
 
 type MoveTool struct {
-	storage files.FileStorage
+	storage *files.Storage
 }
 
 func (t *MoveTool) Name() agent.ToolName { return "move" }
@@ -42,7 +42,7 @@ func (t *MoveTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 		return nil, err
 	}
 
-	if err := t.storage.Rename(args.Src, args.Dst); err != nil {
+	if err := t.storage.Root().Rename(args.Src, args.Dst); err != nil {
 		return nil, mapErrs(err)
 	}
 

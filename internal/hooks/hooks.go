@@ -2,7 +2,6 @@ package hooks
 
 import (
 	"ard/internal/files"
-	"ard/internal/logging"
 	"path/filepath"
 )
 
@@ -33,7 +32,7 @@ func NewAgentHooks(
 
 func newAgentFileAccessHook() (*FileAccessHook, error) {
 	return NewFileAccessHook([]Rule{
-		{Pattern: logging.AgentLogFile, Access: Read},
+		{Pattern: files.AgentLogFile, Access: Read},
 		{Pattern: files.SecretsConfigFileName, Access: Read},
 		{Pattern: files.ProfileConfigFilePath, Access: No},
 		{Pattern: filepath.Join(files.SessionsDir, "**"), Access: No},

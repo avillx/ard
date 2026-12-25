@@ -4,6 +4,7 @@ import (
 	"ard/internal/profile"
 	"ard/internal/task"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"sync"
 )
@@ -48,8 +49,8 @@ const taskConfigDoc = //
 # After edit, ensure file consistency and comment integrity`
 
 const (
-	TasksConfigFileName          = "tasks.toml"
-	TasksConfigFileMode FileMode = 0o755
+	TasksConfigFileName             = "tasks.toml"
+	TasksConfigFileMode fs.FileMode = 0o755
 )
 
 var TasksConfigFilePath = filepath.Join( //nolint: gochecknoglobals // for os independet path
@@ -102,7 +103,7 @@ type TaskConfigFile struct {
 	mu sync.RWMutex
 }
 
-func NewTaskConfigFile(storage FileStorage) *TaskConfigFile {
+func NewTaskConfigFile(storage *Storage) *TaskConfigFile {
 	return &TaskConfigFile{
 		ConfigFile: NewConfigFile[TasksConfigFileDTO](
 			storage,

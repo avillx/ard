@@ -3,6 +3,7 @@ package files
 import (
 	"ard/internal/sentinel"
 	"context"
+	"io/fs"
 	"slices"
 	"sync"
 
@@ -16,19 +17,19 @@ const (
 )
 
 type ConfigFile[T any] struct {
-	storage   FileStorage
+	storage   *Storage
 	fileName  string
 	docString []byte
-	fileMode  FileMode
+	fileMode  fs.FileMode
 
 	mu sync.RWMutex
 }
 
 func NewConfigFile[T any](
-	storage FileStorage,
+	storage *Storage,
 	name string,
 	docString string,
-	fileMode FileMode,
+	fileMode fs.FileMode,
 ) *ConfigFile[T] {
 	return &ConfigFile[T]{
 		storage:   storage,
@@ -48,7 +49,7 @@ func (f *ConfigFile[T]) SaveConfig(configData T) error {
 
 	documentedData := slices.Concat(f.docString, []byte("\n\n"), data)
 
-	return f.storage.WriteFile(f.fileName, documentedData, f.fileMode)
+	return f.storage.Root().WriteFile(f.fileName, documentedData, f.fileMode)
 }
 
 func (f *ConfigFile[T]) LoadConfig() (T, error) {
@@ -57,7 +58,7 @@ func (f *ConfigFile[T]) LoadConfig() (T, error) {
 
 	var value T
 
-	rawData, err := f.storage.ReadFile(f.fileName)
+	rawData, err := f.storage.Root().ReadFile(f.fileName)
 	if err != nil {
 		return value, err
 	}

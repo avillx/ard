@@ -11,18 +11,18 @@ import (
 )
 
 const (
-	ActivityDir              = "activity"
-	ActivityDirMode FileMode = 0o755
-	dayDuration              = 24 * time.Hour
+	ActivityDir                 = "activity"
+	ActivityDirMode fs.FileMode = 0o755
+	dayDuration                 = 24 * time.Hour
 )
 
 var _ activity.Repo = (*ActivityLogFiles)(nil)
 
 type ActivityLogFiles struct {
-	storage FileStorage
+	storage *Storage
 }
 
-func NewActivityLogFiles(storage FileStorage) *ActivityLogFiles {
+func NewActivityLogFiles(storage *Storage) *ActivityLogFiles {
 	return &ActivityLogFiles{
 		storage: storage,
 	}
@@ -33,11 +33,11 @@ func (a *ActivityLogFiles) Log(r activity.Record) error {
 
 	p := resolveActivityFilePath(time.Now())
 
-	if err := a.storage.MkdirAll(filepath.Dir(p), ModeDirPerm); err != nil {
+	if err := a.storage.Root().MkdirAll(filepath.Dir(p), ModeDirPerm); err != nil {
 		return err
 	}
 
-	f, err := a.storage.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, ModeFilePerm)
+	f, err := a.storage.Root().OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, ModeFilePerm)
 	if err != nil {
 		return err
 	}
@@ -48,7 +48,7 @@ func (a *ActivityLogFiles) Log(r activity.Record) error {
 }
 
 func (a *ActivityLogFiles) GetActivity(date time.Time) (string, error) {
-	data, err := a.storage.ReadFile(resolveActivityFilePath(date))
+	data, err := a.storage.Root().ReadFile(resolveActivityFilePath(date))
 	if err != nil {
 		return "", err
 	}
@@ -61,7 +61,7 @@ func (a *ActivityLogFiles) GetRange(
 ) ([]activity.Log, error) {
 	logs := []activity.Log{}
 
-	if _, err := a.storage.Stat(ActivityDir); err != nil {
+	if _, err := a.storage.Root().Stat(ActivityDir); err != nil {
 		// if activity folder is not exist this means in any range just has no logs
 		// is not a actually error
 		if errors.Is(err, fs.ErrNotExist) {
@@ -76,7 +76,7 @@ func (a *ActivityLogFiles) GetRange(
 
 	for i := from; !i.After(to); i = i.AddDate(0, 0, 1) {
 		p := resolveActivityFilePath(i)
-		data, err := a.storage.ReadFile(p)
+		data, err := a.storage.Root().ReadFile(p)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
