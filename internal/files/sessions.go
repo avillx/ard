@@ -158,7 +158,7 @@ func marshalSession(s session.Session) ([]byte, error) {
 		return nil, err
 	}
 
-	for _, m := range MessagesToDTO(s.Messages()) {
+	for _, m := range messagesToDTO(s.Messages()) {
 		if err := enc.Encode(m); err != nil {
 			return nil, err
 		}
@@ -192,7 +192,7 @@ func unmarshalSession(sessionID session.ID, data []byte) (session.Session, error
 }
 
 func dtoToSession(sessionID session.ID, headerDTO HeaderDTO, messagesDTO []MessageDTO) (session.Session, error) {
-	msgs, err := DtoToMessages(messagesDTO)
+	msgs, err := messagesFromDTO(messagesDTO)
 	if err != nil {
 		return nil, err
 	}
