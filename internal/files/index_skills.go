@@ -11,7 +11,11 @@ import (
 const (
 	SkillsDirMode FileMode = 0o777
 	SkillsDir              = "skills"
-	SkillFile              = "SKILL.md"
+
+	// SkillsSystemDir is a directory for store system skills
+	// delivered with agent.
+	SkillsSystemDir = "ard-sys"
+	SkillFile       = "SKILL.md"
 )
 
 var _ chat.SkillsRepo = (*SkillFiles)(nil)

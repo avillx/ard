@@ -12,8 +12,7 @@ WORKDIR /ard
 COPY ./go.mod ./go.sum ./
 RUN go mod download
 
-COPY ./cmd ./cmd
-COPY ./internal ./internal
+COPY ./cmd ./internal ./skills ./docs ./
 
 
 # ---- Run build ----------------
@@ -32,8 +31,6 @@ FROM ubuntu:26.04
 ARG ARD_SERVER_BIN
 ARG ARD_MIGRATOR_BIN
 
-ENV SKILL_DIR=/opt/ard/skills
-ENV DOCS_DIR=/opt/ard/docs
 ENV USER=agent
 ENV ARD_DATAPATH=/agent
 
@@ -56,8 +53,6 @@ RUN useradd -m -d /home/$USER -s /bin/bash $USER
 RUN mkdir $ARD_DATAPATH && chown $USER:$USER $ARD_DATAPATH && chmod 755 $ARD_DATAPATH
 
 COPY --chmod=555 ./README.md ./LICENSE /opt/ard/
-COPY --chmod=555 ./docs ${DOCS_DIR}
-COPY --chmod=555 ./skills ${SKILL_DIR}
 COPY --chmod=555  scripts/entrypoint.sh /opt/ard/entrypoint.sh
 COPY --chmod=555 --from=server /build/${ARD_SERVER_BIN} /opt/ard/${ARD_SERVER_BIN}
 COPY --chmod=555 --from=migrator /build/${ARD_MIGRATOR_BIN} /opt/ard/${ARD_MIGRATOR_BIN}

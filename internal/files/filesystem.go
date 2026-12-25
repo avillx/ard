@@ -1,11 +1,14 @@
 package files
 
 import (
+	docsfs "ard/docs"
+	skillsfs "ard/skills"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -19,10 +22,14 @@ type (
 )
 
 const (
+	DocsDir     = "docs"
+	DocsDirMode = 0o777
+
 	ReposDir     = "repos"
 	ReposDirMode = 0o777
 
 	ModeFilePerm = 0o644
+	ModeFileRX   = 0o555
 	ModeDirPerm  = 0o755
 
 	ModePerm       = os.ModePerm
@@ -160,6 +167,7 @@ func (r *fileStorage) seed() error {
 	// Create a folder Seed
 	dirs := map[string]FileMode{
 		MemoryDir:   MemoryDirMode,
+		DocsDir:     DocsDirMode,
 		ActivityDir: ActivityDirMode,
 		ReposDir:    ReposDirMode,
 		ConfigDir:   ConfigDirMode,
@@ -179,7 +187,7 @@ func (r *fileStorage) seed() error {
 		newFileSingature(ActivityConfigFilePath, activityConfigDoc, ActivityConfigFileMode),
 		newFileSingature(MCPConfigFilePath, mcpConfigDoc, MCPConfigFileMode),
 		newFileSingature(ModelsConfigFilePath, modelsConfigDoc, ModelsConfigFileMode),
-		newFileSingature(ProfileConfigFilePath, "", ProfileConfigFileMode),
+		newFileSingature(ProfileConfigFilePath, profileConfigDoc, ProfileConfigFileMode),
 		newFileSingature(TasksConfigFilePath, taskConfigDoc, TasksConfigFileMode),
 	}
 
@@ -188,6 +196,37 @@ func (r *fileStorage) seed() error {
 			return err
 		}
 	}
+
+	embedded := []struct {
+		dst string
+		fs  fs.FS
+	}{
+		{
+			dst: DocsDir,
+			fs:  docsfs.Docs(),
+		},
+		{
+			dst: filepath.Join(SkillsDir, SkillsSystemDir),
+			fs:  skillsfs.MustSkills(),
+		},
+	}
+
+	for _, e := range embedded {
+		if err := r.RemoveAll(e.dst); err != nil {
+			return err
+		}
+		if err := os.CopyFS(filepath.Join(r.rootDir, e.dst), e.fs); err != nil {
+			return err
+		}
+		subRoot, err := r.root.OpenRoot(e.dst)
+		if err != nil {
+			return err
+		}
+		if err := recursiveChmod(subRoot, ModeFileRX); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }
 
@@ -450,4 +489,21 @@ func newFileSingature(p, c string, m FileMode) fileSignature { //nolint: unparam
 		DocComment: c,
 		Mode:       m,
 	}
+}
+
+// recursiveChmod.
+// Do not set mode without r and x.
+// mode applys only for files. Dirs recieve 0o755
+func recursiveChmod(r *os.Root, filemode FileMode) error {
+	return fs.WalkDir(r.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+
+		if d.IsDir() {
+			return r.Chmod(p, ModeDirPerm)
+		}
+
+		return r.Chmod(p, filemode)
+	})
 }

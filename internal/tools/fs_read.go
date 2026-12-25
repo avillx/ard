@@ -15,7 +15,11 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 )
 
-const DirectoryReadDepthLimit = 2
+const (
+	DirectoryReadDepthLimit = 2
+	bytesPerKilobyte        = 1024
+	bytesPerMegabyte        = bytesPerKilobyte * 1024
+)
 
 type ReadTool struct {
 	storage      files.FileStorage
@@ -177,7 +181,7 @@ func (t *ReadTool) defineLabels(path string, d fs.DirEntry, err error) []string 
 	info, err := d.Info()
 	if err == nil {
 		size := int(info.Size())
-		labels = append(labels, files.FormatSize(size))
+		labels = append(labels, formatSize(size))
 	}
 
 	data, err := t.storage.ReadFile(path)
@@ -231,4 +235,15 @@ func extractLines(data []byte, from, to *int) string {
 	endLine = max(startLine, min(endLine, total))
 
 	return strings.Join(lines[startLine-1:endLine], "\n")
+}
+
+func formatSize(n int) string {
+	switch {
+	case n >= bytesPerMegabyte:
+		return fmt.Sprintf("%.1fmb", float64(n)/bytesPerMegabyte)
+	case n >= bytesPerKilobyte:
+		return fmt.Sprintf("%.1fkb", float64(n)/bytesPerKilobyte)
+	default:
+		return fmt.Sprintf("%db", n)
+	}
 }

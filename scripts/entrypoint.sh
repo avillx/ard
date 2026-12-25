@@ -3,44 +3,28 @@
 set -euo pipefail
 shopt -s nullglob
 
-export ARD_DATAPATH=${ARD_DATAPATH:?ARD_DATAPATH is required}
-export ARD_SHELL="${ARD_SHELL:-/bin/bash}"
-export ARD_SHELL_ATTRIBUTES="${ARD_SHELL_ATTRIBUTES:--c}"
-export PYTHONPYCACHEPREFIX="$HOME/.cache/pycache"
-
 ##########################
 # Entry point
 #   Copy docs and skills to agent folder, run migrations and server
 # Globals:
 #   ARD_SERVER_BIN    path to server binary
 #   ARD_MIGRATOR_BIN  path to migrator binary
-#   SKILL_DIR         path to skills
-#   DOCS_DIR          path to default docs
+#   ARD_DATAPATH      path to agent data directory
 ##########################
 main() {
 
-    ard_server_bin="${ARD_SERVER_BIN:?ARD_SERVER_BIN is required}"
-    ard_migrator_bin="${ARD_MIGRATOR_BIN:?ARD_MIGRATOR_BIN is required}"
-    default_skills_dir="${SKILL_DIR:?SKILL_DIR is required}"
-    default_docs_dir="${DOCS_DIR:?DOCS_DIR is required}"
+    readonly ard_server_bin="${ARD_SERVER_BIN:?ARD_SERVER_BIN is required}"
+    readonly ard_migrator_bin="${ARD_MIGRATOR_BIN:?ARD_MIGRATOR_BIN is required}"
+
+    export ARD_DATAPATH=${ARD_DATAPATH:?ARD_DATAPATH is required}
+    export ARD_SHELL="${ARD_SHELL:-/bin/bash}"
+    export ARD_SHELL_ATTRIBUTES="${ARD_SHELL_ATTRIBUTES:--c}"
+    export PYTHONPYCACHEPREFIX="$HOME/.cache/pycache"
 
     # run migration
     "$ard_migrator_bin" --datapath "$ARD_DATAPATH"
 
     mkdir -p "$ARD_DATAPATH"/docs "$ARD_DATAPATH"/skills
-
-    # docs: always rewrite
-    cp -rf "$default_docs_dir"/. "$ARD_DATAPATH"/docs
-
-    # skills: enforced copy system skills
-    for src in "$default_skills_dir"/*/; do
-        dst="$ARD_DATAPATH/skills/$(basename "$src")"
-        if [ -e "$dst" ]; then
-            chmod -R u+w "$dst"
-            rm -rf "$dst"
-        fi
-        cp -R "${src%/}" "$dst"
-    done
 
     exec "$ard_server_bin"
 }
