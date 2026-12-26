@@ -28,9 +28,10 @@
 //     folder names and permission bits. If the real application later renames a folder, changes a config
 //     format or drops an interface, migrations must keep working against the names they were written for.
 //
-//  5. All migrations run from a single entry point: Apply. It is the only function the application calls.
-//     Migrations themselves are unexported and are never invoked directly, so the sequence lives in
-//     exactly one place and cannot be split, reordered or bypassed by accident.
+//  5. The built-in sequence runs from a single entry point: Apply, the only function the application calls.
+//     ApplyAll runs an explicit list and exists so tests can drive the engine without the shipped sequence;
+//     the built-in list itself stays unexported, so the shipped sequence lives in exactly one place and
+//     cannot be split, reordered or bypassed by accident.
 //
 // # Layout
 //
@@ -65,25 +66,26 @@ import (
 
 const lockfile = "ard.lock"
 
-type migration struct {
-	name string
-	run  func(root Storage, logger *slog.Logger) error
+// Migration is a single step in the migration sequence.
+type Migration struct {
+	Name string
+	Run  func(root Storage, logger *slog.Logger) error
 }
 
-var migrations = []migration{
-	{name: "rename shared folder to repos", run: migration1},
-	{name: "rename agent log to sys log", run: migration2},
-	{name: "move configs into conf folder", run: migration3},
-	{name: "move activity into root folder", run: migration4},
-	{name: "move memory into root folder", run: migration5},
-	{name: "move sessions into root folder", run: migration6},
-	{name: "convert agent markdown into agent toml", run: migration7},
-	{name: "clean agent folders", run: migration8},
-	{name: "convert agent toml into profiles", run: migration9},
-	{name: "clean root folder", run: migration10},
-	{name: "drop task active flag", run: migration11},
-	{name: "drop memory consolidation config", run: migration12},
-	{name: "move activity config out of memory config", run: migration13},
+var migrations = []Migration{
+	{Name: "rename shared folder to repos", Run: migration1},
+	{Name: "rename agent log to sys log", Run: migration2},
+	{Name: "move configs into conf folder", Run: migration3},
+	{Name: "move activity into root folder", Run: migration4},
+	{Name: "move memory into root folder", Run: migration5},
+	{Name: "move sessions into root folder", Run: migration6},
+	{Name: "convert agent markdown into agent toml", Run: migration7},
+	{Name: "clean agent folders", Run: migration8},
+	{Name: "convert agent toml into profiles", Run: migration9},
+	{Name: "clean root folder", Run: migration10},
+	{Name: "drop task active flag", Run: migration11},
+	{Name: "drop memory consolidation config", Run: migration12},
+	{Name: "move activity config out of memory config", Run: migration13},
 }
 
 // Storage is the frozen subset of the file storage used by migrations.
@@ -99,8 +101,13 @@ type Storage interface {
 	Chmod(name string, mode fs.FileMode) error
 }
 
-// Apply runs every migration in sequence and stops at the first structural failure.
+// Apply runs the built-in migration sequence and stops at the first structural failure.
 func Apply(root Storage, logger *slog.Logger) error {
+	return ApplyAll(root, logger, migrations)
+}
+
+// ApplyAll runs the given migrations in sequence and stops at the first structural failure.
+func ApplyAll(root Storage, logger *slog.Logger, ms []Migration) error {
 	logger = logger.WithGroup("migrations")
 	num, err := getMigrationNum(root)
 	if err != nil {
@@ -108,19 +115,19 @@ func Apply(root Storage, logger *slog.Logger) error {
 	}
 
 	// already actual
-	if num == len(migrations) {
+	if num == len(ms) {
 		return nil
 	}
 
-	if num > len(migrations) || num < 0 {
-		return fmt.Errorf("broken lock file, allowed migrations: 0-%d, got: %d", len(migrations), num)
+	if num > len(ms) || num < 0 {
+		return fmt.Errorf("broken lock file, allowed migrations: 0-%d, got: %d", len(ms), num)
 	}
 
-	for i, m := range migrations[num:] {
-		if err := m.run(root, logger); err != nil {
-			return fmt.Errorf("%d, %s: %w", num+i, m.name, err)
+	for i, m := range ms[num:] {
+		if err := m.Run(root, logger); err != nil {
+			return fmt.Errorf("%d, %s: %w", num+i, m.Name, err)
 		}
-		logger.Info("applied", "num", num+i, "migration", m.name)
+		logger.Info("applied", "num", num+i, "migration", m.Name)
 		if err := lockMigtation(root, num+i+1); err != nil {
 			return fmt.Errorf("lock migragion failed: %w", err)
 		}
