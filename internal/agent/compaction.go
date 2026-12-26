@@ -58,7 +58,7 @@ func doCompact(
 
 	// assemble new context
 	summary := prompt.SummaryExplanation(completion.Content)
-	tailContextMsgs = roleSafePushback(tailContextMsgs, NewUserMessage(summary))
+	tailContextMsgs = RoleSafePushback(tailContextMsgs, NewUserMessage(summary))
 	compactedContext := slices.Concat(preContextMsgs, tailContextMsgs)
 
 	evCh <- NewCompactionEvent(

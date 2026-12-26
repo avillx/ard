@@ -9,6 +9,20 @@ import (
 	"strings"
 )
 
+var (
+	// ErrDiffirentTypes is returned when message megre is failed becuse diffirent types.
+	ErrDiffirentTypes = errors.New("messages types is diffirent")
+
+	// ErrCantMergeToolResult is returned when try ro megre tool result message.
+	ErrCantMergeToolResult = errors.New("tool result messages cant be merged")
+
+	// ErrBadMIMEType is returned when try to create new message with unsupported mime.
+	ErrBadMIMEType = errors.New("is not allowed mime type")
+
+	// ErrUnknownMessageRole is returned when MergeMatchedPair recieve unknown message type.
+	ErrUnknownMessageRole = errors.New("unknown type of message")
+)
+
 type Role string
 
 const (
@@ -28,8 +42,6 @@ type Message interface {
 type ContentPart struct {
 	Text     string `json:"text"`
 	ImageURL string `json:"image_url"`
-	// InputAudio
-	// File
 }
 
 type AllowedMIME string
@@ -46,7 +58,7 @@ func NewImageContent(mimeType AllowedMIME, data []byte) (ContentPart, error) {
 
 	// validate mime type
 	if !slices.Contains([]AllowedMIME{Png, Jpeg, Webp, Bmp}, mimeType) {
-		return ContentPart{}, fmt.Errorf("type %s is not allowed", mimeType)
+		return ContentPart{}, fmt.Errorf("%s: %w", mimeType, ErrBadMIMEType)
 	}
 
 	return ContentPart{
@@ -78,12 +90,12 @@ func newMessageBase[T string | []ContentPart](role Role, content T) messageBase 
 }
 
 func (b *messageBase) String() string {
-	var textParts strings.Builder
+	var sb strings.Builder
 	for _, c := range b.content {
-		textParts.WriteString(c.Text)
+		fmt.Fprintf(&sb, "%s\n\n", c.Text)
 	}
 
-	return fmt.Sprintf("%s:\n%s\n\n", b.role, textParts.String())
+	return fmt.Sprintf("%s:\n%s\n\n", b.role, sb.String())
 }
 
 func (b *messageBase) Role() Role {
@@ -126,11 +138,20 @@ func (b *AgentMessage) ToolCalls() []*ToolCall {
 }
 
 func (b *AgentMessage) String() string {
-	toolCalls := ""
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "%s\n", b.messageBase.String())
 	if len(b.toolCalls) > 0 {
-		toolCalls = toolCallsString(b.toolCalls)
+		fmt.Fprintf(&sb, "%s\n", toolCallsString(b.toolCalls))
 	}
-	return fmt.Sprintf("%s%s\n\n", b.messageBase.String(), toolCalls)
+	return sb.String()
+}
+
+func toolCallsString(calls []*ToolCall) string {
+	var sb strings.Builder
+	for _, call := range calls {
+		fmt.Fprintf(&sb, "%s\n", call.String())
+	}
+	return fmt.Sprintf("<tool-calls>%s</tool-calls>", sb.String())
 }
 
 type ToolResultMessage struct {
@@ -160,16 +181,6 @@ func NewSystemMessage[T string | []ContentPart](content T) *SystemMessage {
 	}
 }
 
-func toolCallsString(calls []*ToolCall) string {
-	var sb strings.Builder
-	sb.WriteString("<tool-calls>")
-	for _, call := range calls {
-		sb.WriteString(call.String())
-	}
-	sb.WriteString("</tool-calls>")
-	return sb.String()
-}
-
 func StringifyConversation(messages []Message) string {
 	var sb strings.Builder
 	for _, msg := range messages {
@@ -177,40 +188,6 @@ func StringifyConversation(messages []Message) string {
 	}
 	return sb.String()
 }
-
-func ExcludeToolCallsData(msgs []Message, toolNames []ToolName) []Message {
-	eliminationCallsID := map[string]struct{}{}
-	toolNameSet := map[ToolName]struct{}{}
-
-	for _, name := range toolNames {
-		toolNameSet[name] = struct{}{}
-	}
-
-	for _, m := range msgs {
-		agentMessage, ok := m.(*AgentMessage)
-		if !ok {
-			continue
-		}
-		for _, tc := range agentMessage.ToolCalls() {
-			if _, found := toolNameSet[tc.ToolName]; found {
-				eliminationCallsID[tc.ID] = struct{}{}
-			}
-		}
-	}
-
-	return slices.DeleteFunc(msgs, func(msg Message) bool {
-		if toolMessage, ok := msg.(*ToolResultMessage); ok {
-			_, found := eliminationCallsID[toolMessage.ToolCallID()]
-			return found
-		}
-		return false
-	})
-}
-
-var (
-	ErrDiffirentTypes      = errors.New("messages types is diffirent")
-	ErrCantMergeToolResult = errors.New("tool result messages cant be merged")
-)
 
 func MergeMatchedPair(a, b Message) (Message, error) {
 	if reflect.TypeOf(a) != reflect.TypeOf(b) {
@@ -235,7 +212,7 @@ func MergeMatchedPair(a, b Message) (Message, error) {
 		return nil, ErrCantMergeToolResult
 	}
 
-	return nil, fmt.Errorf("merge messages: unknown type of message %T", a)
+	return nil, fmt.Errorf("merge message type %T: %w", a, ErrUnknownMessageRole)
 }
 
 func CollapseMatched(messages []Message) []Message {
@@ -262,7 +239,7 @@ func CollapseMatched(messages []Message) []Message {
 	return mergedMessages
 }
 
-func roleSafePushback(
+func RoleSafePushback(
 	messages []Message,
 	newFirstMessage Message,
 ) []Message {
