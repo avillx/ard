@@ -18,10 +18,17 @@ const (
 )
 
 var (
-	ErrContextOverflow  = errors.New("context is overflow")
+	// ErrContextOverflow is returned when context size reaches model limit.
+	ErrContextOverflow = errors.New("context is overflow")
+
+	// ErrMaxTurnsExceeded is returned when agent loop reaches loop turns limit.
 	ErrMaxTurnsExceeded = errors.New("max turns limit exceed")
-	ErrTooManyMistakes  = errors.New("agent makes too much mistakes")
-	ErrToolIsNotExist   = errors.New("tool is not exist")
+
+	// ErrTooManyMistakes is returned when completion mistake budget exceed.
+	ErrTooManyMistakes = errors.New("agent makes too much mistakes")
+
+	// ErrToolIsNotExist is returned when agent try to get unexisted tool.
+	ErrToolIsNotExist = errors.New("tool is not exist")
 )
 
 func RunAgentLoop(

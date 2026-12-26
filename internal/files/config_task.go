@@ -4,7 +4,6 @@ import (
 	"ard/internal/profile"
 	"ard/internal/task"
 	"fmt"
-	"io/fs"
 	"path/filepath"
 	"sync"
 )
@@ -49,8 +48,7 @@ const taskConfigDoc = //
 # After edit, ensure file consistency and comment integrity`
 
 const (
-	TasksConfigFileName             = "tasks.toml"
-	TasksConfigFileMode fs.FileMode = 0o755
+	TasksConfigFileName = "tasks.toml"
 )
 
 var TasksConfigFilePath = filepath.Join( //nolint: gochecknoglobals // for os independet path
@@ -109,7 +107,7 @@ func NewTaskConfigFile(storage *Storage) *TaskConfigFile {
 			storage,
 			TasksConfigFilePath,
 			taskConfigDoc,
-			TasksConfigFileMode,
+			ModeARW,
 		),
 	}
 }

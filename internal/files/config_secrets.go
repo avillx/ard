@@ -2,7 +2,6 @@ package files
 
 import (
 	"ard/internal/secrets"
-	"io/fs"
 	"path/filepath"
 )
 
@@ -21,8 +20,7 @@ const secretsConfigDoc = //nolint: gosec // is a only doc, no secrets here
 # After edit, ensure file consistency and comment integrity`
 
 const (
-	SecretsConfigFileName             = "secrets.toml"
-	SecretsConfigFileMode fs.FileMode = 0o700
+	SecretsConfigFileName = "secrets.toml"
 )
 
 var SecretsConfigFilePath = filepath.Join( //nolint: gochecknoglobals // os safe path
@@ -44,7 +42,7 @@ func NewSecretsConfigFile(storage *Storage) *SecretsConfigFile {
 			storage,
 			SecretsConfigFilePath,
 			secretsConfigDoc,
-			SecretsConfigFileMode,
+			ModeARW,
 		),
 	}
 }

@@ -12,8 +12,7 @@ import (
 )
 
 const (
-	ConfigDir     = "conf"
-	ConfigDirMode = 0o755
+	ConfigDir = "conf"
 )
 
 type ConfigFile[T any] struct {

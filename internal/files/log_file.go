@@ -14,7 +14,6 @@ import (
 
 const (
 	AgentLogFile            = "sys.log"
-	logFilePerm             = 0o640
 	maintenceCronExpression = "0 12/2 * * *"
 )
 
@@ -50,7 +49,11 @@ func (s *MaintainedLogFile) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	f, err := s.storage.Root().OpenFile(AgentLogFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, logFilePerm)
+	// For prevent access by agent
+	tryChmod(s.storage.Root(), AgentLogFile, ModeARWX)
+	defer tryChmod(s.storage.Root(), AgentLogFile, ModeARX)
+
+	f, err := s.storage.Root().OpenFile(AgentLogFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, ModeARX)
 	if err != nil {
 		return 0, fmt.Errorf("open log file: %w", err)
 	}
@@ -76,7 +79,11 @@ func (s *MaintainedLogFile) Trim() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	f, err := s.storage.Root().OpenFile(AgentLogFile, os.O_CREATE|os.O_RDWR, logFilePerm)
+	// For prevent access by agent
+	tryChmod(s.storage.Root(), AgentLogFile, ModeARWX)
+	defer tryChmod(s.storage.Root(), AgentLogFile, ModeARX)
+
+	f, err := s.storage.Root().OpenFile(AgentLogFile, os.O_CREATE|os.O_RDWR, ModeARX)
 	if err != nil {
 		return fmt.Errorf("open log file: %w", err)
 	}

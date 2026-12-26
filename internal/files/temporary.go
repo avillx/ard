@@ -15,9 +15,8 @@ import (
 )
 
 const (
-	TMPEntryTTL             = 10 * time.Minute
-	TMPDir                  = "tmp"
-	TMPDirMode  fs.FileMode = 0o777
+	TMPEntryTTL = 10 * time.Minute
+	TMPDir      = "tmp"
 )
 
 type TemporaryFiles struct {
@@ -40,7 +39,7 @@ func (f *TemporaryFiles) Reload(_ context.Context) error {
 	entry, err := fs.ReadDir(f.storage.Root().FS(), TMPDir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return f.storage.Root().MkdirAll(TMPDir, TMPDirMode)
+			return f.storage.Root().MkdirAll(TMPDir, ModeARWX)
 		}
 		return err
 	}

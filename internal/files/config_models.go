@@ -2,7 +2,6 @@ package files
 
 import (
 	"ard/internal/model"
-	"io/fs"
 	"path/filepath"
 	"sync"
 )
@@ -48,8 +47,7 @@ const modelsConfigDoc = //
 # After edit, ensure file consistency and comment integrity`
 
 const (
-	ModelsConfigFileName             = "models.toml"
-	ModelsConfigFileMode fs.FileMode = 0o755
+	ModelsConfigFileName = "models.toml"
 )
 
 var ModelsConfigFilePath = filepath.Join( //nolint: gochecknoglobals // os safe path
@@ -80,7 +78,7 @@ func NewModelsConfigFile(storage *Storage) *ModelsConfigFile {
 			storage,
 			ModelsConfigFilePath,
 			modelsConfigDoc,
-			ModelsConfigFileMode,
+			ModeARW,
 		),
 	}
 }

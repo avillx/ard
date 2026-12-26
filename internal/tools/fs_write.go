@@ -5,6 +5,7 @@ import (
 	"ard/internal/files"
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 )
 
@@ -63,7 +64,7 @@ func (t *WriteTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agen
 		f, err := t.storage.Root().OpenFile(
 			args.Path,
 			os.O_APPEND|os.O_WRONLY|os.O_CREATE,
-			files.ModeFilePerm,
+			fs.ModePerm,
 		)
 		if err != nil {
 			return nil, err
@@ -78,7 +79,7 @@ func (t *WriteTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agen
 		return Result(msg), nil
 	}
 
-	if err := t.storage.Root().WriteFile(args.Path, data, files.ModeFilePerm); err != nil {
+	if err := t.storage.Root().WriteFile(args.Path, data, fs.ModePerm); err != nil {
 		return nil, mapErrs(err)
 	}
 

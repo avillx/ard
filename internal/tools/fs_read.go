@@ -11,8 +11,6 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
-
-	"github.com/bmatcuk/doublestar/v4"
 )
 
 const (
@@ -22,15 +20,7 @@ const (
 )
 
 type ReadTool struct {
-	storage      *files.Storage
-	skipPatterns []string
-}
-
-func NewReadTool(storage *files.Storage, skipPatterns []string) *ReadTool {
-	return &ReadTool{
-		storage:      storage,
-		skipPatterns: skipPatterns,
-	}
+	storage *files.Storage
 }
 
 func (t *ReadTool) Name() agent.ToolName { return "read" }
@@ -128,13 +118,6 @@ func (t *ReadTool) ReadDir(p string) (string, error) {
 	var sb strings.Builder
 	rootParts := strings.Split(p, string(os.PathSeparator))
 	err := fs.WalkDir(t.storage.Root().FS(), filepath.ToSlash(p), func(path string, d fs.DirEntry, err error) error {
-		// Should skip by pattern
-		for _, pattern := range t.skipPatterns {
-			if doublestar.PathMatchUnvalidated(pattern, path) {
-				return fs.SkipDir
-			}
-		}
-
 		// Represent path
 		labels := t.defineLabels(path, d, err)
 		fmt.Fprintf(&sb, "%s %s\n", path, strings.Join(labels, " "))

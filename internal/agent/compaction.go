@@ -3,7 +3,7 @@ package agent
 import (
 	"ard/internal/prompt"
 	"context"
-	"fmt"
+	"errors"
 	"slices"
 )
 
@@ -13,6 +13,9 @@ const (
 	thereshold          = 0.9
 )
 
+// ErrNothingToCompact is returned when compaction recive empty messages.
+var ErrNothingToCompact = errors.New("nothing to compact")
+
 func doCompact(
 	ctx context.Context,
 	model Model,
@@ -20,7 +23,7 @@ func doCompact(
 	evCh chan Event,
 ) ([]Message, error) {
 	if len(msgs) <= 1 {
-		return nil, fmt.Errorf("must be at least one message")
+		return nil, ErrNothingToCompact
 	}
 
 	var (
@@ -64,28 +67,6 @@ func doCompact(
 	)
 
 	return compactedContext, nil
-}
-
-func roleSafePushback(
-	messages []Message,
-	newFirstMessage Message,
-) []Message {
-	firstMessage := messages[0]
-
-	if firstMessage.Role() == newFirstMessage.Role() {
-		prevFirstContent := firstMessage.Content()
-		newFirstContent := newFirstMessage.Content()
-
-		contentUnion := slices.Concat(prevFirstContent, newFirstContent)
-		firstMessage.SetContent(contentUnion)
-
-		return messages
-	}
-
-	newStack := []Message{}
-	newStack = append(newStack, newFirstMessage)
-	newStack = append(newStack, messages...)
-	return newStack
 }
 
 func shouldCompact(

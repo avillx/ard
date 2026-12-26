@@ -20,12 +20,6 @@ type UndoneTodoHook struct {
 	todoChecker todoSoloveChecker
 }
 
-func NewUndoneTodoHook(todoChecker todoSoloveChecker) *UndoneTodoHook {
-	return &UndoneTodoHook{
-		todoChecker: todoChecker,
-	}
-}
-
 func (h *UndoneTodoHook) Apply(
 	ctx context.Context,
 	c *agent.Completion,

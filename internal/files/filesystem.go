@@ -17,15 +17,14 @@ import (
 )
 
 const (
-	DocsDir     = "docs"
-	DocsDirMode = 0o777
+	DocsDir = "docs"
 
-	ReposDir     = "repos"
-	ReposDirMode = 0o777
+	ReposDir = "repos"
 
-	ModeFilePerm = 0o644
-	ModeFileRX   = 0o555
-	ModeDirPerm  = 0o755
+	ModeARO  = 0o444
+	ModeARX  = 0o555
+	ModeARW  = 0o666
+	ModeARWX = 0o777
 	// ModeNoAccess mode for prevent agent access. Assumed chmod in before service usage.
 	ModeNoAccess = 0o077
 
@@ -49,7 +48,7 @@ func (s *Storage) Init(ctx context.Context, dir string) error {
 	default:
 	}
 
-	if err := os.MkdirAll(dir, ModeDirPerm); err != nil {
+	if err := os.MkdirAll(dir, ModeARWX); err != nil {
 		return err
 	}
 
@@ -83,14 +82,14 @@ func (s *Storage) Root() *os.Root {
 func seed(r *os.Root) error {
 	// Create a folder Seed
 	dirs := map[string]fs.FileMode{
-		MemoryDir:   MemoryDirMode,
-		DocsDir:     DocsDirMode,
-		ActivityDir: ActivityDirMode,
-		ReposDir:    ReposDirMode,
-		ConfigDir:   ConfigDirMode,
-		SkillsDir:   SkillsDirMode,
+		MemoryDir:   ModeARWX,
+		DocsDir:     ModeARX,
+		ActivityDir: ModeARX,
+		ReposDir:    ModeARWX,
+		ConfigDir:   ModeARWX,
+		SkillsDir:   ModeARWX,
 		SessionsDir: ModeNoAccess,
-		TMPDir:      TMPDirMode,
+		TMPDir:      ModeARWX,
 	}
 
 	for name, mode := range dirs {
@@ -101,11 +100,12 @@ func seed(r *os.Root) error {
 
 	// Create a config Seed
 	fileSingatures := []fileSignature{
-		newFileSingature(ActivityConfigFilePath, activityConfigDoc, ActivityConfigFileMode),
-		newFileSingature(MCPConfigFilePath, mcpConfigDoc, MCPConfigFileMode),
-		newFileSingature(ModelsConfigFilePath, modelsConfigDoc, ModelsConfigFileMode),
+		newFileSingature(ActivityConfigFilePath, activityConfigDoc, ModeARW),
+		newFileSingature(MCPConfigFilePath, mcpConfigDoc, ModeARW),
+		newFileSingature(ModelsConfigFilePath, modelsConfigDoc, ModeARW),
 		newFileSingature(ProfileConfigFilePath, profileConfigDoc, ModeNoAccess),
-		newFileSingature(TasksConfigFilePath, taskConfigDoc, TasksConfigFileMode),
+		newFileSingature(TasksConfigFilePath, taskConfigDoc, ModeARW),
+		newFileSingature(SecretsConfigFilePath, secretsConfigDoc, ModeARW),
 	}
 
 	for _, s := range fileSingatures {
@@ -129,17 +129,16 @@ func seed(r *os.Root) error {
 	}
 
 	for _, e := range embedded {
-		if err := r.RemoveAll(e.dst); err != nil {
+		if err := RecursiveChmod(r, e.dst, ModeARWX, ModeARWX); err != nil {
+			return err
+		}
+		if err := r.RemoveAll(e.dst); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 		if err := os.CopyFS(filepath.Join(r.Name(), e.dst), e.fs); err != nil {
 			return err
 		}
-		subRoot, err := r.OpenRoot(e.dst)
-		if err != nil {
-			return err
-		}
-		if err := recursiveChmod(subRoot, ModeFileRX); err != nil {
+		if err := RecursiveChmod(r, e.dst, ModeARX, ModeARX); err != nil {
 			return err
 		}
 	}
@@ -242,14 +241,16 @@ func newFileSingature(p, c string, m fs.FileMode) fileSignature { //nolint: unpa
 // recursiveChmod.
 // Do not set mode without r and x.
 // mode applys only for files. Dirs recieve 0o755
-func recursiveChmod(r *os.Root, filemode fs.FileMode) error {
-	return fs.WalkDir(r.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-
-		if d.IsDir() {
-			return r.Chmod(p, ModeDirPerm)
+func RecursiveChmod(r *os.Root, dir string, dirmode, filemode fs.FileMode) error {
+	if r == nil {
+		return fmt.Errorf("root ptr should be non nil")
+	}
+	return fs.WalkDir(r.FS(), dir, func(p string, d fs.DirEntry, err error) error {
+		// err can be permission denied on listing dir
+		if err == nil {
+			if d.IsDir() {
+				return r.Chmod(p, dirmode)
+			}
 		}
 
 		return r.Chmod(p, filemode)

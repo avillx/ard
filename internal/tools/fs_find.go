@@ -17,15 +17,7 @@ import (
 var lineBreaker = []byte("\n") //nolint: gochecknoglobals // slice of bytes can't be const so it variable
 
 type FindTool struct {
-	storage      *files.Storage
-	skipPatterns []string
-}
-
-func NewFindTool(fs *files.Storage, skipPatterns []string) *FindTool {
-	return &FindTool{
-		storage:      fs,
-		skipPatterns: skipPatterns,
-	}
+	storage *files.Storage
 }
 
 func (t *FindTool) Name() agent.ToolName { return "find" }
@@ -121,14 +113,6 @@ func (t *FindTool) glob(glob string) ([]string, error) {
 		if d.IsDir() {
 			return nil
 		}
-
-		// should skip
-		for _, pattern := range t.skipPatterns {
-			if doublestar.PathMatchUnvalidated(pattern, path) {
-				return nil
-			}
-		}
-
 		matches = append(matches, path)
 
 		return nil

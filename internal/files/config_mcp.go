@@ -2,7 +2,6 @@ package files
 
 import (
 	"ard/internal/mcp"
-	"io/fs"
 	"path/filepath"
 	"sync"
 )
@@ -38,8 +37,7 @@ const mcpConfigDoc = //
 # After edit, ensure file consistency and comment integrity`
 
 const (
-	MCPConfigFileName             = "mcp.toml"
-	MCPConfigFileMode fs.FileMode = 0o755
+	MCPConfigFileName = "mcp.toml"
 )
 
 var MCPConfigFilePath = filepath.Join(ConfigDir, MCPConfigFileName) //nolint: gochecknoglobals // for os independet path
@@ -98,7 +96,7 @@ func NewMCPConfigFile(storage *Storage) *MCPConfigFile {
 			storage,
 			ActivityConfigFilePath,
 			activityConfigDoc,
-			ActivityDirMode,
+			ModeARW,
 		),
 	}
 }
@@ -159,7 +157,7 @@ func NewTMPFileSaver(storage *Storage) *TMPFileSaver {
 
 func (s *TMPFileSaver) SaveFile(name string, data []byte) (string, error) {
 	savePath := filepath.Join(TMPDir, name)
-	if err := s.storage.Root().WriteFile(savePath, data, ModeFilePerm); err != nil {
+	if err := s.storage.Root().WriteFile(savePath, data, ModeARW); err != nil {
 		return "", err
 	}
 	return savePath, nil

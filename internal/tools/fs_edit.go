@@ -5,6 +5,7 @@ import (
 	"ard/internal/files"
 	"context"
 	"fmt"
+	"io/fs"
 	"strings"
 )
 
@@ -64,7 +65,7 @@ func (t *EditTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 	}
 
 	updated := strings.Replace(content, args.Old, args.New, 1)
-	if err := t.storage.Root().WriteFile(args.Path, []byte(updated), files.ModeFilePerm); err != nil {
+	if err := t.storage.Root().WriteFile(args.Path, []byte(updated), fs.ModePerm); err != nil {
 		return nil, mapErrs(err)
 	}
 

@@ -10,8 +10,7 @@ import (
 )
 
 const (
-	SkillsDirMode fs.FileMode = 0o777
-	SkillsDir                 = "skills"
+	SkillsDir = "skills"
 
 	// SkillsSystemDir is a directory for store system skills
 	// delivered with agent.

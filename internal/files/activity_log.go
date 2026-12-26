@@ -11,9 +11,8 @@ import (
 )
 
 const (
-	ActivityDir                 = "activity"
-	ActivityDirMode fs.FileMode = 0o755
-	dayDuration                 = 24 * time.Hour
+	ActivityDir = "activity"
+	dayDuration = 24 * time.Hour
 )
 
 var _ activity.Repo = (*ActivityLogFiles)(nil)
@@ -29,15 +28,19 @@ func NewActivityLogFiles(storage *Storage) *ActivityLogFiles {
 }
 
 func (a *ActivityLogFiles) Log(r activity.Record) error {
+	// For prevent access by agent
+	tryChmod(a.storage.Root(), ActivityDir, ModeARWX)
+	defer tryChmod(a.storage.Root(), ActivityDir, ModeARX)
+
 	data := []byte(r.String())
 
 	p := resolveActivityFilePath(time.Now())
 
-	if err := a.storage.Root().MkdirAll(filepath.Dir(p), ModeDirPerm); err != nil {
+	if err := a.storage.Root().MkdirAll(filepath.Dir(p), ModeARWX); err != nil {
 		return err
 	}
 
-	f, err := a.storage.Root().OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, ModeFilePerm)
+	f, err := a.storage.Root().OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, ModeARWX)
 	if err != nil {
 		return err
 	}

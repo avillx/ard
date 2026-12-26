@@ -17,8 +17,7 @@ import (
 )
 
 const (
-	SessionsDir                 = "sessions"
-	SessionsDirMode fs.FileMode = 0o755
+	SessionsDir = "sessions"
 )
 
 var _ session.SessionsRepo = (*SessionFiles)(nil)
@@ -35,7 +34,7 @@ func NewSessionFiles(storage *Storage) *SessionFiles {
 
 func (r *SessionFiles) Session(sessionID session.ID) (session.Session, error) {
 	// For prevent access by agent
-	tryChmod(r.storage.Root(), SessionsDir, SessionsDirMode)
+	tryChmod(r.storage.Root(), SessionsDir, ModeARWX)
 	defer tryChmod(r.storage.Root(), SessionsDir, ModeNoAccess)
 
 	sessionFilePath := resolveSessionPath(sessionID)
@@ -53,7 +52,7 @@ func (r *SessionFiles) Session(sessionID session.ID) (session.Session, error) {
 
 func (r *SessionFiles) Save(s session.Session) error {
 	// For prevent access by agent
-	tryChmod(r.storage.Root(), SessionsDir, SessionsDirMode)
+	tryChmod(r.storage.Root(), SessionsDir, ModeARWX)
 	defer tryChmod(r.storage.Root(), SessionsDir, ModeNoAccess)
 
 	data, err := marshalSession(s)
@@ -61,17 +60,17 @@ func (r *SessionFiles) Save(s session.Session) error {
 		return err
 	}
 
-	if err := r.storage.Root().MkdirAll(SessionsDir, ModeDirPerm); err != nil {
+	if err := r.storage.Root().MkdirAll(SessionsDir, ModeARWX); err != nil {
 		return err
 	}
 
 	sessionFilePath := resolveSessionPath(s.ID())
-	return r.storage.Root().WriteFile(sessionFilePath, data, ModeFilePerm)
+	return r.storage.Root().WriteFile(sessionFilePath, data, ModeNoAccess)
 }
 
 func (r *SessionFiles) Delete(sessionID session.ID) error {
 	// For prevent access by agent
-	tryChmod(r.storage.Root(), SessionsDir, SessionsDirMode)
+	tryChmod(r.storage.Root(), SessionsDir, ModeARW)
 	defer tryChmod(r.storage.Root(), SessionsDir, ModeNoAccess)
 
 	sessionFilePath := resolveSessionPath(sessionID)
@@ -86,7 +85,7 @@ func (r *SessionFiles) Delete(sessionID session.ID) error {
 
 func (r *SessionFiles) Headers() ([]session.Header, error) {
 	// For prevent access by agent
-	tryChmod(r.storage.Root(), SessionsDir, SessionsDirMode)
+	tryChmod(r.storage.Root(), SessionsDir, ModeARX)
 	defer tryChmod(r.storage.Root(), SessionsDir, ModeNoAccess)
 
 	files, err := fs.ReadDir(r.storage.Root().FS(), SessionsDir)

@@ -2,7 +2,6 @@ package files
 
 import (
 	"ard/internal/profile"
-	"io/fs"
 	"path/filepath"
 	"sync"
 )
@@ -11,8 +10,7 @@ const profileConfigDoc = //
 ``
 
 const (
-	ProfileConfigFileName             = "profiles.toml"
-	ProfileConfigFileMode fs.FileMode = 0o755
+	ProfileConfigFileName = "profiles.toml"
 )
 
 var ProfileConfigFilePath = filepath.Join(ConfigDir, ProfileConfigFileName) //nolint: gochecknoglobals // os safe path
@@ -62,7 +60,7 @@ func NewProfileConfigFile(
 			storage,
 			ProfileConfigFilePath,
 			profileConfigDoc,
-			ProfileConfigFileMode,
+			ModeNoAccess,
 		),
 	}
 }
@@ -72,7 +70,7 @@ func (s *ProfileConfigFile) Load() (map[profile.ID]profile.Patch, error) {
 	defer s.mu.RUnlock()
 
 	// For prevent access by agent
-	tryChmod(s.storage.Root(), ProfileConfigFilePath, ProfileConfigFileMode)
+	tryChmod(s.storage.Root(), ProfileConfigFilePath, ModeARWX)
 	defer tryChmod(s.storage.Root(), ProfileConfigFilePath, ModeNoAccess)
 
 	cfg, err := s.LoadConfig()
@@ -93,7 +91,7 @@ func (s *ProfileConfigFile) Save(profilePatches map[profile.ID]profile.Patch) er
 	defer s.mu.Unlock()
 
 	// For prevent access by agent
-	tryChmod(s.storage.Root(), ProfileConfigFilePath, ProfileConfigFileMode)
+	tryChmod(s.storage.Root(), ProfileConfigFilePath, ModeARWX)
 	defer tryChmod(s.storage.Root(), ProfileConfigFilePath, ModeNoAccess)
 
 	cfg := map[profile.ID]*ProfilePatchDTO{}

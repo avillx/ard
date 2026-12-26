@@ -261,3 +261,25 @@ func CollapseMatched(messages []Message) []Message {
 
 	return mergedMessages
 }
+
+func roleSafePushback(
+	messages []Message,
+	newFirstMessage Message,
+) []Message {
+	firstMessage := messages[0]
+
+	if firstMessage.Role() == newFirstMessage.Role() {
+		prevFirstContent := firstMessage.Content()
+		newFirstContent := newFirstMessage.Content()
+
+		contentUnion := slices.Concat(prevFirstContent, newFirstContent)
+		firstMessage.SetContent(contentUnion)
+
+		return messages
+	}
+
+	newStack := []Message{}
+	newStack = append(newStack, newFirstMessage)
+	newStack = append(newStack, messages...)
+	return newStack
+}

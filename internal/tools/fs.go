@@ -6,45 +6,24 @@ import (
 	"ard/internal/prompt"
 	"bytes"
 	"errors"
-	"fmt"
 	"io/fs"
-	"path"
-
-	"github.com/bmatcuk/doublestar/v4"
 )
 
 const FileSystemToolServerName = "filesystem"
 
 type FileSystemToolServer struct {
 	*BuildInToolServer
-
-	storage *files.Storage
 }
 
 func NewFileSystemToolServer(storage *files.Storage) *FileSystemToolServer {
-	skipPatterns := []string{path.Join("sessions", "**.jsonl")}
-
-	// validate skip patterns
-	for _, p := range skipPatterns {
-		if !doublestar.ValidatePattern(p) {
-			panic(fmt.Errorf("invalid pattern '%s'", p))
-		}
-	}
-
-	findTool := NewFindTool(storage, skipPatterns)
-	readTool := NewReadTool(storage, skipPatterns)
-
-	ts := NewBuildInToolServer(
-		readTool,
-		findTool,
-		&EditTool{storage: storage},
-		&MoveTool{storage: storage},
-		&WriteTool{storage: storage},
-	)
-
 	return &FileSystemToolServer{
-		storage:           storage,
-		BuildInToolServer: ts,
+		BuildInToolServer: NewBuildInToolServer(
+			&ReadTool{storage: storage},
+			&FindTool{storage: storage},
+			&EditTool{storage: storage},
+			&MoveTool{storage: storage},
+			&WriteTool{storage: storage},
+		),
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"time"
 )
 
+// ErrCron is returned when cronfactory recieve some expression that can't produce cron.
 var ErrCron = errors.New("cron is not support this expression")
 
 type Cron interface {

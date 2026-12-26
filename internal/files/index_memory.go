@@ -11,8 +11,7 @@ import (
 )
 
 const (
-	MemoryDir                 = "memory"
-	MemoryDirMode fs.FileMode = 0o755
+	MemoryDir = "memory"
 )
 
 var _ agent.MemoryIndexer = (*MemoryFiles)(nil)
