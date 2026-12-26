@@ -100,7 +100,7 @@ func resolveCompletionWithOverflowHanlding(
 			return nil, nil, err
 		}
 		// is overflow case
-		messages, err = doCompact(ctx, model, stashMessages, evCh)
+		messages, err = DoCompact(ctx, model, stashMessages, evCh)
 		if err != nil {
 			return nil, nil, fmt.Errorf("overflow handling: %w", err)
 		}
@@ -367,7 +367,7 @@ func ensureCompaction(
 	) {
 		return msgs, nil
 	}
-	messages, err := doCompact(ctx, model, msgs, evCh)
+	messages, err := DoCompact(ctx, model, msgs, evCh)
 	if err != nil {
 		return nil, fmt.Errorf("thereshold compaction: %w", err)
 	}

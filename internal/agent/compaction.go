@@ -16,7 +16,7 @@ const (
 // ErrNothingToCompact is returned when compaction recive empty messages.
 var ErrNothingToCompact = errors.New("nothing to compact")
 
-func doCompact(
+func DoCompact(
 	ctx context.Context,
 	model Model,
 	msgs []Message,
