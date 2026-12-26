@@ -7,10 +7,10 @@ func NewAgentHooks(
 	r Replcaer,
 ) []any {
 	return []any{
-		&UndoneTodoHook{todoChecker: todoChecker},
-		&ContentSizeLimitHook{limitBytes: _24kb},
-		&NeverReadSecretsHook{r},
-		&NeverToolCallSecretsHook{r},
-		&NeverTypeSecretsHook{r},
+		NewUndoneTodoHook(todoChecker),
+		NewContentSizeLimitHook(_24kb),
+		NewNeverReadSecretsHook(r),
+		NewNeverToolCallSecretsHook(r),
+		NewNeverTypeSecretsHook(r),
 	}
 }

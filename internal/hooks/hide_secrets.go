@@ -15,6 +15,10 @@ type NeverTypeSecretsHook struct {
 	r Replcaer
 }
 
+func NewNeverTypeSecretsHook(r Replcaer) *NeverTypeSecretsHook {
+	return &NeverTypeSecretsHook{r: r}
+}
+
 func (h *NeverTypeSecretsHook) Apply(
 	_ context.Context,
 	c *agent.Completion,
@@ -27,6 +31,10 @@ var _ agent.ToolCallHook = (*NeverToolCallSecretsHook)(nil)
 
 type NeverToolCallSecretsHook struct {
 	r Replcaer
+}
+
+func NewNeverToolCallSecretsHook(r Replcaer) *NeverToolCallSecretsHook {
+	return &NeverToolCallSecretsHook{r: r}
 }
 
 func (h *NeverToolCallSecretsHook) Apply(
@@ -44,6 +52,10 @@ var _ agent.ToolResultHook = (*NeverReadSecretsHook)(nil)
 
 type NeverReadSecretsHook struct {
 	r Replcaer
+}
+
+func NewNeverReadSecretsHook(r Replcaer) *NeverReadSecretsHook {
+	return &NeverReadSecretsHook{r: r}
 }
 
 func (h *NeverReadSecretsHook) Apply(

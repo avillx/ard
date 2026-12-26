@@ -16,6 +16,10 @@ type ContentSizeLimitHook struct {
 	limitBytes int
 }
 
+func NewContentSizeLimitHook(limit int) *ContentSizeLimitHook {
+	return &ContentSizeLimitHook{limitBytes: limit}
+}
+
 func (h *ContentSizeLimitHook) Apply(
 	_ context.Context,
 	tc *agent.PostToolCall,
