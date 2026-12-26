@@ -238,21 +238,24 @@ func newFileSingature(p, c string, m fs.FileMode) fileSignature { //nolint: unpa
 	}
 }
 
-// recursiveChmod.
-// Do not set mode without r and x.
-// mode applys only for files. Dirs recieve 0o755
+// RecursiveChmod applies dirmode to every directory and filemode to every
+// file under dir. Modes must keep r and x, otherwise the walk cannot reach
+// deeper entries. A dir that does not exist yet is a no-op.
 func RecursiveChmod(r *os.Root, dir string, dirmode, filemode fs.FileMode) error {
 	if r == nil {
 		return fmt.Errorf("root ptr should be non nil")
 	}
 	return fs.WalkDir(r.FS(), dir, func(p string, d fs.DirEntry, err error) error {
-		// err can be permission denied on listing dir
-		if err == nil {
-			if d.IsDir() {
-				return r.Chmod(p, dirmode)
+		if err != nil {
+			// nothing to chmod when the path is not created yet
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
 			}
+			return err
 		}
-
+		if d.IsDir() {
+			return r.Chmod(p, dirmode)
+		}
 		return r.Chmod(p, filemode)
 	})
 }

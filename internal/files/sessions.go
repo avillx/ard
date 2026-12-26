@@ -65,12 +65,14 @@ func (r *SessionFiles) Save(s session.Session) error {
 	}
 
 	sessionFilePath := resolveSessionPath(s.ID())
-	return r.storage.Root().WriteFile(sessionFilePath, data, ModeNoAccess)
+	// the sessions dir is the access gate, the file itself stays owner-accessible
+	return r.storage.Root().WriteFile(sessionFilePath, data, ModeARW)
 }
 
 func (r *SessionFiles) Delete(sessionID session.ID) error {
 	// For prevent access by agent
-	tryChmod(r.storage.Root(), SessionsDir, ModeARW)
+	// Remove needs w and x on the dir, ModeARW has no x
+	tryChmod(r.storage.Root(), SessionsDir, ModeARWX)
 	defer tryChmod(r.storage.Root(), SessionsDir, ModeNoAccess)
 
 	sessionFilePath := resolveSessionPath(sessionID)

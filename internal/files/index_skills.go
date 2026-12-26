@@ -3,7 +3,6 @@ package files
 import (
 	"ard/internal/chat"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -91,7 +90,7 @@ func (f *SkillFiles) loadSkills(p string) (map[string]string, error) {
 		dto, err := resolveFrontmatter[skillFrontmatterDTO](data)
 		if err != nil {
 			f.logger.Error("frontmatter parsing", "path", p, "error", err)
-			skillIndex[p] = fmt.Sprintf("SKILL.md found. Frontmatter is broken")
+			skillIndex[p] = "SKILL.md found. Frontmatter is broken"
 			return nil
 		}
 
