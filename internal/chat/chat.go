@@ -68,7 +68,7 @@ func (c *Chat) Run(
 ) {
 	// inject id's
 	ctx = withProfileID(ctx, c.Profile().ID())
-	ctx = withSessionID(ctx, c.Session().ID())
+	ctx = WithSessionID(ctx, c.Session().ID())
 
 	logger = logger.With(
 		"profile", c.Profile().ID(),
@@ -140,7 +140,7 @@ func ProfileIDFromContext(ctx context.Context) (profile.ID, bool) {
 	return id, ok
 }
 
-func withSessionID(ctx context.Context, id session.ID) context.Context {
+func WithSessionID(ctx context.Context, id session.ID) context.Context {
 	return context.WithValue(ctx, sessionIDCTXKey{}, id)
 }
 

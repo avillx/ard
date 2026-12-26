@@ -185,6 +185,11 @@ func newTestService(
 	)
 }
 
+// callerAgentContext mimics a running agent: Chat.Run seeds the caller session ID required by subagent.Call.
+func callerAgentContext() context.Context {
+	return chat.WithSessionID(context.Background(), "caller-session")
+}
+
 func TestCall_HappyPath(t *testing.T) {
 	repo := &stubSessionsRepo{}
 	chatExec := &stubExecutor{
@@ -196,7 +201,7 @@ func TestCall_HappyPath(t *testing.T) {
 
 	svc := newTestService(t, chatExec, repo, nil, nil, nil)
 
-	got, err := svc.Call(context.Background(), "", profile.ID("sub-agent"), "please do", nil)
+	got, err := svc.Call(callerAgentContext(), "", profile.ID("sub-agent"), "please do", nil)
 	if err != nil {
 		t.Fatalf("Call() error = %v", err)
 	}
@@ -221,7 +226,7 @@ func TestCall_ResumeSession(t *testing.T) {
 
 	svc := newTestService(t, chatExec, repo, nil, nil, nil)
 
-	got, err := svc.Call(context.Background(), "sess-existing", "", "continue", nil)
+	got, err := svc.Call(callerAgentContext(), "sess-existing", "", "continue", nil)
 	if err != nil {
 		t.Fatalf("Call() error = %v", err)
 	}
@@ -239,7 +244,7 @@ func TestCall_ResumeSession(t *testing.T) {
 func TestCall_RequiresProfileOrSession(t *testing.T) {
 	svc := newTestService(t, &stubExecutor{}, &stubSessionsRepo{}, nil, nil, nil)
 
-	got, err := svc.Call(context.Background(), "", "", "please do", nil)
+	got, err := svc.Call(callerAgentContext(), "", "", "please do", nil)
 	if !errors.Is(err, subagent.ErrProfileOrSessIDRequired) {
 		t.Fatalf("Call() error = %v, want %v", err, subagent.ErrProfileOrSessIDRequired)
 	}
@@ -251,7 +256,7 @@ func TestCall_RequiresProfileOrSession(t *testing.T) {
 func TestCall_RejectsBothProfileAndSession(t *testing.T) {
 	svc := newTestService(t, &stubExecutor{}, &stubSessionsRepo{}, nil, nil, nil)
 
-	got, err := svc.Call(context.Background(), "sess-1", profile.ID("sub-agent"), "please do", nil)
+	got, err := svc.Call(callerAgentContext(), "sess-1", profile.ID("sub-agent"), "please do", nil)
 	if !errors.Is(err, subagent.ErrProfileSpecified) {
 		t.Fatalf("Call() error = %v, want %v", err, subagent.ErrProfileSpecified)
 	}
@@ -270,7 +275,7 @@ func TestCall_LoopExitError(t *testing.T) {
 
 	svc := newTestService(t, chatExec, &stubSessionsRepo{}, nil, nil, nil)
 
-	got, err := svc.Call(context.Background(), "", profile.ID("sub-agent"), "please do", nil)
+	got, err := svc.Call(callerAgentContext(), "", profile.ID("sub-agent"), "please do", nil)
 	if err != nil {
 		t.Fatalf("Call() error = %v", err)
 	}
@@ -289,7 +294,7 @@ func TestCall_ChatError(t *testing.T) {
 
 	svc := newTestService(t, chatExec, &stubSessionsRepo{}, nil, nil, nil)
 
-	got, err := svc.Call(context.Background(), "", profile.ID("sub-agent"), "please do", nil)
+	got, err := svc.Call(callerAgentContext(), "", profile.ID("sub-agent"), "please do", nil)
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("Call() error = %v, want %v", err, sentinel)
 	}
