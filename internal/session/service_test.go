@@ -5,7 +5,10 @@ import (
 	"ard/internal/session"
 	"errors"
 	"log/slog"
+	"reflect"
+	"slices"
 	"testing"
+	"time"
 )
 
 type recordingSessionsRepo struct {
@@ -62,6 +65,16 @@ func newTestService(
 	srcTrth profile.SourceOfTruth,
 ) *session.Service {
 	return session.NewService(repo, uuid, checker, srcTrth, slog.New(slog.DiscardHandler))
+}
+
+func newServiceWithRepo(repo session.SessionsRepo) *session.Service {
+	checker := &stubProfileChecker{}
+	return newTestService(repo, &stubUUIDGenerator{}, checker, checker)
+}
+
+func headerWithProfile(id session.ID, profileID profile.ID) session.Header {
+	now := time.Now()
+	return session.NewHeader(id, 0, 0, now, now, profileID, nil)
 }
 
 func TestCreate_UnknownProfileReturnsErr(t *testing.T) {
@@ -147,5 +160,135 @@ func TestCreate_ExistingProfileWithoutInstructionStoresNoExtras(t *testing.T) {
 	}
 	if _, ok := repo.saved[0].Extras()["instruction"]; ok {
 		t.Fatalf("expected no instruction in extras, got %v", repo.saved[0].Extras())
+	}
+}
+
+func TestHeaders_ReturnsAllHeadersExceptBrokenOnBrokenHeadersError(t *testing.T) {
+	repo := &mockSessionsRepo{
+		headers: []session.Header{
+			headerWithProfile("s1", testProfileID),
+			headerWithProfile("s2", testProfileID),
+		},
+		headersErr: session.NewBrokenHeadersError(
+			session.NewBrokenHeaderError("broken-1", errors.New("cause")),
+		),
+	}
+	service := newServiceWithRepo(repo)
+
+	got, err := service.Headers()
+	if err == nil {
+		t.Fatal("Headers() error = nil, want *session.BrokenHeadersError")
+	}
+	if _, ok := errors.AsType[*session.BrokenHeadersError](err); !ok {
+		t.Fatalf("Headers() error = %v, want *session.BrokenHeadersError", err)
+	}
+
+	gotIDs := []session.ID{}
+	for _, h := range got {
+		gotIDs = append(gotIDs, h.ID())
+	}
+	if want := []session.ID{"s1", "s2"}; !slices.Equal(gotIDs, want) {
+		t.Fatalf("Headers() ids = %v, want %v", gotIDs, want)
+	}
+}
+
+func TestHeaders_PropagatesNonBrokenHeadersError(t *testing.T) {
+	sentinel := errors.New("read failure")
+	repo := &mockSessionsRepo{headersErr: sentinel}
+	service := newServiceWithRepo(repo)
+
+	got, err := service.Headers()
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("Headers() error = %v, want %v", err, sentinel)
+	}
+	if len(got) != 0 {
+		t.Fatalf("expected no headers, got %d", len(got))
+	}
+}
+
+func TestHeader_FindsHeaderWhenOtherSessionsAreBroken(t *testing.T) {
+	repo := &mockSessionsRepo{
+		headers: []session.Header{headerWithProfile("s1", testProfileID)},
+		headersErr: session.NewBrokenHeadersError(
+			session.NewBrokenHeaderError("broken-1", errors.New("cause")),
+		),
+	}
+	service := newServiceWithRepo(repo)
+
+	got, err := service.Header("s1")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got.ID() != "s1" {
+		t.Fatalf("Header() id = %q, want %q", got.ID(), "s1")
+	}
+}
+
+func TestHeader_ReturnsBrokenHeaderErrorForBrokenSession(t *testing.T) {
+	cause := errors.New("corrupted file")
+	repo := &mockSessionsRepo{
+		headersErr: session.NewBrokenHeadersError(
+			session.NewBrokenHeaderError("broken-1", cause),
+		),
+	}
+	service := newServiceWithRepo(repo)
+
+	_, err := service.Header("broken-1")
+	broken, ok := errors.AsType[*session.BrokenHeaderError](err)
+	if !ok {
+		t.Fatalf("Header() error = %v, want *session.BrokenHeaderError", err)
+	}
+	if broken.SessID != "broken-1" {
+		t.Fatalf("broken session id = %q, want %q", broken.SessID, "broken-1")
+	}
+	if !errors.Is(err, cause) {
+		t.Fatalf("Header() error should wrap %v, got %v", cause, err)
+	}
+}
+
+func TestHeader_PropagatesNonBrokenHeadersError(t *testing.T) {
+	sentinel := errors.New("read failure")
+	repo := &mockSessionsRepo{headersErr: sentinel}
+	service := newServiceWithRepo(repo)
+
+	_, err := service.Header("s1")
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("Header() error = %v, want %v", err, sentinel)
+	}
+}
+
+func TestDeleteProfile_DeletesOnlySessionsOfThatProfile(t *testing.T) {
+	repo := &mockSessionsRepo{
+		headers: []session.Header{
+			headerWithProfile("s1", "profile-a"),
+			headerWithProfile("s2", "profile-b"),
+			headerWithProfile("s3", "profile-a"),
+		},
+	}
+	service := newServiceWithRepo(repo)
+
+	if err := service.DeleteProfile("profile-a"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := []session.ID{"s1", "s3"}
+	if got := repo.deletedIDs(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("deleted sessions %v, want %v", got, want)
+	}
+}
+
+func TestDeleteProfile_PropagatesHeadersError(t *testing.T) {
+	sentinel := errors.New("read failure")
+	repo := &mockSessionsRepo{
+		headers:    []session.Header{headerWithProfile("s1", "profile-a")},
+		headersErr: sentinel,
+	}
+	service := newServiceWithRepo(repo)
+
+	if err := service.DeleteProfile("profile-a"); !errors.Is(err, sentinel) {
+		t.Fatalf("DeleteProfile() error = %v, want %v", err, sentinel)
+	}
+	if got := repo.deletedIDs(); len(got) != 0 {
+		t.Fatalf("expected no deletions, got %v", got)
 	}
 }
