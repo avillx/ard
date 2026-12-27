@@ -67,16 +67,16 @@ func (dto TasksConfigFileDTO) toConfig() map[string]task.Config {
 }
 
 type TaskConfigDTO struct {
-	Description string       `toml:"description"`
-	Recipients  []profile.ID `toml:"recipients"`
-	Reglament   string       `toml:"schedule"`
-	Oneshot     bool         `toml:"once"`
-	Request     string       `toml:"request"     multiline:"true"`
+	Description string     `toml:"description"`
+	Profile     profile.ID `toml:"profile"`
+	Reglament   string     `toml:"schedule"`
+	Oneshot     bool       `toml:"once"`
+	Request     string     `toml:"request"     multiline:"true"`
 }
 
 func (dto *TaskConfigDTO) fromConfig(cfg task.Config) {
 	dto.Description = cfg.Description
-	dto.Recipients = cfg.Recipients
+	dto.Profile = cfg.Profile
 	dto.Reglament = cfg.Reglament
 	dto.Oneshot = cfg.Oneshot
 	dto.Request = cfg.Request
@@ -86,7 +86,7 @@ func (dto *TaskConfigDTO) toConfig(name string) task.Config {
 	return task.Config{
 		Name:        name,
 		Description: dto.Description,
-		Recipients:  dto.Recipients,
+		Profile:     dto.Profile,
 		Reglament:   dto.Reglament,
 		Oneshot:     dto.Oneshot,
 		Request:     dto.Request,

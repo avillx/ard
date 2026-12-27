@@ -2,7 +2,6 @@ package files_test
 
 import (
 	"ard/internal/files"
-	"ard/internal/profile"
 	"ard/internal/task"
 	"context"
 	"reflect"
@@ -14,14 +13,14 @@ func taskConfigFixture() []task.Config {
 		{
 			Name:        "nightly-backup",
 			Description: "archive databases every night",
-			Recipients:  []profile.ID{"coder"},
+			Profile:     "coder",
 			Reglament:   "0 2 * * *",
 			Request:     "Run backup skill\nconfirm result",
 		},
 		{
 			Name:        "weekly-report",
 			Description: "summarize week activity",
-			Recipients:  []profile.ID{"reviewer", "coder"},
+			Profile:     "reviewer",
 			Reglament:   "0 9 * * 1",
 			Oneshot:     true,
 			Request:     "Collect activity logs\nwrite summary",
@@ -29,7 +28,7 @@ func taskConfigFixture() []task.Config {
 		{
 			Name:        "hourly-sync",
 			Description: "sync external trackers",
-			Recipients:  []profile.ID{"sync-agent"},
+			Profile:     "sync-agent",
 			Reglament:   "0 * * * *",
 			Request:     "Sync trackers",
 		},

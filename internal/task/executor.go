@@ -13,36 +13,33 @@ import (
 
 const ExtrasTaskAutonomusKey = "autonomus"
 
+type SessionCreator interface {
+	Create(profile.ID, map[string]any) (session.ID, error)
+}
+
 var _ Executor = (*executor)(nil)
 
 type executor struct {
-	sessionSvc   *session.Service
-	chatExecutor chat.Executor
-	logger       *slog.Logger
+	sessionCreator SessionCreator
+	chatExecutor   chat.Executor
+	logger         *slog.Logger
 }
 
 func NewExecutor(
-	sessionSvc *session.Service,
+	sessionCreator SessionCreator,
 	chatExecutor chat.Executor,
 	logger *slog.Logger,
 ) *executor {
 	return &executor{
-		sessionSvc:   sessionSvc,
-		chatExecutor: chatExecutor,
-		logger:       logger,
+		sessionCreator: sessionCreator,
+		chatExecutor:   chatExecutor,
+		logger:         logger,
 	}
 }
 
 func (s *executor) Execute(ctx context.Context, t Config) {
-	logger := s.logger.With("task", t.Name)
-
-	for _, r := range t.Recipients {
-		logger = logger.With("agent", r)
-
-		logger.InfoContext(ctx, "processing started")
-		if err := s.processRecipientTask(ctx, r, t.Request); err != nil {
-			logger.ErrorContext(ctx, "processing", "error", err)
-		}
+	if err := s.processRecipientTask(ctx, t.Profile, t.Request); err != nil {
+		s.logger.ErrorContext(ctx, "processing", "task", t.Name, "profile", t.Profile, "error", err)
 	}
 }
 
@@ -51,7 +48,7 @@ func (s *executor) processRecipientTask(ctx context.Context, profileID profile.I
 		ExtrasTaskAutonomusKey: true,
 	}
 
-	sessID, err := s.sessionSvc.Create(profileID, extras)
+	sessID, err := s.sessionCreator.Create(profileID, extras)
 	if err != nil {
 		return err
 	}
@@ -65,35 +62,35 @@ func (s *executor) processRecipientTask(ctx context.Context, profileID profile.I
 			UserMessage:           agent.NewUserMessage(msg),
 			Logging:               true,
 			AdditionalToolServers: []agent.ToolServer{},
-			Handler:               &dropEventHandler{},
+			Handler:               &discardEventHandler{},
 		},
 	)
 }
 
-var _ chat.EventHandler = (*dropEventHandler)(nil)
+var _ chat.EventHandler = (*discardEventHandler)(nil)
 
-type dropEventHandler struct{}
+type discardEventHandler struct{}
 
-func (*dropEventHandler) HandleCompletionMistakeEvent(context.Context, *agent.CompletionMistakeEvent) error {
+func (*discardEventHandler) HandleCompletionMistakeEvent(context.Context, *agent.CompletionMistakeEvent) error {
 	return nil
 }
 
-func (*dropEventHandler) HandleCompactionEvent(context.Context, *agent.CompactionEvent) error {
+func (*discardEventHandler) HandleCompactionEvent(context.Context, *agent.CompactionEvent) error {
 	return nil
 }
 
-func (*dropEventHandler) HandleCompleteEvent(context.Context, *agent.CompleteEvent) error {
+func (*discardEventHandler) HandleCompleteEvent(context.Context, *agent.CompleteEvent) error {
 	return nil
 }
 
-func (*dropEventHandler) HandleLoopExitEvent(context.Context, *agent.LoopExitEvent) error {
+func (*discardEventHandler) HandleLoopExitEvent(context.Context, *agent.LoopExitEvent) error {
 	return nil
 }
 
-func (*dropEventHandler) HandleToolCallErrEvent(context.Context, *agent.ToolCallErrEvent) error {
+func (*discardEventHandler) HandleToolCallErrEvent(context.Context, *agent.ToolCallErrEvent) error {
 	return nil
 }
 
-func (*dropEventHandler) HandleToolResultEvent(context.Context, *agent.ToolResultEvent) error {
+func (*discardEventHandler) HandleToolResultEvent(context.Context, *agent.ToolResultEvent) error {
 	return nil
 }

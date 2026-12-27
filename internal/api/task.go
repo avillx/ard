@@ -32,7 +32,7 @@ func (s *taskHandler) Create(_ http.ResponseWriter, r *http.Request) Response {
 
 	if err := s.taskSvc.Add(cfg); err != nil {
 		if errors.Is(err, task.ErrInvalidConfig) ||
-			errors.Is(err, task.ErrRecipientNotExist) ||
+			errors.Is(err, task.ErrProfileNotFound) ||
 			errors.Is(err, task.ErrTaskExist) {
 			return NewBadRequest(err.Error())
 		}
@@ -58,7 +58,7 @@ func (s *taskHandler) Patch(_ http.ResponseWriter, r *http.Request) Response {
 		}
 
 		if errors.Is(err, task.ErrInvalidConfig) ||
-			errors.Is(err, task.ErrRecipientNotExist) ||
+			errors.Is(err, task.ErrProfileNotFound) ||
 			errors.Is(err, task.ErrTaskExist) {
 			return NewBadRequest(err.Error())
 		}

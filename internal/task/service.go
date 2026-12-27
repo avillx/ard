@@ -23,13 +23,16 @@ type taskRuntime struct {
 }
 
 type Service struct {
-	mu                  sync.Mutex
+	runtimes map[string]*taskRuntime
+
 	repo                Repo
-	runtimes            map[string]*taskRuntime
 	executor            Executor
 	cronFactory         agent.CronFactory
 	profileExistChecker profile.ExistChecker
-	logger              *slog.Logger
+
+	logger *slog.Logger
+
+	mu sync.Mutex
 }
 
 func NewService(
@@ -187,11 +190,11 @@ func (s *Service) List() ([]Config, error) {
 }
 
 func (s *Service) Add(cfg Config) error {
-	if err := validateConfig(cfg, s.cronFactory); err != nil {
+	if err := cfg.validate(s.cronFactory); err != nil {
 		return err
 	}
 
-	if err := s.validateRecipients(cfg.Recipients); err != nil {
+	if err := s.validateProfile(cfg.Profile); err != nil {
 		return err
 	}
 
@@ -206,8 +209,8 @@ func (s *Service) Add(cfg Config) error {
 }
 
 func (s *Service) Patch(name string, patch Patch) error {
-	if patch.Recipients != nil {
-		if err := s.validateRecipients(*patch.Recipients); err != nil {
+	if patch.Profile != nil {
+		if err := s.validateProfile(*patch.Profile); err != nil {
 			return err
 		}
 	}
@@ -227,7 +230,7 @@ func (s *Service) Patch(name string, patch Patch) error {
 		return nil
 	}
 
-	if err := validateConfig(next, s.cronFactory); err != nil {
+	if err := next.validate(s.cronFactory); err != nil {
 		return err
 	}
 
@@ -252,18 +255,15 @@ func (s *Service) Delete(name string) error {
 	return s.repo.Delete(name)
 }
 
-func (s *Service) validateRecipients(recipients []profile.ID) error {
-	for _, profileID := range recipients {
-		exist, err := s.profileExistChecker.IsExist(profileID)
-		if err != nil {
-			return err
-		}
-
-		if !exist {
-			return fmt.Errorf("%s: %w", profileID, ErrRecipientNotExist)
-		}
+func (s *Service) validateProfile(profileID profile.ID) error {
+	exist, err := s.profileExistChecker.IsExist(profileID)
+	if err != nil {
+		return err
 	}
 
+	if !exist {
+		return fmt.Errorf("profile %s: %w", profileID, ErrProfileNotFound)
+	}
 	return nil
 }
 
@@ -280,7 +280,7 @@ func (s *Service) validateIdentity(id string) error {
 var _ profile.Syncer = (*Service)(nil)
 
 // DeleteProfile implement profile.Syncer for delete tasks where used already deleted profile.
-func (s *Service) DeleteProfile(id profile.ID) error {
+func (s *Service) DeleteProfile(deletedProfileID profile.ID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -291,16 +291,10 @@ func (s *Service) DeleteProfile(id profile.ID) error {
 
 	var errs []error
 	for taskName, task := range tasks {
-		task.Recipients = slices.DeleteFunc(task.Recipients, func(recipientID profile.ID) bool {
-			return recipientID == id
-		})
-		if len(task.Recipients) == 0 {
-			if err := s.repo.Delete(taskName); err != nil {
-				errs = append(errs, err)
-			}
+		if task.Profile != deletedProfileID {
 			continue
 		}
-		if err := s.repo.Save(task); err != nil {
+		if err := s.repo.Delete(taskName); err != nil {
 			errs = append(errs, err)
 		}
 	}

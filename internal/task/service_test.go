@@ -15,14 +15,11 @@ import (
 	"time"
 )
 
-//go:fix inline
-func strPtr(s string) *string { return new(s) }
-
 func validTask(name string) task.Config {
 	return task.Config{
 		Name:        name,
 		Description: "description",
-		Recipients:  []profile.ID{"agent-a"},
+		Profile:     "agent-a",
 		Reglament:   "* * * * *",
 		Request:     "do something",
 	}
@@ -260,29 +257,29 @@ func requireErrorIs(t *testing.T, err, target error, contains string) {
 	}
 }
 
-func TestValidate_NilRecipients(t *testing.T) {
+func TestValidate_EmptyProfile(t *testing.T) {
 	repo := newRepoStub()
 	svc := newService(t, repo, newProfileRepoStub("agent-a"), newExecutorStub(), okCronFactory(time.Second))
 
 	cfg := validTask("task")
-	cfg.Recipients = nil
+	cfg.Profile = ""
 
 	err := svc.Add(cfg)
-	requireErrorIs(t, err, task.ErrInvalidConfig, "recipient")
+	requireErrorIs(t, err, task.ErrInvalidConfig, "profile required")
 	if got := len(repo.saved()); got != 0 {
 		t.Fatalf("expected no saves, got %d", got)
 	}
 }
 
-func TestValidate_UnknownRecipient(t *testing.T) {
+func TestValidate_UnknownProfile(t *testing.T) {
 	repo := newRepoStub()
 	svc := newService(t, repo, newProfileRepoStub("agent-a"), newExecutorStub(), okCronFactory(time.Second))
 
 	cfg := validTask("task")
-	cfg.Recipients = []profile.ID{"missing"}
+	cfg.Profile = "missing"
 
 	err := svc.Add(cfg)
-	requireErrorIs(t, err, task.ErrRecipientNotExist, "missing")
+	requireErrorIs(t, err, task.ErrProfileNotFound, "missing")
 	if got := len(repo.saved()); got != 0 {
 		t.Fatalf("expected no saves, got %d", got)
 	}
@@ -365,6 +362,28 @@ func TestPatch_NewNameDeletesPreviousName(t *testing.T) {
 	}
 	if got := repo.deleted(); !slices.Equal(got, []string{"old"}) {
 		t.Fatalf("deleted names = %v, want [old]", got)
+	}
+}
+
+func TestDeleteProfile_RemovesTasksUsingProfile(t *testing.T) {
+	repo := newRepoStub()
+	repo.seed(validTask("using"))
+
+	other := validTask("other")
+	other.Profile = "agent-b"
+	repo.seed(other)
+
+	svc := newService(t, repo, newProfileRepoStub("agent-a", "agent-b"), newExecutorStub(), okCronFactory(time.Second))
+
+	if err := svc.DeleteProfile("agent-a"); err != nil {
+		t.Fatalf("DeleteProfile() error = %v", err)
+	}
+
+	if _, err := repo.Get("using"); !errors.Is(err, task.ErrTaskNotExist) {
+		t.Fatalf("Get(using) error = %v, want ErrTaskNotExist", err)
+	}
+	if _, err := repo.Get("other"); err != nil {
+		t.Fatalf("Get(other) error = %v", err)
 	}
 }
 
