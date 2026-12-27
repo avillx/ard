@@ -279,10 +279,7 @@ func (s *Service) validateIdentity(id string) error {
 
 var _ profile.Syncer = (*Service)(nil)
 
-// ProfileSyncerName implement profile.Syncer for name point of failure if suncronize is failed.
-func (s *Service) ProfileSyncerName() string { return "tasks" }
-
-// ProfileSyncerName implement profile.Syncer for delete tasks where used already deleted profile.
+// DeleteProfile implement profile.Syncer for delete tasks where used already deleted profile.
 func (s *Service) DeleteProfile(id profile.ID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -112,9 +112,6 @@ func (s *Service) Header(sessID ID) (Header, error) {
 
 var _ profile.Syncer = (*Service)(nil)
 
-// ProfileSyncerName implement profile.Syncer.
-func (s *Service) ProfileSyncerName() string { return "sessions" }
-
 // DeleteProfile implement profile.Syncer.
 func (s *Service) DeleteProfile(profileID profile.ID) error {
 	headers, err := s.repo.Headers()

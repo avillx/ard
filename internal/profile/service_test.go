@@ -162,14 +162,11 @@ func (r *mockPatchRepo) loadCount() int {
 }
 
 type mockSyncer struct {
-	name string
-	err  error
+	err error
 
 	mu     sync.Mutex
 	called []profile.ID
 }
-
-func (s *mockSyncer) ProfileSyncerName() string { return s.name }
 
 func (s *mockSyncer) DeleteProfile(id profile.ID) error {
 	s.mu.Lock()
@@ -272,7 +269,7 @@ func TestSave_RejectsDefaultProfile(t *testing.T) {
 func TestDelete_RejectsDefaultProfile(t *testing.T) {
 	repo := newMockPatchRepo()
 	svc := newTestService(t, repo, nil, nil)
-	syncer := &mockSyncer{name: "sessions"}
+	syncer := &mockSyncer{}
 	svc.AttachSyncer(syncer)
 
 	err := svc.Delete(profile.DefaultProfileID)
@@ -819,7 +816,7 @@ func TestDelete_RepoErrorRestoresPatches(t *testing.T) {
 	})
 	svc := newTestService(t, repo, nil, nil)
 	reload(t, svc)
-	syncer := &mockSyncer{name: "sessions"}
+	syncer := &mockSyncer{}
 	svc.AttachSyncer(syncer)
 
 	repo.saveErr = errRepoSave
@@ -860,8 +857,8 @@ func TestDelete_NotifiesAllSyncers(t *testing.T) {
 	svc := newTestService(t, repo, nil, nil)
 	reload(t, svc)
 
-	sessionsSync := &mockSyncer{name: "sessions"}
-	tasksSync := &mockSyncer{name: "tasks"}
+	sessionsSync := &mockSyncer{}
+	tasksSync := &mockSyncer{}
 	svc.AttachSyncer(sessionsSync)
 	svc.AttachSyncer(tasksSync)
 
@@ -893,8 +890,8 @@ func TestDelete_SyncErrorKeepsDeletionAndReturnsErrSync(t *testing.T) {
 	reload(t, svc)
 
 	syncErr := errors.New("sync failed")
-	failingSync := &mockSyncer{name: "sessions", err: syncErr}
-	nextSync := &mockSyncer{name: "tasks"}
+	failingSync := &mockSyncer{err: syncErr}
+	nextSync := &mockSyncer{}
 	svc.AttachSyncer(failingSync)
 	svc.AttachSyncer(nextSync)
 
@@ -905,8 +902,8 @@ func TestDelete_SyncErrorKeepsDeletionAndReturnsErrSync(t *testing.T) {
 	if !errors.Is(err, profile.ErrSyncProfileDeletion) {
 		t.Fatalf("Delete() error = %v, want %v", err, profile.ErrSyncProfileDeletion)
 	}
-	if !strings.Contains(err.Error(), "sessions") {
-		t.Fatalf("Delete() error = %q, want syncer name in error", err.Error())
+	if !strings.Contains(err.Error(), "mockSyncer") {
+		t.Fatalf("Delete() error = %q, want syncer type in error", err.Error())
 	}
 
 	if _, ok := repo.patch("writer"); ok {

@@ -43,7 +43,6 @@ type PatchRepo interface {
 // all other points where ID of deleted profile can be use must be notified
 // about profile deletion.
 type Syncer interface {
-	ProfileSyncerName() string
 	DeleteProfile(ID) error
 }
 
@@ -274,7 +273,7 @@ func (s *Service) Delete(id ID) error {
 	var errs []error
 	for _, syncr := range s.syncs {
 		if err := syncr.DeleteProfile(id); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", syncr.ProfileSyncerName(), err))
+			errs = append(errs, fmt.Errorf("%T: %w", syncr, err))
 		}
 	}
 	if len(errs) > 0 {
