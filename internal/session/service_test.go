@@ -83,7 +83,7 @@ func TestCreate_UnknownProfileReturnsErr(t *testing.T) {
 	checker := &stubProfileChecker{exists: false}
 	service := newTestService(repo, uuid, checker, checker)
 
-	_, err := service.Create(testProfileID, "")
+	_, err := service.Create(testProfileID, map[string]any{})
 	if !errors.Is(err, profile.ErrProfileIsNotExist) {
 		t.Fatalf("expected %v, got %v", profile.ErrProfileIsNotExist, err)
 	}
@@ -100,7 +100,7 @@ func TestCreate_PropagatesProfileCheckerError(t *testing.T) {
 	checker := &stubProfileChecker{isExistErr: checkerErr}
 	service := newTestService(repo, uuid, checker, checker)
 
-	_, err := service.Create(testProfileID, "")
+	_, err := service.Create(testProfileID, map[string]any{})
 	if !errors.Is(err, checkerErr) {
 		t.Fatalf("expected %v, got %v", checkerErr, err)
 	}
@@ -117,7 +117,7 @@ func TestCreate_ExistingProfileSavesSessionWithInstruction(t *testing.T) {
 	checker := &stubProfileChecker{exists: true}
 	service := newTestService(repo, uuid, checker, checker)
 
-	id, err := service.Create(testProfileID, instruction)
+	id, err := service.Create(testProfileID, map[string]any{"instruction": instruction})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -151,7 +151,7 @@ func TestCreate_ExistingProfileWithoutInstructionStoresNoExtras(t *testing.T) {
 	checker := &stubProfileChecker{exists: true}
 	service := newTestService(repo, uuid, checker, checker)
 
-	if _, err := service.Create(testProfileID, ""); err != nil {
+	if _, err := service.Create(testProfileID, map[string]any{}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 

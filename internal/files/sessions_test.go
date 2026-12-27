@@ -29,7 +29,7 @@ func newSessionRepo(t *testing.T) (*files.SessionFiles, *files.Storage) {
 }
 
 func sessionFixture(id session.ID) session.Session {
-	s := session.NewSession(id, "test-profile")
+	s := session.NewSession(id, "test-profile", map[string]any{})
 	s.AddMessages(agent.NewUserMessage("hello"))
 	s.ApplyCompletion(&agent.Completion{
 		Content:          "done",

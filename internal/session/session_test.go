@@ -109,7 +109,7 @@ func TestAddMessages_NoopWhenEmpty(t *testing.T) {
 }
 
 func TestAddMessages_ColdStartEmptySession(t *testing.T) {
-	s := session.NewSession("test-session", testProfileID)
+	s := session.NewSession("test-session", testProfileID, map[string]any{})
 
 	s.AddMessages(agent.NewUserMessage("hello"))
 

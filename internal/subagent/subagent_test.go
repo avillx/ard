@@ -214,7 +214,9 @@ func TestCall_ResumeSession(t *testing.T) {
 	now := time.Now()
 	repo := &stubSessionsRepo{
 		headers: []session.Header{
-			session.NewHeader("sess-existing", 0, 0, now, now, "sub-agent", map[string]any{}),
+			session.NewHeader("sess-existing", 0, 0, now, now, "sub-agent", map[string]any{
+				subagent.ExtrasParentSessionIDKey: "caller-session",
+			}),
 		},
 	}
 	chatExec := &stubExecutor{
