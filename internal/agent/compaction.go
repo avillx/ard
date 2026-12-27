@@ -8,9 +8,8 @@ import (
 )
 
 const (
-	compactionRatio     = 0.7
-	defaultContextLimit = 100_000
-	thereshold          = 0.9
+	compactionRatio = 0.7
+	thereshold      = 0.9
 )
 
 // ErrNothingToCompact is returned when compaction recive empty messages.
@@ -71,11 +70,9 @@ func DoCompact(
 
 func shouldCompact(
 	inputTokens,
-	outputTokens,
-	contextLimit int64,
+	outputTokens int64,
+	m Model,
 ) bool {
-	if contextLimit <= 0 {
-		contextLimit = defaultContextLimit
-	}
+	contextLimit := m.Settings().ContextLimit()
 	return (inputTokens + outputTokens) >= int64(float64(contextLimit)*thereshold)
 }

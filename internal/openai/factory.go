@@ -3,7 +3,7 @@ package openai
 import (
 	"ard/internal/agent"
 	"ard/internal/model"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -11,65 +11,72 @@ import (
 	"github.com/openai/openai-go/v3/option"
 )
 
-type Factory struct {
-	secrets   SecretsRepo
-	clients   map[clientKey]*openai.Client
-	clientsMu sync.Mutex
-}
+// ErrAPIKeyNotFound is returned when api key reference is not found in secrets.
+var ErrAPIKeyNotFound = errors.New("api key is not found in secrets")
 
-func NewFactory(secrets SecretsRepo) *Factory {
-	return &Factory{
-		secrets: secrets,
-		clients: map[clientKey]*openai.Client{},
-	}
-}
-
-func (f *Factory) APIType() model.APIType {
-	return model.APITypeOpenAI
-}
-
-func (f *Factory) CreateModel(
-	baseURL string,
-	keyReference string,
-	modelSettings agent.ModelSettings,
-) (agent.Model, error) {
-	settings, err := f.parseSettings(modelSettings)
-	if err != nil {
-		return nil, fmt.Errorf("parse model settings: %w", err)
-	}
-
-	if settings.Model == nil {
-		return nil, fmt.Errorf("model is required")
-	}
-
-	client, err := f.getOrCreateClient(baseURL, keyReference)
-	if err != nil {
-		return nil, fmt.Errorf("get client for provider %s: %w", baseURL, err)
-	}
-
-	return NewModel(client, *settings.Model, settings), nil
-}
+const APITypeOpenAI model.APIType = "openai"
 
 type clientKey struct {
 	URL    string
 	KeyRef string
 }
 
-func (f *Factory) getOrCreateClient(
+type Secrets interface {
+	Get(string) (string, bool)
+}
+
+var _ model.Factory = (*ChatCompletionModelFactory)(nil)
+
+type ChatCompletionModelFactory struct {
+	secrets      Secrets
+	clientsCache map[clientKey]*openai.Client
+	mu           sync.Mutex
+}
+
+func NewChatCompletionModelFactory(secrets Secrets) *ChatCompletionModelFactory {
+	return &ChatCompletionModelFactory{
+		secrets:      secrets,
+		clientsCache: map[clientKey]*openai.Client{},
+	}
+}
+
+func (f *ChatCompletionModelFactory) APIType() model.APIType {
+	return APITypeOpenAI
+}
+
+func (f *ChatCompletionModelFactory) CreateModel(
+	baseURL string,
+	keyReference string,
+	modelSettings agent.ModelSettings,
+) (agent.Model, error) {
+	client, err := f.getClient(baseURL, keyReference)
+	if err != nil {
+		return nil, fmt.Errorf("get client for provider %s: %w", baseURL, err)
+	}
+
+	settings, err := NewChatCompletionModelSettings(modelSettings)
+	if err != nil {
+		return nil, err
+	}
+
+	return NewChatCompletionModel(client, settings), nil
+}
+
+func (f *ChatCompletionModelFactory) getClient(
 	baseURL string,
 	keyReference string,
 ) (*openai.Client, error) {
-	f.clientsMu.Lock()
-	defer f.clientsMu.Unlock()
+	f.mu.Lock()
+	defer f.mu.Unlock()
 
 	apiKey, found := f.secrets.Get(keyReference)
 	if !found {
-		return nil, fmt.Errorf("api key %s is not found in secrets", keyReference)
+		return nil, fmt.Errorf("%s: %w", keyReference, ErrAPIKeyNotFound)
 	}
 
 	cacheKey := clientKey{URL: baseURL, KeyRef: keyReference}
 
-	if client, ok := f.clients[cacheKey]; ok {
+	if client, ok := f.clientsCache[cacheKey]; ok {
 		return client, nil
 	}
 
@@ -78,25 +85,6 @@ func (f *Factory) getOrCreateClient(
 		option.WithBaseURL(baseURL),
 	)
 
-	f.clients[cacheKey] = &client
+	f.clientsCache[cacheKey] = &client
 	return &client, nil
-}
-
-func (f *Factory) parseSettings(raw any) (ModelSettings, error) {
-	switch s := raw.(type) {
-	case ModelSettings:
-		return s, nil
-	case agent.ModelSettings:
-		data, err := json.Marshal(s)
-		if err != nil {
-			return ModelSettings{}, err
-		}
-		var settings ModelSettings
-		if err := json.Unmarshal(data, &settings); err != nil {
-			return ModelSettings{}, err
-		}
-		return settings, nil
-	default:
-		return ModelSettings{}, fmt.Errorf("unexpected model settings type: %T", raw)
-	}
 }

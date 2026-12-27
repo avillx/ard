@@ -10,7 +10,6 @@ import (
 )
 
 const (
-	defaultTurnsLimit        = 100
 	defaultToolCallTimeout   = 30 * time.Second
 	completionMistakesBudget = 3
 	completionModelErrBudget = 3
@@ -29,6 +28,12 @@ var (
 
 	// ErrToolIsNotExist is returned when agent try to get unexisted tool.
 	ErrToolIsNotExist = errors.New("tool is not exist")
+
+	// ErrAgentLoopModelRequired is returned when RunAgentLoop revice nil model.
+	ErrAgentLoopModelRequired = errors.New("model is required for agent loop")
+
+	// ErrAgentLoopNoMessages is returned when RunAgentLoop recive nil or empty messages.
+	ErrAgentLoopNoMessages = errors.New("messages required for agent loop")
 )
 
 func RunAgentLoop(
@@ -39,7 +44,17 @@ func RunAgentLoop(
 	evCh chan Event,
 	hooks []any,
 ) {
-	for range resolveMaxTurns(model.Settings()) {
+	if model == nil {
+		evCh <- NewLoopExitEvent(ErrAgentLoopModelRequired)
+		return
+	}
+
+	if len(messages) == 0 {
+		evCh <- NewLoopExitEvent(ErrAgentLoopNoMessages)
+		return
+	}
+
+	for range model.Settings().MaxTurns() {
 		if interrupted := ensureInterruption(ctx); interrupted {
 			evCh <- NewLoopExitEvent(ctx.Err())
 			return
@@ -338,20 +353,6 @@ func resolveContextWithToolAwareTimeout(
 	return context.WithTimeout(ctx, timeout)
 }
 
-func resolveMaxTurns(settings ModelSettings) int {
-	v, ok := settings["max_turns"]
-	if !ok {
-		return defaultTurnsLimit
-	}
-
-	maxTurns, ok := v.(int)
-	if !ok {
-		return defaultTurnsLimit
-	}
-
-	return maxTurns
-}
-
 func ensureCompaction(
 	ctx context.Context,
 	completion *Completion,
@@ -363,7 +364,7 @@ func ensureCompaction(
 	if !shouldCompact(
 		completion.InputTokens,
 		completion.CompletionTokens,
-		model.ContextLimit(),
+		model,
 	) {
 		return msgs, nil
 	}

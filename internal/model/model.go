@@ -6,6 +6,8 @@ import (
 	"sync"
 )
 
+type ID string
+
 var _ agent.ModelRegistry = (*Service)(nil)
 
 type Service struct {

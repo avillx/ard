@@ -7,75 +7,41 @@ import (
 	"sync"
 
 	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/shared"
 )
 
-var _ agent.Model = (*Model)(nil)
+var _ agent.Model = (*ChatCompletionModel)(nil)
 
-const defaultContextLimit = 100_000
-
-type Model struct {
+type ChatCompletionModel struct {
 	client     *openai.Client
-	modelName  string
-	settings   ModelSettings
+	settings   ChatCompletionModelSettings
 	settingsMu sync.RWMutex
+	mu         sync.Mutex
 }
 
-func NewModel(client *openai.Client, modelName string, settings ModelSettings) *Model {
-	return &Model{
-		client:    client,
-		modelName: modelName,
-		settings:  settings,
+func NewChatCompletionModel(client *openai.Client, settings ChatCompletionModelSettings) *ChatCompletionModel {
+	return &ChatCompletionModel{
+		client:   client,
+		settings: settings,
 	}
 }
 
-func (r *Model) ContextLimit() int64 {
-	if r.settings.ContextLimit != nil {
-		return *r.settings.ContextLimit
-	}
-	return defaultContextLimit
-}
-
-func (r *Model) Settings() agent.ModelSettings {
+func (r *ChatCompletionModel) Settings() agent.ModelSettings {
 	r.settingsMu.RLock()
 	defer r.settingsMu.RUnlock()
 
-	return agent.ModelSettings{
-		"context_limit":         r.settings.ContextLimit,
-		"tool_choice":           r.settings.ToolChoice,
-		"reasoning_effort":      r.settings.ReasoningEffort,
-		"recall_budget":         r.settings.RecallBudget,
-		"temperature":           r.settings.Temperature,
-		"top_p":                 r.settings.TopP,
-		"frequency_penalty":     r.settings.FrequencyPenalty,
-		"presence_penalty":      r.settings.PresencePenalty,
-		"max_output_tokens":     r.settings.MaxOutputTokens,
-		"max_completion_tokens": r.settings.MaxCompletionTokens,
-	}
+	return r.settings.toModelSettings()
 }
 
-func (r *Model) SupportedModalities() []agent.Modality {
-	modalities := r.settings.Modalities
-	if modalities == nil {
-		return []agent.Modality{agent.TextModality}
-	}
-
-	if !slices.Contains(modalities, agent.TextModality) {
-		modalities = append(modalities, agent.TextModality)
-	}
-
-	return modalities
-}
-
-func (r *Model) Complete(
+func (r *ChatCompletionModel) Complete(
 	ctx context.Context,
 	tools []agent.Tool,
-	internalMsgs []agent.Message,
+	messages []agent.Message,
 ) (*agent.Completion, error) {
-	internalMsgs = excludeUnsupportedModalities(internalMsgs, r.SupportedModalities())
-	messages := messagesToOpenAI(internalMsgs)
-	agentTools := toolsToOpenAI(tools)
-	completionParams := r.buildCompletionParams(messages, agentTools)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	messages = ExcludeUnsupportedModalities(messages, r.settings.SupportedModalities())
+	completionParams := r.buildCompletionParams(messages, tools)
 
 	res, err := r.client.Chat.Completions.New(ctx, completionParams)
 	if err != nil {
@@ -89,62 +55,24 @@ func (r *Model) Complete(
 	return CompletionToReasonResult(res)
 }
 
-func (r *Model) buildCompletionParams(
-	messages []openai.ChatCompletionMessageParamUnion,
-	agentTools []openai.ChatCompletionToolUnionParam,
+func (r *ChatCompletionModel) buildCompletionParams(
+	messages []agent.Message,
+	tools []agent.Tool,
 ) openai.ChatCompletionNewParams {
-	s := r.settings
+	completionParams := openai.ChatCompletionNewParams{}
 
-	completionParams := openai.ChatCompletionNewParams{
-		Messages: messages,
+	completionParams.Messages = messagesToOpenAI(messages)
+
+	if tools != nil {
+		completionParams.Tools = toolsToOpenAI(tools)
 	}
 
-	completionParams.Model = r.modelName
-
-	if agentTools != nil {
-		completionParams.Tools = agentTools
-	}
-
-	if s.MaxOutputTokens != nil {
-		completionParams.MaxTokens = openai.Int(*s.MaxOutputTokens)
-	}
-
-	if s.MaxCompletionTokens != nil {
-		completionParams.MaxCompletionTokens = openai.Int(*s.MaxCompletionTokens)
-	}
-
-	if s.ReasoningEffort != nil {
-		completionParams.ReasoningEffort = shared.ReasoningEffort(*s.ReasoningEffort)
-	}
-
-	if s.ToolChoice != nil {
-		completionParams.ToolChoice = ToolChoice(*s.ToolChoice)
-	}
-
-	if s.TopP != nil {
-		completionParams.TopP = openai.Float(float64(*s.TopP))
-	}
-
-	if s.Temperature != nil {
-		completionParams.Temperature = openai.Float(float64(*s.Temperature))
-	}
-
-	if s.FrequencyPenalty != nil {
-		completionParams.FrequencyPenalty = openai.Float(float64(*s.FrequencyPenalty))
-	}
-
-	if s.PresencePenalty != nil {
-		completionParams.PresencePenalty = openai.Float(float64(*s.PresencePenalty))
-	}
-
-	if s.Extras != nil {
-		completionParams.SetExtraFields(s.Extras)
-	}
+	r.settings.applyToCompletionParams(&completionParams)
 
 	return completionParams
 }
 
-func excludeUnsupportedModalities(msgs []agent.Message, mdls []agent.Modality) []agent.Message {
+func ExcludeUnsupportedModalities(msgs []agent.Message, mdls []agent.Modality) []agent.Message {
 	if !slices.Contains(mdls, agent.ImageModality) {
 		msgs = excludeImageModality(msgs)
 	}

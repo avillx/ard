@@ -8,10 +8,6 @@ import (
 	"github.com/openai/openai-go/v3/shared"
 )
 
-type SecretsRepo interface {
-	Get(string) (string, bool)
-}
-
 func messagesToOpenAI(internalFromatMessages []agent.Message) []openai.ChatCompletionMessageParamUnion {
 	messages := make([]openai.ChatCompletionMessageParamUnion, 0, len(internalFromatMessages))
 	for _, msg := range internalFromatMessages {
@@ -177,41 +173,11 @@ func toolToOpenAI(t agent.Tool) openai.ChatCompletionToolUnionParam {
 	}
 }
 
-// func openAIResponseFormat[T any](strict bool) openai.ChatCompletionNewParamsResponseFormatUnion {
-// 	return openai.ChatCompletionNewParamsResponseFormatUnion{
-// 		OfJSONSchema: &shared.ResponseFormatJSONSchemaParam{
-// 			JSONSchema: shared.ResponseFormatJSONSchemaJSONSchemaParam{
-// 				Name:   "Response",
-// 				Strict: openai.Bool(strict),
-// 				Schema: generateScheme[T](),
-// 			},
-// 		},
-// 	}
-// }
-
-// func generateScheme[T any]() *jsonschema.Schema {
-// 	reflector := jsonschema.Reflector{
-// 		AllowAdditionalProperties:  false,
-// 		RequiredFromJSONSchemaTags: true,
-// 	}
-// 	var v T
-// 	typeName := reflect.TypeOf(v).Name()
-//
-// 	scheme := reflector.Reflect(v).Definitions[typeName]
-// 	return scheme
-// }
-
 func ToolChoice(tc string) openai.ChatCompletionToolChoiceOptionUnionParam {
 	return openai.ChatCompletionToolChoiceOptionUnionParam{
 		OfAuto: openai.String(tc),
 	}
 }
-
-// func builtMessages(conversation []agent.Message, prompt string) []openai.ChatCompletionMessageParamUnion {
-// 	return append(
-// 		[]openai.ChatCompletionMessageParamUnion{openai.SystemMessage(prompt)},
-// 		messagesToOpenAI(conversation)...)
-// }
 
 func CompletionToContent(completion *openai.ChatCompletion) (string, error) {
 	if len(completion.Choices) == 0 {
