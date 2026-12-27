@@ -86,15 +86,19 @@ func (s ChatCompletionModelSettings) toModelSettings() agent.ModelSettings {
 		if v == nil {
 			continue
 		}
-		// dereference
-		if t := reflect.ValueOf(v); t.Kind() == reflect.Pointer {
-			if t.IsNil() {
-				continue
+		value := reflect.ValueOf(v)
+		switch value.Kind() {
+		case reflect.Pointer:
+			if !value.IsNil() {
+				modelSettings[k] = value.Elem().Interface()
 			}
-			modelSettings[k] = t.Elem().Interface()
-			continue
+		case reflect.Map, reflect.Slice:
+			if !value.IsNil() {
+				modelSettings[k] = v
+			}
+		default:
+			modelSettings[k] = v
 		}
-		modelSettings[k] = v
 	}
 
 	return modelSettings
