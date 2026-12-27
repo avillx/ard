@@ -1,4 +1,4 @@
-package sentinel
+package files
 
 import (
 	"context"
@@ -12,21 +12,28 @@ import (
 	"github.com/fsnotify/fsnotify"
 )
 
-const debounce = 300 * time.Millisecond
+const SentinelDebounce = 300 * time.Millisecond
 
 var ErrClosedWatcher = errors.New("fsnotify watcher closed")
 
-type Action func(ctx context.Context, ev fsnotify.Event) error
+type OnNotifyAction func(ctx context.Context, ev fsnotify.Event) error
 
-type debouncedAction struct {
+type DebouncedAction struct {
 	dropUpdates   bool
 	debounceTimer *time.Timer
 	debounceMu    sync.Mutex
-	action        Action
+	action        OnNotifyAction
 	logger        *slog.Logger
 }
 
-func (a *debouncedAction) Do(ctx context.Context, ev fsnotify.Event) {
+func NewDebouncedAction(a OnNotifyAction, logger *slog.Logger) *DebouncedAction {
+	return &DebouncedAction{
+		action: a,
+		logger: logger,
+	}
+}
+
+func (a *DebouncedAction) Do(ctx context.Context, ev fsnotify.Event) {
 	a.debounceMu.Lock()
 	defer a.debounceMu.Unlock()
 
@@ -37,7 +44,7 @@ func (a *debouncedAction) Do(ctx context.Context, ev fsnotify.Event) {
 	a.dropUpdates = true
 	a.logger.DebugContext(ctx, "update detected, actions started")
 
-	a.debounceTimer = time.AfterFunc(debounce, func() {
+	a.debounceTimer = time.AfterFunc(SentinelDebounce, func() {
 		if err := a.action(ctx, ev); err != nil {
 			a.logger.ErrorContext(ctx, "action failed", "error", err)
 		}
@@ -49,19 +56,19 @@ func (a *debouncedAction) Do(ctx context.Context, ev fsnotify.Event) {
 	})
 }
 
-type Option func(*Sentinel)
+type SentinelOption func(*Sentinel)
 
 type Sentinel struct {
 	cwd     string
+	actions map[string]*DebouncedAction
 	logger  *slog.Logger
-	actions map[string]*debouncedAction
 	mu      sync.RWMutex
 }
 
-func New(cwd string, logger *slog.Logger, opts ...Option) *Sentinel {
+func NewSentinel(cwd string, logger *slog.Logger, opts ...SentinelOption) *Sentinel {
 	s := &Sentinel{
 		cwd:     filepath.Clean(cwd),
-		actions: map[string]*debouncedAction{},
+		actions: map[string]*DebouncedAction{},
 		logger:  logger.WithGroup("file_sentinel"),
 	}
 
@@ -87,7 +94,7 @@ func (s *Sentinel) Run(ctx context.Context) error {
 		select {
 		case ev, ok := <-watcher.Events:
 			if !ok {
-				return fmt.Errorf("watcher closed")
+				return fmt.Errorf("%s: %w", s.cwd, ErrClosedWatcher)
 			}
 
 			// In a own scope to prevent panics locked mutex
@@ -111,16 +118,12 @@ func (s *Sentinel) Run(ctx context.Context) error {
 	}
 }
 
-func WithWatch(p string, a Action) Option {
+func WithSentinelWatch(p string, a OnNotifyAction) SentinelOption {
 	return func(s *Sentinel) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 
 		p = filepath.Join(s.cwd, p)
-
-		s.actions[p] = &debouncedAction{
-			action: a,
-			logger: s.logger.With("path", p),
-		}
+		s.actions[p] = NewDebouncedAction(a, s.logger.With("path", p))
 	}
 }

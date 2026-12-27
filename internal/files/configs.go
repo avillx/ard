@@ -1,7 +1,6 @@
 package files
 
 import (
-	"ard/internal/sentinel"
 	"context"
 	"io/fs"
 	"slices"
@@ -72,7 +71,7 @@ func (f *ConfigFile[T]) LoadConfig() (T, error) {
 
 func (f *ConfigFile[T]) ReloaderFor(
 	reloadable interface{ Reload(context.Context) error },
-) sentinel.Action {
+) OnNotifyAction {
 	return func(ctx context.Context, _ fsnotify.Event) error {
 		return reloadable.Reload(ctx)
 	}

@@ -15,7 +15,6 @@ import (
 	"ard/internal/openai"
 	"ard/internal/profile"
 	"ard/internal/secrets"
-	"ard/internal/sentinel"
 	"ard/internal/session"
 	"ard/internal/subagent"
 	"ard/internal/task"
@@ -108,16 +107,16 @@ func Run(ctx context.Context, envs []string) error {
 	tools.MustConnect(toolSvc, tools.TODOToolServerName, todoToolServer)
 	tools.MustConnect(toolSvc, tools.CallAgentToolServerName, callAgentTS)
 	tools.MustConnect(toolSvc, tools.ShellToolServerName, shellTS)
-	tmpSent := sentinel.New(cfg.Datapath.Value, logger,
-		sentinel.WithWatch(files.TMPDir, files.NewTMPDetector(tmpFiles)))
+	tmpSent := files.NewSentinel(cfg.Datapath.Value, logger,
+		files.WithSentinelWatch(files.TMPDir, tmpFiles.ReloadMe()))
 	cfgsDirPath := filepath.Join(cfg.Datapath.Value, files.ConfigDir)
-	cfgSent := sentinel.New(cfgsDirPath, logger,
-		sentinel.WithWatch(files.MCPConfigFileName, mcpConfigFile.ReloaderFor(mcpSvc)),
-		sentinel.WithWatch(files.ActivityConfigFileName, activityConfigFile.ReloaderFor(activitySvc)),
-		sentinel.WithWatch(files.ModelsConfigFileName, providerConfigFile.ReloaderFor(providerSvc)),
-		sentinel.WithWatch(files.SecretsConfigFileName, secretsRepo.ReloaderFor(secretSvc)),
-		sentinel.WithWatch(files.TasksConfigFileName, taskConfigFile.ReloaderFor(taskSvc)),
-		sentinel.WithWatch(files.ProfileConfigFileName, profilesConfigFile.ReloaderFor(profileSvc)))
+	cfgSent := files.NewSentinel(cfgsDirPath, logger,
+		files.WithSentinelWatch(files.MCPConfigFileName, mcpConfigFile.ReloaderFor(mcpSvc)),
+		files.WithSentinelWatch(files.ActivityConfigFileName, activityConfigFile.ReloaderFor(activitySvc)),
+		files.WithSentinelWatch(files.ModelsConfigFileName, providerConfigFile.ReloaderFor(providerSvc)),
+		files.WithSentinelWatch(files.SecretsConfigFileName, secretsRepo.ReloaderFor(secretSvc)),
+		files.WithSentinelWatch(files.TasksConfigFileName, taskConfigFile.ReloaderFor(taskSvc)),
+		files.WithSentinelWatch(files.ProfileConfigFileName, profilesConfigFile.ReloaderFor(profileSvc)))
 	httpHandler := api.NewHTTPHandler(logger, idGen, taskSvc,
 		chatDispatcher, sessSvc, mcpSvc, providerSvc, activitySvc,
 		profileSvc, memoryFiles, memoryFiles, activityLogFiles)

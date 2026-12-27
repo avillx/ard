@@ -1,7 +1,6 @@
 package files
 
 import (
-	"ard/internal/sentinel"
 	"context"
 	"errors"
 	"io/fs"
@@ -115,12 +114,12 @@ func (f *TemporaryFiles) releaseUnexisted(existed []os.DirEntry) {
 	}
 }
 
-func resolveTmpEntryPath(e string) string {
-	return filepath.Join(TMPDir, e)
+func (f *TemporaryFiles) ReloadMe() OnNotifyAction {
+	return func(ctx context.Context, _ fsnotify.Event) error {
+		return f.Reload(ctx)
+	}
 }
 
-func NewTMPDetector(tmpFiles *TemporaryFiles) sentinel.Action {
-	return func(ctx context.Context, _ fsnotify.Event) error {
-		return tmpFiles.Reload(ctx)
-	}
+func resolveTmpEntryPath(e string) string {
+	return filepath.Join(TMPDir, e)
 }
