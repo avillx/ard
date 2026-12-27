@@ -4,6 +4,7 @@ import (
 	"ard/internal/agent"
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -146,7 +147,9 @@ func TestMCPToolCallContent(t *testing.T) {
 					MIMEType: "application/octet-stream",
 				}},
 			},
-			want: []agent.ContentPart{{Text: "bad content: type application/octet-stream is not allowed"}},
+			want: []agent.ContentPart{
+				{Text: fmt.Sprintf("bad content: application/octet-stream: %v", agent.ErrBadMIMEType)},
+			},
 		},
 	}
 
