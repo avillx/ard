@@ -14,6 +14,8 @@ import (
 	"github.com/fsnotify/fsnotify"
 )
 
+const testFileName = "created.txt"
+
 func TestDebouncedAction(t *testing.T) {
 	tests := []struct {
 		name string
@@ -38,8 +40,8 @@ func TestDebouncedAction(t *testing.T) {
 					return nil
 				}, slog.New(slog.DiscardHandler))
 
-				create := fsnotify.Event{Name: "config.toml", Op: fsnotify.Create}
-				write := fsnotify.Event{Name: "config.toml", Op: fsnotify.Write}
+				create := fsnotify.Event{Name: testFileName, Op: fsnotify.Create}
+				write := fsnotify.Event{Name: testFileName, Op: fsnotify.Write}
 
 				ctx := context.Background()
 				action.Do(ctx, create)
@@ -66,46 +68,46 @@ func TestDebouncedAction(t *testing.T) {
 	}
 }
 
+// Not synctest-based: fsnotify events arrive from real kernel syscalls,
+// which synctest cannot virtualize nor wait for.
 func TestSentinel_WatchesFileCreation(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		dir := t.TempDir()
+	dir := t.TempDir()
 
-		notified := make(chan fsnotify.Event, 4)
-		sentinel := files.NewSentinel(dir, slog.New(slog.DiscardHandler),
-			files.WithSentinelWatch("created.txt", func(_ context.Context, ev fsnotify.Event) error {
-				notified <- ev
-				return nil
-			}),
-		)
+	notified := make(chan fsnotify.Event, 4)
+	sentinel := files.NewSentinel(dir, slog.New(slog.DiscardHandler),
+		files.WithSentinelWatch(testFileName, func(_ context.Context, ev fsnotify.Event) error {
+			notified <- ev
+			return nil
+		}),
+	)
 
-		ctx, cancel := context.WithCancel(context.Background())
-		done := make(chan error, 1)
-		go func() { done <- sentinel.Run(ctx) }()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- sentinel.Run(ctx) }()
 
-		f, err := os.Create(filepath.Join(dir, "created.txt"))
-		if err != nil {
-			t.Fatalf("Create() error = %v", err)
+	// Give the watcher time to start before triggering the event.
+	time.Sleep(100 * time.Millisecond)
+
+	f, err := os.Create(filepath.Join(dir, testFileName))
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	select {
+	case ev := <-notified:
+		if ev.Op&fsnotify.Create == 0 {
+			t.Fatalf("expected Create op, got %v", ev.Op)
 		}
-		if err := f.Close(); err != nil {
-			t.Fatalf("Close() error = %v", err)
-		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout waiting for notification")
+	}
 
-		cancel()
-		synctest.Wait()
-		time.Sleep(files.SentinelDebounce + time.Second)
-		synctest.Wait()
-
-		select {
-		case ev := <-notified:
-			if ev.Op&fsnotify.Create == 0 {
-				t.Fatalf("expected Create op, got %v", ev.Op)
-			}
-		default:
-			t.Fatal("no notification")
-		}
-
-		if err := <-done; err != nil {
-			t.Fatalf("Run() error = %v", err)
-		}
-	})
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
 }
