@@ -59,8 +59,7 @@ func Run(ctx context.Context, envs []string) error {
 	// App DI
 	fileStorage := files.NewStorage()
 	maintainedLogFile := files.NewMaintainedLogFile(fileStorage, int(cfg.MaxLogLines.Value), cron.NewCron, logger)
-	logger = slog.New(logging.WithAgentLog(
-		logger.Handler(), maintainedLogFile))
+	logger = slog.New(logging.WrapForAgentLogHanlder(logger.Handler(), maintainedLogFile))
 	tmpFiles := files.NewTemporaryFiles(fileStorage, logger)
 	secretsRepo := files.NewSecretsConfigFile(fileStorage)
 	secretReplacer := secrets.NewReplacer()
