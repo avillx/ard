@@ -72,7 +72,7 @@ type Migration struct {
 	Run  func(root Storage, logger *slog.Logger) error
 }
 
-var migrations = []Migration{
+var Migrations = []Migration{
 	{Name: "rename shared folder to repos", Run: migration1},
 	{Name: "rename agent log to sys log", Run: migration2},
 	{Name: "move configs into conf folder", Run: migration3},
@@ -86,6 +86,7 @@ var migrations = []Migration{
 	{Name: "drop task active flag", Run: migration11},
 	{Name: "drop memory consolidation config", Run: migration12},
 	{Name: "move activity config out of memory config", Run: migration13},
+	{Name: "rename system profiles and collapse task recipients", Run: migration14},
 }
 
 // Storage is the frozen subset of the file storage used by migrations.
@@ -103,7 +104,7 @@ type Storage interface {
 
 // Apply runs the built-in migration sequence and stops at the first structural failure.
 func Apply(root Storage, logger *slog.Logger) error {
-	return ApplyAll(root, logger, migrations)
+	return ApplyAll(root, logger, Migrations)
 }
 
 // ApplyAll runs the given migrations in sequence and stops at the first structural failure.
