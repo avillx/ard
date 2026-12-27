@@ -267,6 +267,79 @@ func TestCall_RejectsBothProfileAndSession(t *testing.T) {
 	}
 }
 
+func TestCall_NoParentSessionInContext(t *testing.T) {
+	svc := newTestService(t, &stubExecutor{}, &stubSessionsRepo{}, nil, nil, nil)
+
+	got, err := svc.Call(context.Background(), "", profile.ID("sub-agent"), "please do", nil)
+	if !errors.Is(err, subagent.ErrNoParentSession) {
+		t.Fatalf("Call() error = %v, want %v", err, subagent.ErrNoParentSession)
+	}
+	if got != "" {
+		t.Fatalf("Call() = %q, want empty result", got)
+	}
+}
+
+func TestCall_ResumeNotASubAgentSession(t *testing.T) {
+	now := time.Now()
+	repo := &stubSessionsRepo{
+		headers: []session.Header{
+			session.NewHeader("sess-existing", 0, 0, now, now, "sub-agent", nil),
+		},
+	}
+	chatExec := &stubExecutor{}
+
+	svc := newTestService(t, chatExec, repo, nil, nil, nil)
+
+	got, err := svc.Call(callerAgentContext(), "sess-existing", "", "continue", nil)
+	if !errors.Is(err, subagent.ErrNotASubAgentSession) {
+		t.Fatalf("Call() error = %v, want %v", err, subagent.ErrNotASubAgentSession)
+	}
+	if got != "" {
+		t.Fatalf("Call() = %q, want empty result", got)
+	}
+	if len(chatExec.requests) != 0 {
+		t.Fatalf("expected no chat requests, got %d", len(chatExec.requests))
+	}
+}
+
+func TestCall_ResumeNotAllowedSession(t *testing.T) {
+	tests := []struct {
+		name   string
+		extras map[string]any
+	}{
+		{
+			name:   "parent session id stored as non string",
+			extras: map[string]any{subagent.ExtrasParentSessionIDKey: 42},
+		},
+		{
+			name:   "parent session belongs to another caller",
+			extras: map[string]any{subagent.ExtrasParentSessionIDKey: "other-session"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Now()
+			repo := &stubSessionsRepo{
+				headers: []session.Header{
+					session.NewHeader("sess-existing", 0, 0, now, now, "sub-agent", tc.extras),
+				},
+			}
+			chatExec := &stubExecutor{}
+
+			svc := newTestService(t, chatExec, repo, nil, nil, nil)
+
+			got, err := svc.Call(callerAgentContext(), "sess-existing", "", "continue", nil)
+			if !errors.Is(err, subagent.ErrNotAllowedSession) {
+				t.Fatalf("Call() error = %v, want %v", err, subagent.ErrNotAllowedSession)
+			}
+			if got != "" {
+				t.Fatalf("Call() = %q, want empty result", got)
+			}
+		})
+	}
+}
+
 func TestCall_LoopExitError(t *testing.T) {
 	chatExec := &stubExecutor{
 		events: []agent.Event{
