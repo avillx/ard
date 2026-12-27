@@ -14,7 +14,7 @@ func providersFixture() []model.ProviderConfig {
 			Name:         "open_ai",
 			BaseURL:      "https://api.openai.com/v1",
 			KeyReference: "API_KEY",
-			APIType:      model.APITypeOpenAI,
+			APIType:      model.APIType("openai"),
 			Models: map[string]model.Config{
 				"openai/gpt-4o": {
 					"context_limit":    int64(200000),
@@ -27,7 +27,7 @@ func providersFixture() []model.ProviderConfig {
 			Name:         "open_router",
 			BaseURL:      "https://openrouter.ai/api/v1",
 			KeyReference: "OPENROUTER_KEY",
-			APIType:      model.APITypeOpenAI,
+			APIType:      model.APIType("openai"),
 			Models: map[string]model.Config{
 				"openai/gpt-4o": {
 					"context_limit": int64(128000),
@@ -41,7 +41,7 @@ func providersFixture() []model.ProviderConfig {
 			Name:         "vllm",
 			BaseURL:      "http://localhost:8000/v1",
 			KeyReference: "VLLM_KEY",
-			APIType:      model.APITypeOpenAI,
+			APIType:      model.APIType("openai"),
 			Models: map[string]model.Config{
 				"local/model": {
 					"context_limit": int64(32000),

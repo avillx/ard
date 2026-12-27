@@ -24,7 +24,6 @@ func TestDoCompact_EmptyMessages(t *testing.T) {
 func TestDoCompact_CompactsByRatio(t *testing.T) {
 	model := &mockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []mockCompletion{
 			{completion: &agent.Completion{Content: "compacted summary"}},
 		},
@@ -76,7 +75,6 @@ func TestDoCompact_CompactionEvent(t *testing.T) {
 	t.Run("emits compaction event on success", func(t *testing.T) {
 		model := &mockModel{
 			settings: agent.ModelSettings{},
-			ctxLimit: 100_000,
 			responses: []mockCompletion{
 				{completion: &agent.Completion{Content: "compacted summary"}},
 			},
@@ -106,7 +104,6 @@ func TestDoCompact_CompactionEvent(t *testing.T) {
 	t.Run("emits no event on model error", func(t *testing.T) {
 		model := &mockModel{
 			settings: agent.ModelSettings{},
-			ctxLimit: 100_000,
 			responses: []mockCompletion{
 				{err: errors.New("model unavailable")},
 			},

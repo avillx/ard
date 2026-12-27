@@ -11,6 +11,9 @@ import (
 	"ard/internal/model"
 )
 
+// testAPIType stands in for a registered provider factory API type.
+const testAPIType model.APIType = "test"
+
 type mockModel struct {
 	settings agent.ModelSettings
 }
@@ -19,8 +22,6 @@ func (m mockModel) Settings() agent.ModelSettings { return m.settings }
 func (m mockModel) Complete(context.Context, []agent.Tool, []agent.Message) (*agent.Completion, error) {
 	return &agent.Completion{Done: true}, nil
 }
-func (m mockModel) ContextLimit() int64                   { return 0 }
-func (m mockModel) SupportedModalities() []agent.Modality { return nil }
 
 type factoryCall struct {
 	baseURL      string
@@ -113,7 +114,7 @@ func providerConfig(name model.ProviderID, models map[string]model.Config) model
 		Name:         name,
 		BaseURL:      "http://example.com",
 		KeyReference: "openai-key",
-		APIType:      model.APITypeOpenAI,
+		APIType:      testAPIType,
 		Models:       models,
 	}
 }
@@ -139,7 +140,7 @@ func runStartup(t *testing.T, svc *model.ProviderService) {
 func newServiceWithModel(t *testing.T, providerID model.ProviderID, modelName string) *model.Service {
 	t.Helper()
 
-	modelSvc := model.NewService(&mockFactory{apiType: model.APITypeOpenAI})
+	modelSvc := model.NewService(&mockFactory{apiType: testAPIType})
 	repo := newMockRepo(providerConfig(providerID, map[string]model.Config{}))
 	svc := newProviderService(t, modelSvc, repo)
 
@@ -183,7 +184,7 @@ func TestGet_UnknownModelReturnsNotExist(t *testing.T) {
 }
 
 func TestSetModel_UnsupportedAPI(t *testing.T) {
-	factory := &mockFactory{apiType: model.APITypeOpenAI}
+	factory := &mockFactory{apiType: testAPIType}
 	modelSvc := model.NewService(factory)
 	repo := newMockRepo(model.ProviderConfig{
 		Name:    "p",
@@ -203,7 +204,7 @@ func TestSetModel_UnsupportedAPI(t *testing.T) {
 }
 
 func TestSetModel_RegistersWithProviderPrefixAndPlainSettings(t *testing.T) {
-	factory := &mockFactory{apiType: model.APITypeOpenAI}
+	factory := &mockFactory{apiType: testAPIType}
 	modelSvc := model.NewService(factory)
 	repo := newMockRepo(providerConfig("provider-a", map[string]model.Config{}))
 	svc := newProviderService(t, modelSvc, repo)
@@ -227,7 +228,7 @@ func TestSetModel_RegistersWithProviderPrefixAndPlainSettings(t *testing.T) {
 }
 
 func TestAddProvider_SucceedsWhenProviderDoesNotExist(t *testing.T) {
-	modelSvc := model.NewService(&mockFactory{apiType: model.APITypeOpenAI})
+	modelSvc := model.NewService(&mockFactory{apiType: testAPIType})
 	repo := newMockRepo()
 	svc := newProviderService(t, modelSvc, repo)
 
@@ -246,7 +247,7 @@ func TestAddProvider_SucceedsWhenProviderDoesNotExist(t *testing.T) {
 }
 
 func TestAddProvider_ReturnsAlreadyExist(t *testing.T) {
-	modelSvc := model.NewService(&mockFactory{apiType: model.APITypeOpenAI})
+	modelSvc := model.NewService(&mockFactory{apiType: testAPIType})
 	repo := newMockRepo(providerConfig("p", map[string]model.Config{}))
 	svc := newProviderService(t, modelSvc, repo)
 
@@ -256,8 +257,34 @@ func TestAddProvider_ReturnsAlreadyExist(t *testing.T) {
 	}
 }
 
+func TestAddProvider_UnsupportedAPI(t *testing.T) {
+	modelSvc := model.NewService(&mockFactory{apiType: testAPIType})
+	repo := newMockRepo()
+	svc := newProviderService(t, modelSvc, repo)
+
+	cfg := providerConfig("p", map[string]model.Config{})
+	cfg.APIType = "unsupported"
+
+	err := svc.AddProvider(cfg)
+	if !errors.Is(err, model.ErrUnsupportedAPI) {
+		t.Fatalf("AddProvider() error = %v, want %v", err, model.ErrUnsupportedAPI)
+	}
+}
+
+func TestUpdateProvider_UnsupportedAPI(t *testing.T) {
+	modelSvc := model.NewService(&mockFactory{apiType: testAPIType})
+	repo := newMockRepo(providerConfig("p", map[string]model.Config{}))
+	svc := newProviderService(t, modelSvc, repo)
+
+	unsupported := model.APIType("unsupported")
+	err := svc.UpdateProvider("p", model.ProviderConfigPatch{APIType: &unsupported})
+	if !errors.Is(err, model.ErrUnsupportedAPI) {
+		t.Fatalf("UpdateProvider() error = %v, want %v", err, model.ErrUnsupportedAPI)
+	}
+}
+
 func TestRun_LoadsModelsFromRepo(t *testing.T) {
-	modelSvc := model.NewService(&mockFactory{apiType: model.APITypeOpenAI})
+	modelSvc := model.NewService(&mockFactory{apiType: testAPIType})
 	repo := newMockRepo(providerConfig("p", map[string]model.Config{
 		"a": {},
 		"b": {},
@@ -273,7 +300,7 @@ func TestRun_LoadsModelsFromRepo(t *testing.T) {
 }
 
 func TestSetModel_AddsModelToRegistry(t *testing.T) {
-	modelSvc := model.NewService(&mockFactory{apiType: model.APITypeOpenAI})
+	modelSvc := model.NewService(&mockFactory{apiType: testAPIType})
 	repo := newMockRepo(providerConfig("p", map[string]model.Config{}))
 	svc := newProviderService(t, modelSvc, repo)
 
@@ -287,7 +314,7 @@ func TestSetModel_AddsModelToRegistry(t *testing.T) {
 }
 
 func TestDeleteModel_RemovesModelFromRegistry(t *testing.T) {
-	modelSvc := model.NewService(&mockFactory{apiType: model.APITypeOpenAI})
+	modelSvc := model.NewService(&mockFactory{apiType: testAPIType})
 	repo := newMockRepo(providerConfig("p", map[string]model.Config{
 		"a": {},
 	}))
@@ -303,7 +330,7 @@ func TestDeleteModel_RemovesModelFromRegistry(t *testing.T) {
 }
 
 func TestDeleteProvider_RemovesAllProviderModels(t *testing.T) {
-	modelSvc := model.NewService(&mockFactory{apiType: model.APITypeOpenAI})
+	modelSvc := model.NewService(&mockFactory{apiType: testAPIType})
 	repo := newMockRepo(providerConfig("p", map[string]model.Config{
 		"a": {},
 		"b": {},
@@ -322,7 +349,7 @@ func TestDeleteProvider_RemovesAllProviderModels(t *testing.T) {
 }
 
 func TestUpdateProvider_RemovesProviderModels(t *testing.T) {
-	modelSvc := model.NewService(&mockFactory{apiType: model.APITypeOpenAI})
+	modelSvc := model.NewService(&mockFactory{apiType: testAPIType})
 	repo := newMockRepo(providerConfig("p", map[string]model.Config{
 		"a": {},
 	}))

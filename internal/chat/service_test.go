@@ -143,7 +143,6 @@ type chatMockCompletion struct {
 
 type chatMockModel struct {
 	settings   agent.ModelSettings
-	ctxLimit   int64
 	responses  []chatMockCompletion
 	idx        int
 	completeFn func(context.Context, []agent.Tool, []agent.Message) (*agent.Completion, error)
@@ -153,10 +152,6 @@ type chatMockModel struct {
 }
 
 func (m *chatMockModel) Settings() agent.ModelSettings { return m.settings }
-func (m *chatMockModel) ContextLimit() int64           { return m.ctxLimit }
-func (m *chatMockModel) SupportedModalities() []agent.Modality {
-	return []agent.Modality{agent.TextModality}
-}
 
 func (m *chatMockModel) Complete(
 	ctx context.Context,
@@ -186,10 +181,6 @@ type dispatcherModel struct {
 }
 
 func (m *dispatcherModel) Settings() agent.ModelSettings { return agent.ModelSettings{} }
-func (m *dispatcherModel) ContextLimit() int64           { return 100_000 }
-func (m *dispatcherModel) SupportedModalities() []agent.Modality {
-	return []agent.Modality{agent.TextModality}
-}
 
 func (m *dispatcherModel) Complete(
 	ctx context.Context,
@@ -392,7 +383,6 @@ func captureContextIDs(t *testing.T, profileID profile.ID, sessionID session.ID)
 
 	model := &chatMockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		completeFn: func(ctx context.Context, tools []agent.Tool, msgs []agent.Message) (*agent.Completion, error) {
 			gotProfileID, okProfile = chat.ProfileIDFromContext(ctx)
 			gotSessionID, okSession = chat.SessionIDFromContext(ctx)
@@ -452,7 +442,6 @@ func TestChat_IgnoresMissingToolServers(t *testing.T) {
 
 	model := &chatMockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []chatMockCompletion{
 			{completion: &agent.Completion{Done: true, Content: "final"}},
 		},
@@ -494,7 +483,6 @@ func TestChat_SavesSessionMessages(t *testing.T) {
 
 	model := &chatMockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []chatMockCompletion{
 			{completion: &agent.Completion{
 				Done: false,
@@ -648,7 +636,6 @@ func TestRequest_ValidationHappyPath(t *testing.T) {
 func TestChat_LogsUserAndAgentMessages(t *testing.T) {
 	model := &chatMockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []chatMockCompletion{
 			{completion: &agent.Completion{Done: true, Content: "final"}},
 		},
@@ -706,7 +693,6 @@ func TestChat_LogsUserAndAgentMessages(t *testing.T) {
 func TestChat_HappyPath(t *testing.T) {
 	model := &chatMockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []chatMockCompletion{
 			{completion: &agent.Completion{Done: true, Content: "final"}},
 		},
@@ -766,7 +752,6 @@ func TestChat_ForwardsAllEvents(t *testing.T) {
 
 	model := &chatMockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []chatMockCompletion{
 			{completion: &agent.Completion{
 				Done: false,

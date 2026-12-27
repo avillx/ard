@@ -12,7 +12,6 @@ import (
 func TestRunAgentLoop_ExitsOnDone(t *testing.T) {
 	model := &mockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []mockCompletion{
 			{completion: &agent.Completion{Done: true, Content: "final"}},
 		},
@@ -46,8 +45,7 @@ func TestRunAgentLoop_ExitsOnDone(t *testing.T) {
 
 func TestRunAgentLoop_ExitsOnMaxTurns(t *testing.T) {
 	model := &mockModel{
-		settings: agent.ModelSettings{"max_turns": 1},
-		ctxLimit: 100_000,
+		settings: agent.ModelSettings{agent.MaxTurnsKey: 1},
 		responses: []mockCompletion{
 			{completion: &agent.Completion{Done: false}},
 		},
@@ -74,7 +72,6 @@ func TestRunAgentLoop_ExitsOnMaxTurns(t *testing.T) {
 func TestRunAgentLoop_ExitsOnCancellation(t *testing.T) {
 	model := &mockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -91,12 +88,53 @@ func TestRunAgentLoop_ExitsOnCancellation(t *testing.T) {
 	}
 }
 
+func TestRunAgentLoop_NilModelExits(t *testing.T) {
+	events := runLoop(
+		t,
+		context.Background(),
+		nil,
+		[]agent.Message{agent.NewUserMessage("hello")},
+		nil,
+		nil,
+	)
+
+	exit, ok := findEvent[*agent.LoopExitEvent](events)
+	if !ok {
+		t.Fatalf("expected loop exit event, got %#v", events)
+	}
+	if !errors.Is(exit.Err(), agent.ErrAgentLoopModelRequired) {
+		t.Fatalf("expected model required error, got %v", exit.Err())
+	}
+}
+
+func TestRunAgentLoop_NoMessagesExits(t *testing.T) {
+	model := &mockModel{
+		settings: agent.ModelSettings{},
+	}
+
+	events := runLoop(
+		t,
+		context.Background(),
+		model,
+		[]agent.Message{},
+		nil,
+		nil,
+	)
+
+	exit, ok := findEvent[*agent.LoopExitEvent](events)
+	if !ok {
+		t.Fatalf("expected loop exit event, got %#v", events)
+	}
+	if !errors.Is(exit.Err(), agent.ErrAgentLoopNoMessages) {
+		t.Fatalf("expected no messages error, got %v", exit.Err())
+	}
+}
+
 func TestRunAgentLoop_AbortsOnCompletionError(t *testing.T) {
 	errModelExploded := errors.New("model exploded")
 
 	model := &mockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []mockCompletion{
 			{err: errModelExploded},
 		},
@@ -126,7 +164,6 @@ func TestRunAgentLoop_ToolCallRoundTrip(t *testing.T) {
 
 	model := &mockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []mockCompletion{
 			{completion: &agent.Completion{
 				Done: false,
@@ -170,7 +207,6 @@ func TestRunAgentLoop_RecoversFromToolPanic(t *testing.T) {
 
 	model := &mockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []mockCompletion{
 			{completion: &agent.Completion{
 				Done: false,
@@ -220,7 +256,6 @@ func TestRunAgentLoop_ToolAgentMistake(t *testing.T) {
 
 	model := &mockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []mockCompletion{
 			{completion: &agent.Completion{
 				Done: false,
@@ -258,7 +293,6 @@ func TestRunAgentLoop_ToolAgentMistake(t *testing.T) {
 func TestRunAgentLoop_CompletionMistakesExceedLimit(t *testing.T) {
 	model := &mockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []mockCompletion{
 			{completion: &agent.Completion{Done: true, Content: "attempt"}},
 			{completion: &agent.Completion{Done: true, Content: "attempt"}},
@@ -299,7 +333,6 @@ func TestRunAgentLoop_CompletionMistakesExceedLimit(t *testing.T) {
 func TestRunAgentLoop_CompletionMistakeAddsCaution(t *testing.T) {
 	model := &mockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []mockCompletion{
 			{completion: &agent.Completion{Done: true, Content: "attempt"}},
 			{completion: &agent.Completion{Done: true}},
@@ -353,7 +386,6 @@ func TestRunAgentLoop_CompletionMistakeAddsCaution(t *testing.T) {
 func TestRunAgentLoop_CompactsOnOverflow(t *testing.T) {
 	model := &mockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []mockCompletion{
 			{err: agent.ErrContextOverflow},
 			{completion: &agent.Completion{Content: "compacted summary"}},
@@ -408,8 +440,7 @@ func TestRunAgentLoop_CompactsOnOverflow(t *testing.T) {
 
 func TestRunAgentLoop_CompactsOnThreshold(t *testing.T) {
 	model := &mockModel{
-		settings: agent.ModelSettings{},
-		ctxLimit: 100,
+		settings: agent.ModelSettings{agent.ContextLimitKey: int64(100)},
 		responses: []mockCompletion{
 			{completion: &agent.Completion{
 				Done:             false,
@@ -447,7 +478,6 @@ func TestRunAgentLoop_CompactsOnThreshold(t *testing.T) {
 func TestRunAgentLoop_CompactionFailureExits(t *testing.T) {
 	model := &mockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []mockCompletion{
 			{err: agent.ErrContextOverflow},
 			{err: context.DeadlineExceeded},
@@ -475,7 +505,6 @@ func TestRunAgentLoop_CompactionFailureExits(t *testing.T) {
 func TestRunAgentLoop_AppliesCompletionHook(t *testing.T) {
 	model := &mockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []mockCompletion{
 			{completion: &agent.Completion{Done: true, Content: "raw"}},
 		},
@@ -532,7 +561,6 @@ func TestRunAgentLoop_AppliesToolHooks(t *testing.T) {
 
 	model := &mockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []mockCompletion{
 			{completion: &agent.Completion{
 				Done: false,
@@ -571,7 +599,6 @@ func TestRunAgentLoop_CompletionHookErrorAborts(t *testing.T) {
 
 	model := &mockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []mockCompletion{
 			{completion: &agent.Completion{Done: true, Content: "raw"}},
 		},
@@ -606,7 +633,6 @@ func TestRunAgentLoop_ToolCallHookErrorIsReported(t *testing.T) {
 
 	model := &mockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []mockCompletion{
 			{completion: &agent.Completion{
 				Done: false,

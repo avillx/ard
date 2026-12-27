@@ -15,7 +15,6 @@ type mockCompletion struct {
 
 type mockModel struct {
 	settings  agent.ModelSettings
-	ctxLimit  int64
 	responses []mockCompletion
 	mu        sync.Mutex
 	idx       int
@@ -24,14 +23,6 @@ type mockModel struct {
 
 func (m *mockModel) Settings() agent.ModelSettings {
 	return m.settings
-}
-
-func (m *mockModel) ContextLimit() int64 {
-	return m.ctxLimit
-}
-
-func (m *mockModel) SupportedModalities() []agent.Modality {
-	return []agent.Modality{agent.TextModality}
 }
 
 func (m *mockModel) Complete(

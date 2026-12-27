@@ -28,8 +28,6 @@ func (stubModel) Settings() agent.ModelSettings { return nil }
 func (stubModel) Complete(context.Context, []agent.Tool, []agent.Message) (*agent.Completion, error) {
 	return &agent.Completion{Done: true}, nil
 }
-func (stubModel) ContextLimit() int64                   { return 0 }
-func (stubModel) SupportedModalities() []agent.Modality { return nil }
 
 type stubModelRegistry struct {
 	models map[string]struct{}
