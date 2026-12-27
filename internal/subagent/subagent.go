@@ -14,6 +14,8 @@ import (
 	"slices"
 )
 
+const ExtrasParentSessionIDKey = "parent_session"
+
 var (
 	// ErrProfileSpecified is returned when sub agent called with specefied session ID and profile ID.
 	ErrProfileSpecified = errors.New("session ID aleady present, no need to specify profile ID")
@@ -24,8 +26,14 @@ var (
 	// ErrSelfSessionAsSubAgent is returned when agent call sub agent with specfied current session where running now.
 	ErrSelfSessionAsSubAgent = errors.New("agent call self running session as sub agent session")
 
-	// ErrNoProfile is returned when in context kv stoage caller agent profile ID is not found.
-	ErrNoProfile = errors.New("no profile found in context. May be sub agent tool called not by agent")
+	// ErrSelfSessionAsSubAgent is returned when agent call sub agent with session created out of sub agent service.
+	ErrNotASubAgentSession = errors.New("specified session is not a sub agent session")
+
+	// ErrNotAllowedSubAgent is returned when agent call sub agent created not in this session.
+	ErrNotAllowedSession = errors.New("sub agent with this session is not allowed")
+
+	// ErrNoProfile is returned when in context kv stoage caller agent session ID is not found.
+	ErrNoParentSession = errors.New("no session ID found in context. May be sub agent called not by agent")
 )
 
 type todoService interface {
@@ -40,7 +48,7 @@ type profileStorage interface {
 
 type sessService interface {
 	Header(session.ID) (session.Header, error)
-	Create(profile.ID, string) (session.ID, error)
+	Create(profile.ID, map[string]any) (session.ID, error)
 }
 
 type Service struct {
@@ -79,6 +87,38 @@ func NewService(
 	}
 }
 
+func (s *Service) createSession(parentSessID session.ID, profileID profile.ID) (session.ID, error) {
+	extras := map[string]any{
+		chat.ExtrasExcludedToolsKey: s.subAgentBannedToolServers,
+		chat.ExtrasInstructionKey:   prompt.SubAgentGuidance(),
+		ExtrasParentSessionIDKey:    parentSessID,
+	}
+
+	return s.sessService.Create(profileID, extras)
+}
+
+func (s *Service) restoreSession(parentSessID, sessID session.ID) (session.Header, error) {
+	h, err := s.sessService.Header(sessID)
+	if err != nil {
+		return nil, err
+	}
+	parentSessIDStoredRaw, ok := h.Extras()[ExtrasParentSessionIDKey]
+	if !ok {
+		return nil, ErrNotASubAgentSession
+	}
+
+	parentSessIDStored, ok := parentSessIDStoredRaw.(string)
+	if !ok {
+		return nil, ErrNotAllowedSession
+	}
+
+	if parentSessID != session.ID(parentSessIDStored) {
+		return nil, ErrNotAllowedSession
+	}
+
+	return h, nil
+}
+
 func (s *Service) Call(
 	ctx context.Context,
 	sessID session.ID,
@@ -86,7 +126,12 @@ func (s *Service) Call(
 	request string,
 	todos []string,
 ) (string, error) {
-	if err := validateSessAndProfileIDs(ctx, sessID, profileID); err != nil {
+	parentSessID, ok := chat.SessionIDFromContext(ctx)
+	if !ok {
+		return "", ErrNoParentSession
+	}
+
+	if err := validateSessAndProfileIDs(parentSessID, sessID, profileID); err != nil {
 		return "", err
 	}
 
@@ -94,16 +139,16 @@ func (s *Service) Call(
 
 	// complete session or profile
 	if sessID == "" {
-		sessID, err = s.sessService.Create(profileID, prompt.SubAgentGuidance())
+		sessID, err = s.createSession(parentSessID, profileID)
 		if err != nil {
 			return "", err
 		}
 	} else {
-		h, err := s.sessService.Header(sessID)
+		restored, err := s.restoreSession(parentSessID, sessID)
 		if err != nil {
 			return "", err
 		}
-		profileID = h.ProfileID()
+		profileID = restored.ProfileID()
 	}
 
 	// add new todos if it has
@@ -146,7 +191,6 @@ func (s *Service) Call(
 			SessionID:             sessID,
 			UserMessage:           agent.NewUserMessage(request),
 			Logging:               false,
-			ExcludedToolServers:   s.subAgentBannedToolServers,
 			AdditionalToolServers: additionalToolServers,
 			Handler:               evHandler,
 		},
@@ -160,7 +204,7 @@ func (s *Service) Call(
 }
 
 func validateSessAndProfileIDs(
-	ctx context.Context,
+	currentSessID session.ID,
 	sessID session.ID,
 	profileID profile.ID,
 ) error {
@@ -170,11 +214,6 @@ func validateSessAndProfileIDs(
 
 	if sessID == "" && profileID == "" {
 		return ErrProfileOrSessIDRequired
-	}
-
-	currentSessID, ok := chat.SessionIDFromContext(ctx)
-	if !ok {
-		return ErrNoProfile
 	}
 
 	if sessID == currentSessID {

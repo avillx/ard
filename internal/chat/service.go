@@ -11,6 +11,17 @@ import (
 	"slices"
 )
 
+const (
+	// ExtrasExitErrorKey is used for save in session last loopExitError.
+	ExtrasExitErrorKey = "exit_err"
+
+	// ExtrasExcludedToolsKey is used to save array of string names of a excluded tool servers.
+	ExtrasExcludedToolsKey = "excluded_tools"
+
+	// ExtrasInstructionKey is used to save additional instraction for system prompt
+	ExtrasInstructionKey = "instruction"
+)
+
 type ActivityLogger interface {
 	Commit(session.ID, []agent.Message)
 }
@@ -19,7 +30,6 @@ type Request struct {
 	SessionID             session.ID
 	UserMessage           *agent.UserMessage
 	AdditionalToolServers []agent.ToolServer
-	ExcludedToolServers   []string
 	Logging               bool
 	Handler               EventHandler
 }
@@ -133,7 +143,7 @@ func (s *Service) buildChat(
 	// distill excluded tools
 	toolServerNames := []string{}
 	for _, ts := range p.ToolServers() {
-		if !slices.Contains(r.ExcludedToolServers, ts) {
+		if !slices.Contains(resolveExcludedTools(sess), ts) {
 			toolServerNames = append(toolServerNames, ts)
 		}
 	}
@@ -178,8 +188,6 @@ func (s *Service) Chat(
 	if err != nil {
 		return err
 	}
-
-	// rotate provided tools
 
 	if r.Logging {
 		s.activityLogger.Commit(c.Session().ID(), []agent.Message{r.UserMessage})
@@ -227,4 +235,26 @@ func distillErrToolNotExist(err error, logger *slog.Logger) error {
 		unExpectedErrs = append(unExpectedErrs, werr)
 	}
 	return errors.Join(unExpectedErrs...)
+}
+
+func resolveExcludedTools(sess session.Header) []string {
+	e := sess.Extras()
+	excludedToolsRaw, ok := e[ExtrasExcludedToolsKey]
+	if !ok {
+		return []string{}
+	}
+
+	excludedToolsAny, ok := excludedToolsRaw.([]any)
+	if !ok {
+		return []string{}
+	}
+
+	excludedTools := []string{}
+	for v := range slices.Values(excludedToolsAny) {
+		if s, ok := v.(string); ok {
+			excludedTools = append(excludedTools, s)
+		}
+	}
+
+	return excludedTools
 }

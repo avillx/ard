@@ -1,6 +1,7 @@
 package api
 
 import (
+	"ard/internal/chat"
 	"ard/internal/profile"
 	"ard/internal/session"
 	"errors"
@@ -63,7 +64,12 @@ func (h *sessionHandler) Create(_ http.ResponseWriter, r *http.Request) Response
 		return NewBadRequest(err.Error())
 	}
 
-	sessID, err := h.sessSvc.Create(requestDTO.ProfileID, requestDTO.Instruction)
+	extras := map[string]any{}
+	if requestDTO.Instruction != "" {
+		extras[chat.ExtrasInstructionKey] = requestDTO.Instruction
+	}
+
+	sessID, err := h.sessSvc.Create(requestDTO.ProfileID, extras)
 	if err != nil {
 		if errors.Is(err, profile.ErrProfileIsNotExist) {
 			return NewBadRequest(err.Error())

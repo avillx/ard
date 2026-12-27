@@ -8,7 +8,10 @@ import (
 	"ard/internal/session"
 	"context"
 	"log/slog"
+	"strings"
 )
+
+const ExtrasTaskAutonomusKey = "autonomus"
 
 var _ Executor = (*executor)(nil)
 
@@ -44,17 +47,22 @@ func (s *executor) Execute(ctx context.Context, t Config) {
 }
 
 func (s *executor) processRecipientTask(ctx context.Context, profileID profile.ID, request string) error {
-	// TODO: just a user message over session instruction
-	sessID, err := s.sessionSvc.Create(profileID, prompt.GetAutonomusGuidance())
+	extras := map[string]any{
+		ExtrasTaskAutonomusKey: true,
+	}
+
+	sessID, err := s.sessionSvc.Create(profileID, extras)
 	if err != nil {
 		return err
 	}
+
+	msg := strings.Join([]string{prompt.GetAutonomusGuidance(), request}, "\n\n")
 
 	return s.chatExecutor.Chat(
 		ctx,
 		chat.Request{
 			SessionID:             sessID,
-			UserMessage:           agent.NewUserMessage(request),
+			UserMessage:           agent.NewUserMessage(msg),
 			Logging:               true,
 			AdditionalToolServers: []agent.ToolServer{},
 			Handler:               &dropEventHandler{},

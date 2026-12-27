@@ -23,6 +23,8 @@ type SessionSaveSink interface {
 	Save(session.Session) error
 }
 
+var _ EventHandler = (*ChatEventHandler)(nil)
+
 type ChatEventHandler struct { //nolint: revive // EventHandler is interface, so this is chat impl of EventHandler
 	profileID      profile.ID
 	sess           session.Session
@@ -54,6 +56,8 @@ func (h *ChatEventHandler) HandleLoopExitEvent(ctx context.Context, ev *agent.Lo
 	switch err := ev.Err(); {
 	case err == nil:
 		h.logger.InfoContext(ctx, "loop exit")
+		extras := h.sess.Extras()
+		delete(extras, ExtrasExitErrorKey)
 
 	case errors.Is(err, context.Canceled):
 		h.sess.AddMessages(agent.NewUserMessage(prompt.InterruptionExplanation()))
@@ -61,6 +65,8 @@ func (h *ChatEventHandler) HandleLoopExitEvent(ctx context.Context, ev *agent.Lo
 
 	default:
 		h.logger.ErrorContext(ctx, "loop exit with error", "error", err)
+		extras := h.sess.Extras()
+		extras[ExtrasExitErrorKey] = err.Error()
 	}
 
 	if err := h.sessSink.Save(h.sess); err != nil {
@@ -85,17 +91,13 @@ func (h *ChatEventHandler) HandleToolCallErrEvent(ctx context.Context, ev *agent
 }
 
 func (h *ChatEventHandler) HandleToolResultEvent(ctx context.Context, ev *agent.ToolResultEvent) error {
-	h.logger.InfoContext(ctx, "tool result recivied",
-		"tool", ev.Call().ToolName,
-	)
+	h.logger.InfoContext(ctx, "tool result recivied", "tool", ev.Call().ToolName)
 	h.sess.AddMessages(agent.NewToolResultMessage(ev.Result()))
 	return nil
 }
 
 func (h *ChatEventHandler) HandleCompletionMistakeEvent(ctx context.Context, ev *agent.CompletionMistakeEvent) error {
-	h.logger.InfoContext(ctx, "compltion mistake",
-		"error", ev.Err(),
-	)
+	h.logger.InfoContext(ctx, "compltion mistake", "error", ev.Err())
 	return nil
 }
 

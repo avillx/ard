@@ -44,7 +44,7 @@ func NewService(
 	return svc
 }
 
-func (s *Service) Create(profileID profile.ID, instruction string) (ID, error) {
+func (s *Service) Create(profileID profile.ID, extras map[string]any) (ID, error) {
 	ok, err := s.profileExistChecker.IsExist(profileID)
 	if err != nil {
 		return "", err
@@ -53,15 +53,7 @@ func (s *Service) Create(profileID profile.ID, instruction string) (ID, error) {
 		return "", profile.ErrProfileIsNotExist
 	}
 
-	newSessionID := ID(s.uuid.New())
-	newSession := NewSession(newSessionID, profileID)
-
-	if instruction != "" {
-		newExtras := map[string]any{
-			"instruction": instruction,
-		}
-		newSession.SetExtras(newExtras)
-	}
+	newSession := NewSession(ID(s.uuid.New()), profileID, extras)
 
 	if err := s.repo.Save(newSession); err != nil {
 		return "", err

@@ -152,10 +152,6 @@ type ToolInstructer interface {
 	Instruction() string
 }
 
-// type PerAgentToolInstructer interface {
-// 	AgentInstruction(agent.Agent) string
-// }
-
 type ToolAwarePart struct {
 	toolServers []agent.ToolServer
 }
@@ -176,9 +172,6 @@ func (i *ToolAwarePart) Part(_ context.Context) (string, error) {
 		if instructedTool, ok := t.(ToolInstructer); ok {
 			instructions = append(instructions, instructedTool.Instruction())
 		}
-		// if agentInstructedTool, ok := t.(PerAgentToolInstructer); ok {
-		// 	instructions = append(instructions, agentInstructedTool.AgentInstruction(i.agt))
-		// }
 	}
 
 	return strings.Join(instructions, "\n\n"), nil
@@ -197,7 +190,7 @@ func (i *SessionPart) Part(_ context.Context) (string, error) {
 		return "", nil
 	}
 
-	instruction, ok := extras["instruction"]
+	instruction, ok := extras[ExtrasInstructionKey]
 	if !ok {
 		return "", nil
 	}

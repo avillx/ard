@@ -110,6 +110,9 @@ func NewHeader(
 	profileID profile.ID,
 	extras map[string]any,
 ) *sessionHeader {
+	if extras == nil {
+		extras = map[string]any{}
+	}
 	return &sessionHeader{
 		id:           id,
 		inputTokens:  inputTokens,
@@ -178,9 +181,9 @@ type session struct {
 	messages []agent.Message
 }
 
-func NewSession(id ID, profileID profile.ID) *session {
+func NewSession(id ID, profileID profile.ID, extras map[string]any) *session {
 	return &session{
-		sessionHeader: NewHeader(id, 0, 0, time.Now(), time.Now(), profileID, map[string]any{}),
+		sessionHeader: NewHeader(id, 0, 0, time.Now(), time.Now(), profileID, extras),
 		messages:      []agent.Message{},
 	}
 }
