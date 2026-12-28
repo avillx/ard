@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"reflect"
 	"sync"
+	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
 )
@@ -90,4 +91,23 @@ func (t *typedTool[T]) Call(ctx context.Context, rawArgs agent.ToolArguments) ([
 	}
 
 	return t.CallWith(ctx, args)
+}
+
+var _ agent.ToolWithSelfAwareTimeout = (*typedToolWithTimeout[any])(nil)
+
+type typedToolWithTimeout[T any] struct {
+	*typedTool[T]
+
+	timeout time.Duration
+}
+
+func NewTypedToolWithTimeout[T any](t rawTool[T], timeout time.Duration, logger *slog.Logger) *typedToolWithTimeout[T] {
+	return &typedToolWithTimeout[T]{
+		typedTool: NewTypedTool(t, logger),
+		timeout:   timeout,
+	}
+}
+
+func (t *typedToolWithTimeout[T]) TimeOut() time.Duration {
+	return t.timeout
 }

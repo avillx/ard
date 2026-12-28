@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -16,8 +17,14 @@ import (
 
 var lineBreaker = []byte("\n") //nolint: gochecknoglobals // slice of bytes can't be const so it variable
 
+var _ rawTool[FindToolArgs] = (*FindTool)(nil)
+
 type FindTool struct {
 	storage *files.Storage
+}
+
+func NewFindTool(storage *files.Storage, logger *slog.Logger) *typedTool[FindToolArgs] {
+	return NewTypedTool(&FindTool{storage: storage}, logger)
 }
 
 func (t *FindTool) Name() agent.ToolName { return "find" }
@@ -26,33 +33,12 @@ func (t *FindTool) Description() string {
 	return "glob-like path search; When regex specified returns matched file content (grep-like behaviour)"
 }
 
-func (t *FindTool) Schema() map[string]any {
-	return map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"glob": map[string]any{
-				"type":        "string",
-				"description": "Glob pattern e.g. **/**.md",
-			},
-			"regex": map[string]any{
-				"type": "string",
-				"description": `Go-compitable regular expression,
-				serve to find content in files; Adds matched file entry to results`,
-			},
-		},
-		"required": []string{"glob"},
-	}
+type FindToolArgs struct {
+	Glob  string  `json:"glob"            jsonschema:"Glob pattern e.g. **/**.md"`
+	Regex *string `json:"regex,omitempty" jsonschema:"Go-compitable regular expression, serve to find content in files; Adds matched file entry to results"`
 }
 
-func (t *FindTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := UnwrapArgs[struct {
-		Glob  string  `json:"glob"`
-		Regex *string `json:"regex"`
-	}](rawArgs)
-	if err != nil {
-		return nil, err
-	}
-
+func (t *FindTool) CallWith(_ context.Context, args FindToolArgs) ([]agent.ContentPart, error) {
 	globResult, err := t.glob(args.Glob)
 	if err != nil {
 		// may be return anything?

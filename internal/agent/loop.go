@@ -342,13 +342,19 @@ func applyPostToolCallHooks(
 	return postToolCall.ToolResult, nil
 }
 
+// ToolWithSelfAwareTimeout is a tool that declares its own call timeout.
+// A non-positive duration means the runtime default timeout is used.
+type ToolWithSelfAwareTimeout interface{ TimeOut() time.Duration }
+
 func resolveContextWithToolAwareTimeout(
 	ctx context.Context,
 	tool Tool,
 ) (context.Context, context.CancelFunc) {
 	timeout := defaultToolCallTimeout
-	if customTO, ok := tool.(interface{ TimeOut() time.Duration }); ok {
-		timeout = customTO.TimeOut()
+	if customTO, ok := tool.(ToolWithSelfAwareTimeout); ok {
+		if to := customTO.TimeOut(); to > 0 {
+			timeout = to
+		}
 	}
 	return context.WithTimeout(ctx, timeout)
 }

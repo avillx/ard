@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
@@ -19,8 +20,14 @@ const (
 	bytesPerMegabyte        = bytesPerKilobyte * 1024
 )
 
+var _ rawTool[ReadToolArgs] = (*ReadTool)(nil)
+
 type ReadTool struct {
 	storage *files.Storage
+}
+
+func NewReadTool(storage *files.Storage, logger *slog.Logger) *typedTool[ReadToolArgs] {
+	return NewTypedTool(&ReadTool{storage: storage}, logger)
 }
 
 func (t *ReadTool) Name() agent.ToolName { return "read" }
@@ -30,37 +37,13 @@ func (t *ReadTool) Description() string {
 limited to a line range, reads dir structure in 2 levels depth`
 }
 
-func (t *ReadTool) Schema() map[string]any {
-	return map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"path": map[string]any{
-				"type":        "string",
-				"description": "Path to file or directory, e.g. `shared` 'shared/project-x/README.md', 'shared/img.png'",
-			},
-			"start_line": map[string]any{
-				"type":        "number",
-				"description": "First line of text file to read (default: 1)",
-			},
-			"end_line": map[string]any{
-				"type":        "number",
-				"description": "Last line of text file to read (default: end of file)",
-			},
-		},
-		"required": []string{"path"},
-	}
+type ReadToolArgs struct {
+	Path      string `json:"path"                 jsonschema:"Path to file or directory, e.g. 'shared' 'shared/project-x/README.md', 'shared/img.png'"`
+	StartLine *int   `json:"start_line,omitempty" jsonschema:"First line of text file to read (default: 1)"`
+	EndLine   *int   `json:"end_line,omitempty"   jsonschema:"Last line of text file to read (default: end of file)"`
 }
 
-func (t *ReadTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := UnwrapArgs[struct {
-		Path      string `json:"path"`
-		StartLine *int   `json:"start_line,omitempty"`
-		EndLine   *int   `json:"end_line,omitempty"`
-	}](rawArgs)
-	if err != nil {
-		return nil, err
-	}
-
+func (t *ReadTool) CallWith(_ context.Context, args ReadToolArgs) ([]agent.ContentPart, error) {
 	// read directory
 	info, err := t.storage.Root().Stat(args.Path)
 	if err != nil {

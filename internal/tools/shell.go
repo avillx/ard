@@ -7,17 +7,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
-	"path/filepath"
 	rt "runtime"
 	"strings"
 	"time"
 )
 
-const defaultTimeout = 30 * time.Second
-
 const (
+	defaultShellTimeout = 30 * time.Second
+
 	ShellToolServerName = "shell"
 
 	// edge timeout of the shell tool, set in runtime.
@@ -26,6 +26,8 @@ const (
 	processGroupKillGracePeriod = 3 * time.Second
 	// how long to wait for a spawned orphan to be reaped.
 	orphanReapGracePeriod = 2 * time.Second
+	// waitDelayAfterShellExit for a cmd.WaitDelay on command execution.
+	waitDelayAfterShellExit = 5 * time.Second
 )
 
 type SecretsSource interface {
@@ -43,6 +45,7 @@ func NewShellToolServer(
 	secretsSource SecretsSource,
 	shell string,
 	shellAttributes []string,
+	logger *slog.Logger,
 ) *ShellToolServer {
 	if shell == "" {
 		shell = defaultShell
@@ -53,15 +56,19 @@ func NewShellToolServer(
 	}
 
 	return &ShellToolServer{
-		instruction: renderInstruction(rt.GOOS, shell),
 		BuildInToolServer: NewBuildInToolServer(
-			&ShellTool{
-				secretsSource:   secretsSource,
-				cwd:             cwd,
-				shell:           shell,
-				shellAttributes: shellAttributes,
-			},
+			NewTypedToolWithTimeout(
+				&ShellTool{
+					secretsSource:   secretsSource,
+					cwd:             cwd,
+					shell:           shell,
+					shellAttributes: shellAttributes,
+				},
+				shellToolTimeout,
+				logger,
+			),
 		),
+		instruction: renderInstruction(rt.GOOS, shell),
 	}
 }
 
@@ -82,7 +89,7 @@ func renderInstruction(os, shell string) string {
 - For file operations use specialized tools (read,write,edit,find,move), not a shell`
 }
 
-var _ agent.Tool = (*ShellTool)(nil)
+var _ rawTool[ShellToolArgs] = (*ShellTool)(nil)
 
 type ShellTool struct {
 	secretsSource   SecretsSource
@@ -95,48 +102,17 @@ func (t *ShellTool) Name() agent.ToolName {
 	return "shell"
 }
 
-// TimeOut this is edge timeout, sets in runtime.
-func (t *ShellTool) TimeOut() time.Duration {
-	return shellToolTimeout
-}
-
 func (t *ShellTool) Description() string {
-	return "access to shell"
+	return "Executes a shell one-liner command and returns the output"
 }
 
-func (t *ShellTool) Schema() map[string]any {
-	return map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"command": map[string]any{
-				"type":        "string",
-				"description": "Full shell command for execution",
-			},
-			"cwd": map[string]any{
-				"type":        "string",
-				"description": "Working directory (default your cwd)",
-			},
-			"timeout": map[string]any{
-				"type":        "number",
-				"description": "Timeout in seconds",
-			},
-		},
-		"required": []string{"command"},
-	}
+type ShellToolArgs struct {
+	Command string `json:"command"           jsonschema:"Shell command to execute. Runs in specified cwd"`
+	Cwd     string `json:"cwd"               jsonschema:"Absolute path of the directory to run the command in"`
+	Timeout int    `json:"timeout,omitempty" jsonschema:"Timeout in seconds"`
 }
 
-const waitDelayAfterShellExit = 5 * time.Second
-
-func (t *ShellTool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := UnwrapArgs[struct {
-		Command string `json:"command"`
-		Timeout int    `json:"timeout,omitempty"`
-		Cwd     string `json:"cwd,omitempty"`
-	}](rawArgs)
-	if err != nil {
-		return nil, err
-	}
-
+func (t *ShellTool) CallWith(ctx context.Context, args ShellToolArgs) ([]agent.ContentPart, error) {
 	// envirement variables for agent shell calls
 	secrets := []string{}
 	for k, v := range t.secretsSource.All() {
@@ -152,11 +128,7 @@ func (t *ShellTool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]ag
 		t.shell,
 		append(t.shellAttributes, args.Command)...)
 
-	cwd, err := resolveCWD(t.cwd, args.Cwd)
-	if err != nil {
-		return nil, err
-	}
-	cmd.Dir = cwd
+	cmd.Dir = args.Cwd
 	cmd.Env = envs
 	cmd.SysProcAttr = platformSpecificSysProcAttr()
 	cmd.WaitDelay = waitDelayAfterShellExit
@@ -177,14 +149,13 @@ func (t *ShellTool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]ag
 		return Result(fmt.Sprintf("Error creating process group: %s", err)), err
 	}
 
-	//
 	done := make(chan error, 1)
 	go func() {
 		done <- cmd.Wait()
 	}()
 
 	// timeout
-	to := defaultTimeout
+	to := defaultShellTimeout
 	if args.Timeout > 0 {
 		to = time.Duration(args.Timeout) * time.Second
 	}
@@ -209,24 +180,6 @@ func (t *ShellTool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]ag
 
 	formattedOutput := formatCommandOutput(ctx, cmdErr, output.String(), to)
 	return Result(formattedOutput), nil
-}
-
-func resolveCWD(defaultCWD, providedCWD string) (string, error) {
-	// by default is system defined cwd plus provided cwd even if is empty
-	cwd := filepath.Join(defaultCWD, providedCWD)
-
-	// if args cwd is absolute path then it becomes cwd
-	if providedCWD != "" && filepath.IsAbs(providedCWD) {
-		cwd = providedCWD
-	}
-
-	// it use system wide os for keep agent capable
-	// act out of it folder
-	if _, err := os.Stat(cwd); err != nil {
-		return "", agent.NewAgentMistakeErrorf("cwd %q: %v", cwd, err)
-	}
-
-	return cwd, nil
 }
 
 // helpers.

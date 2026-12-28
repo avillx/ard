@@ -5,10 +5,17 @@ import (
 	"ard/internal/files"
 	"context"
 	"fmt"
+	"log/slog"
 )
+
+var _ rawTool[MoveToolArgs] = (*MoveTool)(nil)
 
 type MoveTool struct {
 	storage *files.Storage
+}
+
+func NewMoveTool(storage *files.Storage, logger *slog.Logger) *typedTool[MoveToolArgs] {
+	return NewTypedTool(&MoveTool{storage: storage}, logger)
 }
 
 func (t *MoveTool) Name() agent.ToolName { return "move" }
@@ -16,32 +23,12 @@ func (t *MoveTool) Description() string {
 	return "Move or rename a file or directory from src to dst"
 }
 
-func (t *MoveTool) Schema() map[string]any {
-	return map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"src": map[string]any{
-				"type":        "string",
-				"description": "Source path e.g. 'shared/project-x' or 'shared/project-x/README.md'",
-			},
-			"dst": map[string]any{
-				"type":        "string",
-				"description": "Destination path 'shared/other-project' or 'shared/other-project/README.md'",
-			},
-		},
-		"required": []string{"src", "dst"},
-	}
+type MoveToolArgs struct {
+	Src string `json:"src" jsonschema:"Source path e.g. 'shared/project-x' or 'shared/project-x/README.md'"`
+	Dst string `json:"dst" jsonschema:"Destination path 'shared/other-project' or 'shared/other-project/README.md'"`
 }
 
-func (t *MoveTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := UnwrapArgs[struct {
-		Src string `json:"src"`
-		Dst string `json:"dst"`
-	}](rawArgs)
-	if err != nil {
-		return nil, err
-	}
-
+func (t *MoveTool) CallWith(_ context.Context, args MoveToolArgs) ([]agent.ContentPart, error) {
 	if err := t.storage.Root().Rename(args.Src, args.Dst); err != nil {
 		return nil, mapErrs(err)
 	}

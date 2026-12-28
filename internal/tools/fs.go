@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"errors"
 	"io/fs"
+	"log/slog"
 )
 
 const (
@@ -18,13 +19,13 @@ type FileSystemToolServer struct {
 	*BuildInToolServer
 }
 
-func NewFileSystemToolServer(storage *files.Storage) *FileSystemToolServer {
+func NewFileSystemToolServer(storage *files.Storage, logger *slog.Logger) *FileSystemToolServer {
 	return &FileSystemToolServer{
 		BuildInToolServer: NewBuildInToolServer(
-			&ReadTool{storage: storage},
-			&FindTool{storage: storage},
-			&EditTool{storage: storage},
-			&MoveTool{storage: storage},
+			NewReadTool(storage, logger),
+			NewFindTool(storage, logger),
+			NewEditTool(storage, logger),
+			NewMoveTool(storage, logger),
 			&WriteTool{storage: storage},
 		),
 	}
@@ -34,10 +35,10 @@ func NewFileSystemToolServer(storage *files.Storage) *FileSystemToolServer {
 // The reason of existence this tool server is the smarter models rely on
 // a shell more than on a atomic toolbetter to give them shell + edit tool
 // over full fs access, in any case they just use shell.
-func NewFileEditToolServer(storage *files.Storage) *FileSystemToolServer {
+func NewFileEditToolServer(storage *files.Storage, logger *slog.Logger) *FileSystemToolServer {
 	return &FileSystemToolServer{
 		BuildInToolServer: NewBuildInToolServer(
-			&EditTool{storage: storage},
+			NewEditTool(storage, logger),
 		),
 	}
 }

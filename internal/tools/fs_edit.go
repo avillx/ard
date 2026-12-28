@@ -16,7 +16,7 @@ type EditTool struct {
 	storage *files.Storage
 }
 
-func NewEditTool2(storage *files.Storage, logger *slog.Logger) *typedTool[EditToolArgs] {
+func NewEditTool(storage *files.Storage, logger *slog.Logger) *typedTool[EditToolArgs] {
 	return NewTypedTool(&EditTool{storage: storage}, logger)
 }
 

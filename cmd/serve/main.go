@@ -94,19 +94,19 @@ func Run(ctx context.Context, envs []string) error {
 	taskConfigFile := files.NewTaskConfigFile(fileStorage)
 	taskSvc := task.NewService(taskConfigFile, executor,
 		cron.NewCron, profileSvc, profileSvc, logger)
-	fsToolSrv := tools.NewFileSystemToolServer(fileStorage)
-	todoToolServer := tools.NewTodoToolServer(todoSvc)
+	fsToolSrv := tools.NewFileSystemToolServer(fileStorage, logger)
+	todoToolServer := tools.NewTodoToolServer(todoSvc, logger)
 	subAgentSvc := subagent.NewService(chatDispatcher, sessSvc, todoToolServer,
 		todoSvc, profileSvc, []string{tools.SubAgentToolServerName},
 		tools.TODOToolServerName, logger)
 	callAgentTS := tools.NewSubAgentToolServer(subAgentSvc, profileSvc, logger)
 	shellTS := tools.NewShellToolServer(cfg.Datapath.Value,
-		secretSvc, cfg.AgentShell.Value, cfg.AgentShellAttributes.Value)
+		secretSvc, cfg.AgentShell.Value, cfg.AgentShellAttributes.Value, logger)
 	tools.MustConnect(toolSvc, tools.FileSystemToolServerName, fsToolSrv)
 	tools.MustConnect(toolSvc, tools.TODOToolServerName, todoToolServer)
 	tools.MustConnect(toolSvc, tools.SubAgentToolServerName, callAgentTS)
 	tools.MustConnect(toolSvc, tools.ShellToolServerName, shellTS)
-	tools.MustConnect(toolSvc, tools.EditToolServerName, tools.NewFileEditToolServer(fileStorage))
+	tools.MustConnect(toolSvc, tools.EditToolServerName, tools.NewFileEditToolServer(fileStorage, logger))
 	tmpSent := files.NewSentinel(cfg.Datapath.Value, logger,
 		files.WithSentinelWatch(files.TMPDir, tmpFiles.ReloadMe()))
 	cfgsDirPath := filepath.Join(cfg.Datapath.Value, files.ConfigDir)
