@@ -1,0 +1,68 @@
+# for dev dependencies only
+[project]
+name = "ard-skills"
+version = "1.0.0"
+dependencies = []
+requires-python = ">=3.13"
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.17.5",
+    "ty>=1.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+output-format = "concise"
+
+[tool.ruff.format]
+docstring-code-format = true
+docstring-code-line-length = 88
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+  "EXE002",  # shebang check
+  "D100",    # pydocstyle - missing docstring in public module
+  "D101",    # pydocstyle - missing docstring in public class
+  "D102",    # pydocstyle - missing docstring in public method
+  "D103",    # pydocstyle - missing docstring in public function
+  "D104",    # pydocstyle - missing docstring in public package
+  "D105",    # pydocstyle - missing docstring in magic method
+  "D106",    # pydocstyle - missing docstring in public nested class
+  "D107",    # pydocstyle - missing docstring in __init__
+  "D202",    # pydocstyle - no blank lines allowed after function docstring
+  "D205",    # pydocstyle - 1 blank line required between summary line and description
+  "D415",    # pydocstyle - first line should end with a period, question mark, or exclamation point
+  "RUF012",  # Ruff-specific rule - annotated with classvar
+  "CPY001",  # ruff - copyright notice at the top of the file
+  "PLW1641", # Object does not implement `__hash__` method
+  "SIM103",  # 'Return the condition directly': This is a bit overzealous
+  "UP007",   # Use `X | Y` for type annotations
+  "RET504",  # Unnecessary assignment before `return` statement
+  "INP001",  # Checks for packages that are missing an __init__.py file.
+  "EM101",   # Checks for the use of f-strings in exception constructors.
+  "EM102",   # Checks for the use of f-strings in exception constructors.
+  "TRY400",  # Checks for uses of logging.error instead of logging.exception when logging an exception.
+  "TRY003",  # Checks for long exception messages that are not defined in the exception class itself.
+  "COM812",  # Checks for the absence of trailing commas.
+]
+
+[tool.ty.environment]
+python-version = "3.13"
+root = ["."]
+
+[tool.ty.src]
+include = ["sources"]
+
+[tool.ty.terminal]
+output-format = "concise"
