@@ -4,6 +4,7 @@ import (
 	"ard/internal/agent"
 	"errors"
 	"fmt"
+	"maps"
 	"sync"
 )
 
@@ -27,7 +28,7 @@ func (s *Service) AllToolServers() map[string]agent.ToolServer {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	return s.servers
+	return maps.Clone(s.servers)
 }
 
 func (s *Service) ToolServers(names ...string) ([]agent.ToolServer, error) {

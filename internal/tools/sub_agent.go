@@ -33,14 +33,14 @@ type SubAgentToolServer struct {
 }
 
 func NewSubAgentToolServer(
-	s *subagent.Service,
+	s SubAgentCaller,
 	profilesOrigin profile.Origin,
 	logger *slog.Logger,
 ) *SubAgentToolServer {
 	toolLogger := logger.WithGroup("sub_agent_tool")
 
 	subAgentTool := &SubAgentTool{
-		subagentSvc:     s,
+		subAgentCaller:  s,
 		allowedProfiles: []string{},
 	}
 
@@ -98,8 +98,12 @@ Todo is optional; Set it only when point is required and agent must do it.
 
 var _ rawTool[SubAgentToolArgs] = (*SubAgentTool)(nil)
 
+type SubAgentCaller interface {
+	Call(context.Context, session.ID, profile.ID, string, []string) (string, error)
+}
+
 type SubAgentTool struct {
-	subagentSvc     *subagent.Service
+	subAgentCaller  SubAgentCaller
 	allowedProfiles []string
 
 	mu sync.Mutex
@@ -158,7 +162,7 @@ type SubAgentToolArgs struct {
 }
 
 func (t *SubAgentTool) CallWith(ctx context.Context, args SubAgentToolArgs) ([]agent.ContentPart, error) {
-	res, err := t.subagentSvc.Call(ctx, args.SessionID, args.ProfileID, args.Request, args.Todos)
+	res, err := t.subAgentCaller.Call(ctx, args.SessionID, args.ProfileID, args.Request, args.Todos)
 	if err != nil {
 		switch {
 		// profile or session is required, Recive nothing.

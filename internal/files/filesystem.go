@@ -230,7 +230,7 @@ type fileSignature struct {
 	Mode       fs.FileMode
 }
 
-func newFileSingature(p, c string, m fs.FileMode) fileSignature { //nolint: unparam // for explicit is required
+func newFileSingature(p, c string, m fs.FileMode) fileSignature {
 	return fileSignature{
 		Path:       p,
 		DocComment: c,
