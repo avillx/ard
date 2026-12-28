@@ -58,10 +58,7 @@ def check_name(frontmatter: dict[str, object]) -> ValidationResult | None:
     if not SKILL_NAME_PATTERN.fullmatch(name):
         return (
             False,
-            (
-                f"Name '{name}' should be hyphen-case "
-                "(lowercase letters, digits, and hyphens only)"
-            ),
+            (f"Name '{name}' should be hyphen-case (lowercase letters, digits, and hyphens only)"),
         )
     if name.startswith("-") or name.endswith("-") or "--" in name:
         return (
