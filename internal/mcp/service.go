@@ -18,17 +18,20 @@ type ConfigRepo interface {
 }
 
 // how long a single MCP server is given to establish a connection.
-const serverConnectTimeout = 10 * time.Minute
+const (
+	serverConnectTimeout = 10 * time.Minute
+	initChanCopacity     = 8
+)
 
 type Service struct {
-	toolRegestry  agent.ToolRegistry
-	configRepo    ConfigRepo
-	logger        *slog.Logger
-	serverFactory func(context.Context, ServerID, ServerGatewayConfig, FileSink) (Server, error)
-	fileSink      FileSink
+	toolRegestry agent.ToolRegistry
+	configRepo   ConfigRepo
+	logger       *slog.Logger
+	fileSink     FileSink
 
-	servers map[ServerID]Server
-	mu      sync.RWMutex
+	initServerCh chan func(context.Context)
+	servers      map[ServerID]Server
+	mu           sync.RWMutex
 }
 
 func NewService(
@@ -38,12 +41,12 @@ func NewService(
 	logger *slog.Logger,
 ) *Service {
 	return &Service{
-		toolRegestry:  toolRegestry,
-		configRepo:    repo,
-		logger:        logger.WithGroup("mcp"),
-		serverFactory: NewServer,
-		servers:       make(map[ServerID]Server),
-		fileSink:      fileSink,
+		toolRegestry: toolRegestry,
+		configRepo:   repo,
+		logger:       logger.WithGroup("mcp"),
+		servers:      make(map[ServerID]Server),
+		initServerCh: make(chan func(context.Context), initChanCopacity),
+		fileSink:     fileSink,
 	}
 }
 
@@ -57,8 +60,15 @@ func (s *Service) Run(ctx context.Context) error {
 		s.connectServers(ctx, cfgs)
 	}
 
-	<-ctx.Done()
-	return nil
+	for {
+		select {
+		// run server.Run with root app context
+		case initSrv := <-s.initServerCh:
+			go initSrv(ctx)
+		case <-ctx.Done():
+			return nil
+		}
+	}
 }
 
 func (s *Service) List() []Server {
@@ -113,9 +123,6 @@ func (s *Service) Reload(ctx context.Context) error {
 }
 
 func (s *Service) connectServers(ctx context.Context, cfgs map[ServerID]ServerGatewayConfig) {
-	ctx, cancel := context.WithTimeout(ctx, serverConnectTimeout)
-	defer cancel()
-
 	var wg sync.WaitGroup
 
 	for id, cfg := range cfgs {
@@ -130,33 +137,53 @@ func (s *Service) connectServers(ctx context.Context, cfgs map[ServerID]ServerGa
 }
 
 func (s *Service) connectServer(ctx context.Context, id ServerID, cfg ServerGatewayConfig) error {
-	srv, err := s.serverFactory(ctx, id, cfg, s.fileSink)
-	if err != nil {
-		return fmt.Errorf("mcp: server initialization: %w", err)
+	if err := cfg.Validate(ctx); err != nil {
+		return err
 	}
+
+	srv := NewServer(id, cfg, s.fileSink)
+
+	initResultCh := make(chan error)
+
+	s.initServerCh <- func(runCtx context.Context) {
+		if err := srv.Run(runCtx, initResultCh); err != nil {
+			s.logger.ErrorContext(runCtx, "run error", "server", srv.ID(), "error", err)
+		}
+
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		allToolServers := s.toolRegestry.AllToolServers()
+		if actual, ok := allToolServers[string(srv.ID())]; ok && srv == actual {
+			s.toolRegestry.Disconnect(string(srv.ID()))
+		}
+	}
+
+	var err error
+	select {
+	case initErr := <-initResultCh:
+		err = initErr
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+
+	if err != nil {
+		return err
+	}
+
+	s.toolRegestry.Disconnect(string(srv.ID()))
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if previous, ok := s.servers[srv.ID()]; ok {
+		previous.Shutdown()
+	}
+	s.servers[srv.ID()] = srv
 
 	// connect to tool service
 	if err := s.toolRegestry.Connect(string(srv.ID()), srv); err != nil {
+		srv.Shutdown()
 		return fmt.Errorf("mcp: register tools: %w", err)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	s.servers[srv.ID()] = srv
-
-	go func() { //nolint:gosec // this a mcp sever runtime context do not use connectionb context
-		ctx := context.Background()
-		logger := s.logger.With("server", srv.ID())
-		// this stuff use separated context cause it works in separated goroutine
-		if err := srv.Run(ctx); err != nil {
-			logger.ErrorContext(ctx, "bad connection", "error", err)
-			srv.setErr(err)
-		}
-
-		s.toolRegestry.Disconnect(string(srv.ID()))
-
-		logger.InfoContext(ctx, "disconnected")
-	}()
 
 	s.logger.InfoContext(ctx, "connected", "server", srv.ID())
 

@@ -3,231 +3,166 @@ package mcp
 import (
 	"ard/internal/agent"
 	"context"
-	"errors"
 	"fmt"
-	"maps"
-	"slices"
 	"sync"
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const healthInterval = 30 * time.Second
+const HealthCheckInterval = 30 * time.Second
 
 type ServerID string
 
-var (
-	ErrEmptyConfig                  = errors.New("config is empty. At least one gateway must be specified")
-	ErrTwoGateways                  = errors.New("expected only one gateway, specified both")
-	ErrHTTPGatewayRequreURL         = errors.New("http_gateway requre url")
-	ErrCommandGatewayRequireCommand = errors.New("command_gateway requre command")
-
-	_ agent.ToolServer = Server(nil)
-)
-
-type ServerGatewayConfig struct {
-	HTTPGateway    *HTTPGatewayConfig    `json:"http_gateway,omitempty"`
-	CommandGateway *CommandGatewayConfig `json:"command_gateway,omitempty"`
-}
-
-func (c ServerGatewayConfig) Validate(_ context.Context) error {
-	if c.CommandGateway == nil && c.HTTPGateway == nil {
-		return ErrEmptyConfig
-	}
-
-	if c.CommandGateway != nil && c.HTTPGateway != nil {
-		return ErrTwoGateways
-	}
-
-	if c.HTTPGateway != nil && c.HTTPGateway.URL == "" {
-		return ErrHTTPGatewayRequreURL
-	}
-
-	if c.CommandGateway != nil && c.CommandGateway.Command == "" {
-		return ErrCommandGatewayRequireCommand
-	}
-
-	return nil
-}
-
-func (c ServerGatewayConfig) Equals(other ServerGatewayConfig) bool {
-	return c.HTTPGateway.Equals(other.HTTPGateway) &&
-		c.CommandGateway.Equals(other.CommandGateway)
-}
-
-type HTTPGatewayConfig struct {
-	URL   string `json:"url"`
-	Token string `json:"token,omitempty"`
-}
-
-func (h *HTTPGatewayConfig) Equals(other *HTTPGatewayConfig) bool {
-	if h == nil || other == nil {
-		return h == other
-	}
-	return h.URL == other.URL && h.Token == other.Token
-}
-
-type CommandGatewayConfig struct {
-	Command string            `json:"command"`
-	Args    []string          `json:"args,omitempty"`
-	Env     map[string]string `json:"env,omitempty"`
-}
-
-func (c *CommandGatewayConfig) Equals(other *CommandGatewayConfig) bool {
-	if c == nil || other == nil {
-		return c == other
-	}
-	return c.Command == other.Command &&
-		slices.Equal(c.Args, other.Args) &&
-		maps.Equal(c.Env, other.Env)
-}
-
-type gateway interface {
-	Type() string
-	createSession(context.Context) (*mcpsdk.ClientSession, error)
-}
+var _ agent.ToolServer = Server(nil)
 
 type Server interface {
 	ID() ServerID
-	Gateway() gateway
 	Config() ServerGatewayConfig
-	Run(ctx context.Context) error
+	Run(context.Context, chan error) error
 	Shutdown()
-	Err() error
-	setErr(err error)
 	agent.ToolServer
 }
 
-type mcpServerInstructed struct {
-	*mcpServer
-
-	instruction string
-}
-
-func (t *mcpServerInstructed) Instruction() string {
-	return fmt.Sprintf("## %s\n%s", t.id, t.instruction)
-}
+var _ Server = (*mcpServer)(nil)
 
 type mcpServer struct {
-	id          ServerID
-	Instruction string
+	id ServerID
 
-	tools   []agent.Tool
-	gateway gateway
-	cfg     ServerGatewayConfig
+	tools       []agent.Tool
+	cfg         ServerGatewayConfig
+	instruction string
 
-	err           error
-	shutdownCh    chan struct{}
-	closeShutdown sync.Once
+	sess *mcpsdk.ClientSession
 
 	fileSink FileSink
+
+	mu sync.RWMutex
 }
 
-func (s *mcpServer) ID() ServerID                { return s.id }
-func (s *mcpServer) Gateway() gateway            { return s.gateway }
-func (s *mcpServer) Config() ServerGatewayConfig { return s.cfg }
+func NewServer(id ServerID, cfg ServerGatewayConfig, fileSink FileSink) *mcpServer {
+	return &mcpServer{
+		id:       id,
+		cfg:      cfg,
+		fileSink: fileSink,
+	}
+}
 
-func NewServer(
-	ctx context.Context,
-	id ServerID,
-	cfg ServerGatewayConfig,
-	fileSink FileSink,
-) (Server, error) {
-	if err := cfg.Validate(ctx); err != nil {
-		return nil, err
+func (s *mcpServer) Run(ctx context.Context, initErrCh chan error) error {
+	initCtx, initCancel := context.WithTimeout(ctx, serverConnectTimeout)
+	defer initCancel()
+
+	if err := s.initWithCh(initCtx, initErrCh); err != nil {
+		return err
 	}
 
-	g, err := createGateway(cfg)
+	monitoringCtx, monitoringCancel := context.WithCancel(ctx)
+	defer monitoringCancel()
+
+	go s.monitorSession(monitoringCtx)
+
+	return s.sess.Wait()
+}
+
+func (s *mcpServer) ID() ServerID {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	return s.id
+}
+
+func (s *mcpServer) Config() ServerGatewayConfig {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	return s.cfg
+}
+
+func (s *mcpServer) Tools() []agent.Tool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	return s.tools
+}
+
+func (s *mcpServer) Instruction() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if s.instruction == "" {
+		return ""
+	}
+	return fmt.Sprintf("## %s\n%s", s.id, s.instruction)
+}
+
+func (s *mcpServer) Shutdown() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.sess != nil {
+		// always context canelled err
+		_ = s.sess.Close()
+	}
+}
+
+func (s *mcpServer) initWithCh(ctx context.Context, initErrCh chan error) error {
+	defer close(initErrCh)
+	if err := s.init(ctx); err != nil {
+		initErrCh <- err
+		return err
+	}
+	return nil
+}
+
+func (s *mcpServer) init(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	g, err := NewGateway(s.cfg)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
-	// init
-	sess, err := g.createSession(ctx)
+	sess, err := g.CreateSession(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	defer sess.Close()
 
 	initResult := sess.InitializeResult()
 	if initResult == nil {
-		return nil, fmt.Errorf("has no initial result")
+		return fmt.Errorf("has no initial result")
 	}
 
 	serverInfo := initResult.ServerInfo
 	if serverInfo == nil {
-		return nil, fmt.Errorf("has no server info")
+		return fmt.Errorf("has no server info")
 	}
 
-	srv := &mcpServer{
-		id:         id,
-		gateway:    g,
-		shutdownCh: make(chan struct{}),
-		cfg:        cfg,
-		fileSink:   fileSink,
-	}
-
-	if initResult.Instructions != "" {
-		return &mcpServerInstructed{
-			mcpServer:   srv,
-			instruction: initResult.Instructions,
-		}, nil
-	}
-
-	return srv, nil
-}
-
-func (s *mcpServer) setErr(err error)    { s.err = err }
-func (s *mcpServer) Err() error          { return s.err }
-func (s *mcpServer) Tools() []agent.Tool { return s.tools }
-
-// blocking.
-func (s *mcpServer) Run(ctx context.Context) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	sess, err := s.gateway.createSession(ctx)
+	t, err := s.extractTools(ctx, sess)
 	if err != nil {
 		return err
 	}
 
-	t, err := extractTools(ctx, s.fileSink, sess)
-	if err != nil {
-		return err
-	}
+	s.instruction = initResult.Instructions
 	s.tools = t
+	s.sess = sess
 
-	go monitorSession(ctx, sess)
+	return nil
+}
 
-	go func() {
-		<-s.shutdownCh
-		sess.Close() //nolint: gosec // this func always return context.Cancelled error on every server disconnect
+func (s *mcpServer) monitorSession(ctx context.Context) {
+	ticker := time.NewTicker(HealthCheckInterval)
+	defer func() {
+		ticker.Stop()
+		s.Shutdown()
 	}()
-
-	return sess.Wait()
-}
-
-func (s *mcpServer) Shutdown() {
-	s.closeShutdown.Do(func() {
-		close(s.shutdownCh)
-	})
-}
-
-func monitorSession(ctx context.Context, sess *mcpsdk.ClientSession) {
-	ticker := time.NewTicker(healthInterval)
-	defer ticker.Stop()
-	defer sess.Close()
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if sess == nil {
-				return
-			}
-			if err := sess.Ping(ctx, &mcpsdk.PingParams{}); err != nil {
+			if err := s.sess.Ping(ctx, &mcpsdk.PingParams{}); err != nil {
 				// swallow ping error. cause it always dissconeciton
 				return
 			}
@@ -235,7 +170,7 @@ func monitorSession(ctx context.Context, sess *mcpsdk.ClientSession) {
 	}
 }
 
-func extractTools(ctx context.Context, fileSink FileSink, session *mcpsdk.ClientSession) ([]agent.Tool, error) {
+func (s *mcpServer) extractTools(ctx context.Context, session *mcpsdk.ClientSession) ([]agent.Tool, error) {
 	toolsResult, err := session.ListTools(ctx, &mcpsdk.ListToolsParams{})
 	if err != nil {
 		return nil, fmt.Errorf("list tools: %w", err)
@@ -243,26 +178,8 @@ func extractTools(ctx context.Context, fileSink FileSink, session *mcpsdk.Client
 
 	agtTools := make([]agent.Tool, len(toolsResult.Tools))
 	for i, t := range toolsResult.Tools {
-		agtTools[i] = NewMCPTool(fileSink, t, session)
+		agtTools[i] = NewMCPTool(s.fileSink, t, session)
 	}
 
 	return agtTools, nil
-}
-
-func createGateway(cfg ServerGatewayConfig) (gateway, error) {
-	switch {
-	case cfg.HTTPGateway != nil:
-		return newHTTPGateway(
-			cfg.HTTPGateway.URL,
-			cfg.HTTPGateway.Token,
-		), nil
-	case cfg.CommandGateway != nil:
-		return newProcessGateway(
-			cfg.CommandGateway.Command,
-			cfg.CommandGateway.Args,
-			cfg.CommandGateway.Env,
-		)
-	default:
-		return nil, fmt.Errorf("config has no gateway")
-	}
 }

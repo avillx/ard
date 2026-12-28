@@ -3,20 +3,50 @@ package mcp
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
 	"sync"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/oauth2"
 )
 
+var ErrHasNoGateway = errors.New("config has no gateway")
+
 var (
-	_ gateway = (*httpGateway)(nil)
-	_ gateway = (*processGateway)(nil)
+	_ Gateway = (*httpGateway)(nil)
+	_ Gateway = (*processGateway)(nil)
 )
+
+type Gateway interface {
+	CreateSession(context.Context) (*mcpsdk.ClientSession, error)
+}
+
+func NewGateway(cfg ServerGatewayConfig) (Gateway, error) {
+	var gtw Gateway
+
+	if cfg.HTTPGateway != nil {
+		gtw = &httpGateway{
+			url:       cfg.HTTPGateway.URL,
+			authToken: cfg.HTTPGateway.Token,
+		}
+	}
+
+	if cfg.CommandGateway != nil {
+		gtw = &processGateway{
+			command: cfg.CommandGateway.Command,
+			args:    cfg.CommandGateway.Args,
+			env:     cfg.CommandGateway.Env,
+		}
+	}
+
+	if gtw != nil {
+		return gtw, nil
+	}
+
+	return nil, ErrHasNoGateway
+}
 
 type httpGateway struct {
 	url       string
@@ -25,17 +55,7 @@ type httpGateway struct {
 	mu sync.Mutex
 }
 
-func newHTTPGateway(url, authToken string) *httpGateway {
-	return &httpGateway{
-		url:       url,
-		authToken: authToken,
-	}
-}
-
-func (g *httpGateway) Type() string { return "http" }
-
-// gateway implementation.
-func (g *httpGateway) createSession(ctx context.Context) (*mcp.ClientSession, error) {
+func (g *httpGateway) CreateSession(ctx context.Context) (*mcpsdk.ClientSession, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
@@ -47,23 +67,12 @@ func (g *httpGateway) createSession(ctx context.Context) (*mcp.ClientSession, er
 		))
 	}
 
-	client := newClient()
-	cs, err := client.Connect(
-		ctx,
-		&mcp.StreamableClientTransport{
-			Endpoint:   g.url,
-			HTTPClient: httpClient,
-		},
-		&mcp.ClientSessionOptions{},
-	)
-	if err != nil {
-		return nil, err
+	transport := &mcpsdk.StreamableClientTransport{
+		Endpoint:   g.url,
+		HTTPClient: httpClient,
 	}
-
-	return cs, nil
+	return newClient().Connect(ctx, transport, &mcpsdk.ClientSessionOptions{})
 }
-
-var ErrNPMRequired = errors.New("npm required")
 
 type processGateway struct {
 	command string
@@ -73,46 +82,18 @@ type processGateway struct {
 	mu sync.Mutex
 }
 
-func newProcessGateway(command string, args []string, env map[string]string) (*processGateway, error) {
-	_, err := exec.LookPath(command)
-	if err != nil {
-		if errors.Is(err, exec.ErrNotFound) {
-			return nil, fmt.Errorf("unknown command %s", command)
-		}
-		return nil, fmt.Errorf("%s: %w", command, err)
-	}
-
-	return &processGateway{
-		command: command,
-		args:    args,
-		env:     env,
-	}, nil
-}
-
-func (g *processGateway) Type() string { return "process" }
-
-// gateway implementation.
-func (g *processGateway) createSession(ctx context.Context) (*mcp.ClientSession, error) {
+func (g *processGateway) CreateSession(ctx context.Context) (*mcpsdk.ClientSession, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
-	// TODO: Technically agent with mcp config edit premissions can execute any command
+	// NOTE: Technically agent with mcp config edit premissions can execute any command
 	cmd := exec.CommandContext(ctx, g.command, g.args...) //nolint: gosec // So this is a one of core features
 	cmd.Env = append(os.Environ(), envToSlice(g.env)...)
 
-	client := newClient()
-	cs, err := client.Connect(
-		ctx,
-		&mcp.CommandTransport{
-			Command: cmd,
-		},
-		&mcp.ClientSessionOptions{},
-	)
-	if err != nil {
-		return nil, err
+	transport := &mcpsdk.CommandTransport{
+		Command: cmd,
 	}
-
-	return cs, nil
+	return newClient().Connect(ctx, transport, &mcpsdk.ClientSessionOptions{})
 }
 
 // helpers.
@@ -124,11 +105,11 @@ func envToSlice(env map[string]string) []string {
 	return out
 }
 
-func newClient() *mcp.Client {
-	return mcp.NewClient(&mcp.Implementation{
+func newClient() *mcpsdk.Client {
+	return mcpsdk.NewClient(&mcpsdk.Implementation{
 		Name:    "ard",
-		Version: "1.0.0",
+		Version: "1.1.0",
 	},
-		&mcp.ClientOptions{},
+		&mcpsdk.ClientOptions{},
 	)
 }

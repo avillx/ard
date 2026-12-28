@@ -53,33 +53,49 @@ func (dto MCPServerConfigFileDTO) toConfigs() map[mcp.ServerID]mcp.ServerGateway
 }
 
 type MCPServerConfigDTO struct {
-	URL     string            `json:"url"             toml:"url,omitempty"`
-	Token   string            `json:"token,omitempty" toml:"token,omitempty"`
-	Command string            `json:"command"         toml:"command,omitempty"`
+	URL     *string           `json:"url"             toml:"url,omitempty"`
+	Token   *string           `json:"token,omitempty" toml:"token,omitempty"`
+	Command *string           `json:"command"         toml:"command,omitempty"`
 	Args    []string          `json:"args,omitempty"  toml:"args,omitempty"`
 	Env     map[string]string `json:"env,omitempty"   toml:"env,omitempty"`
 }
 
 func (dto *MCPServerConfigDTO) fromConfig(cfg mcp.ServerGatewayConfig) {
-	dto.URL = cfg.HTTPGateway.URL
-	dto.Token = cfg.HTTPGateway.Token
-	dto.Command = cfg.CommandGateway.Command
-	dto.Args = cfg.CommandGateway.Args
-	dto.Env = cfg.CommandGateway.Env
+	if cfg.HTTPGateway != nil {
+		dto.URL = &cfg.HTTPGateway.URL
+		dto.Token = &cfg.HTTPGateway.Token
+	}
+
+	if cfg.CommandGateway != nil {
+		dto.Command = &cfg.CommandGateway.Command
+		dto.Args = cfg.CommandGateway.Args
+		dto.Env = cfg.CommandGateway.Env
+	}
 }
 
 func (dto *MCPServerConfigDTO) toConfig() mcp.ServerGatewayConfig {
-	return mcp.ServerGatewayConfig{
-		HTTPGateway: &mcp.HTTPGatewayConfig{
-			URL:   dto.URL,
-			Token: dto.Token,
-		},
-		CommandGateway: &mcp.CommandGatewayConfig{
-			Command: dto.Command,
-			Args:    dto.Args,
-			Env:     dto.Env,
-		},
+	cfg := mcp.ServerGatewayConfig{}
+
+	if dto.URL != nil {
+		cfg.HTTPGateway = &mcp.HTTPGatewayConfig{
+			URL: *dto.URL,
+		}
+		if dto.Token != nil {
+			cfg.HTTPGateway.Token = *dto.Token
+		}
 	}
+	if dto.Command != nil {
+		cfg.CommandGateway = &mcp.CommandGatewayConfig{
+			Command: *dto.Command,
+		}
+		if len(dto.Args) > 0 {
+			cfg.CommandGateway.Args = dto.Args
+		}
+		if len(dto.Env) > 0 {
+			cfg.CommandGateway.Env = dto.Env
+		}
+	}
+	return cfg
 }
 
 var _ mcp.ConfigRepo = (*MCPConfigFile)(nil)

@@ -97,8 +97,9 @@ func (m *mockToolRegistry) ToolServers(names ...string) ([]agent.ToolServer, err
 	return m.toolServersFn(names...)
 }
 
-func (m *mockToolRegistry) Connect(string, agent.ToolServer) error { return nil }
-func (m *mockToolRegistry) Disconnect(string)                      {}
+func (m *mockToolRegistry) AllToolServers() map[string]agent.ToolServer { return nil }
+func (m *mockToolRegistry) Connect(string, agent.ToolServer) error      { return nil }
+func (m *mockToolRegistry) Disconnect(string)                           {}
 
 // mockSystemMessageBuilder implements chat.SystemMessageBuilder.
 type mockSystemMessageBuilder struct {

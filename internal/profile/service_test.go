@@ -64,6 +64,8 @@ func newStubToolRegistry(names ...string) *stubToolRegistry {
 	return registry
 }
 
+func (m *stubToolRegistry) AllToolServers() map[string]agent.ToolServer { return nil }
+
 func (r *stubToolRegistry) ToolServers(names ...string) ([]agent.ToolServer, error) {
 	servers := make([]agent.ToolServer, 0, len(names))
 	var errs []error
