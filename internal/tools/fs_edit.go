@@ -6,11 +6,18 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"strings"
 )
 
+var _ rawTool[EditToolArgs] = (*EditTool)(nil)
+
 type EditTool struct {
 	storage *files.Storage
+}
+
+func NewEditTool2(storage *files.Storage, logger *slog.Logger) *typedTool[EditToolArgs] {
+	return NewTypedTool(&EditTool{storage: storage}, logger)
 }
 
 func (t *EditTool) Name() agent.ToolName { return "edit" }
@@ -18,37 +25,13 @@ func (t *EditTool) Description() string {
 	return "Replace a unique string in a file; 'old' string must match exactly once"
 }
 
-func (t *EditTool) Schema() map[string]any {
-	return map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"path": map[string]any{
-				"type":        "string",
-				"description": "File path e.g 'shared/project-x/README.md'",
-			},
-			"old": map[string]any{
-				"type":        "string",
-				"description": "Unique string to replace",
-			},
-			"new": map[string]any{
-				"type":        "string",
-				"description": "Replacement string; empty string to delete",
-			},
-		},
-		"required": []string{"path", "old", "new"},
-	}
+type EditToolArgs struct {
+	Path string `json:"path" jsonschema:"File path e.g 'shared/project-x/README.md'"`
+	Old  string `json:"old"  jsonschema:"Unique string to replace"`
+	New  string `json:"new"  jsonschema:"Replacement string; empty string to delete"`
 }
 
-func (t *EditTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := UnwrapArgs[struct {
-		Path string `json:"path"`
-		Old  string `json:"old"`
-		New  string `json:"new"`
-	}](rawArgs)
-	if err != nil {
-		return nil, err
-	}
-
+func (t *EditTool) CallWith(_ context.Context, args EditToolArgs) ([]agent.ContentPart, error) {
 	data, err := t.storage.Root().ReadFile(args.Path)
 	if err != nil {
 		return nil, mapErrs(err)

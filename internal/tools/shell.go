@@ -114,7 +114,7 @@ func (t *ShellTool) Schema() map[string]any {
 			},
 			"cwd": map[string]any{
 				"type":        "string",
-				"description": fmt.Sprintf("Working directory (default %s)", t.cwd),
+				"description": "Working directory (default your cwd)",
 			},
 			"timeout": map[string]any{
 				"type":        "number",

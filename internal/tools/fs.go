@@ -9,7 +9,10 @@ import (
 	"io/fs"
 )
 
-const FileSystemToolServerName = "filesystem"
+const (
+	FileSystemToolServerName = "filesystem"
+	EditToolServerName       = "edit"
+)
 
 type FileSystemToolServer struct {
 	*BuildInToolServer
@@ -23,6 +26,18 @@ func NewFileSystemToolServer(storage *files.Storage) *FileSystemToolServer {
 			&EditTool{storage: storage},
 			&MoveTool{storage: storage},
 			&WriteTool{storage: storage},
+		),
+	}
+}
+
+// NewFileEditToolServer provides FileSystemToolServer with only edit tool.
+// The reason of existence this tool server is the smarter models rely on
+// a shell more than on a atomic toolbetter to give them shell + edit tool
+// over full fs access, in any case they just use shell.
+func NewFileEditToolServer(storage *files.Storage) *FileSystemToolServer {
+	return &FileSystemToolServer{
+		BuildInToolServer: NewBuildInToolServer(
+			&EditTool{storage: storage},
 		),
 	}
 }

@@ -106,6 +106,7 @@ func Run(ctx context.Context, envs []string) error {
 	tools.MustConnect(toolSvc, tools.TODOToolServerName, todoToolServer)
 	tools.MustConnect(toolSvc, tools.SubAgentToolServerName, callAgentTS)
 	tools.MustConnect(toolSvc, tools.ShellToolServerName, shellTS)
+	tools.MustConnect(toolSvc, tools.EditToolServerName, tools.NewFileEditToolServer(fileStorage))
 	tmpSent := files.NewSentinel(cfg.Datapath.Value, logger,
 		files.WithSentinelWatch(files.TMPDir, tmpFiles.ReloadMe()))
 	cfgsDirPath := filepath.Join(cfg.Datapath.Value, files.ConfigDir)
