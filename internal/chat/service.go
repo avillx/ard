@@ -18,7 +18,7 @@ const (
 	// ExtrasExcludedToolsKey is used to save array of string names of a excluded tool servers.
 	ExtrasExcludedToolsKey = "excluded_tools"
 
-	// ExtrasInstructionKey is used to save additional instraction for system prompt
+	// ExtrasInstructionKey is used to save additional instraction for system prompt.
 	ExtrasInstructionKey = "instruction"
 )
 

@@ -24,15 +24,15 @@ var (
 	ErrProfileOrSessIDRequired = errors.New("profile ID or session ID required for sub agent")
 
 	// ErrSelfSessionAsSubAgent is returned when agent call sub agent with specfied current session where running now.
-	ErrSelfSessionAsSubAgent = errors.New("agent call self running session as sub agent session")
+	ErrSelfSessionAsSubAgent = errors.New("agent call current self running session as sub agent session")
 
-	// ErrSelfSessionAsSubAgent is returned when agent call sub agent with session created out of sub agent service.
+	// ErrNotASubAgentSession is returned when agent call sub agent with session created out of sub agent service.
 	ErrNotASubAgentSession = errors.New("specified session is not a sub agent session")
 
-	// ErrNotAllowedSubAgent is returned when agent call sub agent created not in this session.
+	// ErrNotAllowedSession is returned when agent call sub agent created not in this session.
 	ErrNotAllowedSession = errors.New("sub agent with this session is not allowed")
 
-	// ErrNoProfile is returned when in context kv stoage caller agent session ID is not found.
+	// ErrNoParentSession is returned when in context kv stoage caller agent session ID is not found.
 	ErrNoParentSession = errors.New("no session ID found in context. May be sub agent called not by agent")
 )
 

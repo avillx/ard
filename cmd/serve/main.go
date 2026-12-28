@@ -97,14 +97,14 @@ func Run(ctx context.Context, envs []string) error {
 	fsToolSrv := tools.NewFileSystemToolServer(fileStorage)
 	todoToolServer := tools.NewTodoToolServer(todoSvc)
 	subAgentSvc := subagent.NewService(chatDispatcher, sessSvc, todoToolServer,
-		todoSvc, profileSvc, []string{tools.CallAgentToolServerName},
+		todoSvc, profileSvc, []string{tools.SubAgentToolServerName},
 		tools.TODOToolServerName, logger)
-	callAgentTS := tools.NewCallAgentToolServer(subAgentSvc, profileSvc, logger)
+	callAgentTS := tools.NewSubAgentToolServer(subAgentSvc, profileSvc, logger)
 	shellTS := tools.NewShellToolServer(cfg.Datapath.Value,
 		secretSvc, cfg.AgentShell.Value, cfg.AgentShellAttributes.Value)
 	tools.MustConnect(toolSvc, tools.FileSystemToolServerName, fsToolSrv)
 	tools.MustConnect(toolSvc, tools.TODOToolServerName, todoToolServer)
-	tools.MustConnect(toolSvc, tools.CallAgentToolServerName, callAgentTS)
+	tools.MustConnect(toolSvc, tools.SubAgentToolServerName, callAgentTS)
 	tools.MustConnect(toolSvc, tools.ShellToolServerName, shellTS)
 	tmpSent := files.NewSentinel(cfg.Datapath.Value, logger,
 		files.WithSentinelWatch(files.TMPDir, tmpFiles.ReloadMe()))

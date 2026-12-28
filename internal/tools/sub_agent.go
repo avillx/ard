@@ -9,37 +9,44 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
-const CallAgentToolServerName = "agent"
+const (
+	SubAgentToolServerName = "agent"
+	// a sub agent works autonomously, so it gets a generous deadline.
+	subAgentCallTimeout = 10 * time.Minute
+)
 
-type CallAgentToolServer struct {
+type SubAgentToolServer struct {
 	*BuildInToolServer
 
-	logger      *slog.Logger
-	profilesSvc *profile.Service
+	profilesOrigin profile.Origin
+	logger         *slog.Logger
 }
 
-func NewCallAgentToolServer(
+func NewSubAgentToolServer(
 	s *subagent.Service,
-	profilesSvc *profile.Service,
+	profilesOrigin profile.Origin,
 	logger *slog.Logger,
-) *CallAgentToolServer {
-	return &CallAgentToolServer{
-		profilesSvc: profilesSvc,
-		logger:      logger.WithGroup("call_agent_tool"),
+) *SubAgentToolServer {
+	return &SubAgentToolServer{
+		profilesOrigin: profilesOrigin,
 		BuildInToolServer: NewBuildInToolServer(
-			&CallAgentTool{
-				subagentSvc: s,
+			&SubAgentTool{
+				subagentSvc:     s,
+				allowedProfiles: []string{},
 			},
 		),
+		logger: logger.WithGroup("call_agent_tool"),
 	}
 }
 
-func (t *CallAgentToolServer) Instruction() string {
-	const instruction = `## Call Agents:
+func (t *SubAgentToolServer) Instruction() string {
+	const instruction = `## Sub Agents:
 You can call sub agent for delegateing task. To agent with diffirent capabilities.
 Sub agents is your side instance with clean context,
 Do it when operation too complex (5+ toolcalls).
@@ -51,10 +58,17 @@ You CAN set TODO's for agent. TODO's is list of requred steps to perform operati
 Todo is optional; Set it only when point is required and agent must do it.
 `
 
-	profiles, err := t.profilesSvc.All()
+	profiles, err := t.profilesOrigin.All()
 	if err != nil {
-		t.logger.Error("call agent tool", "error", "can't gather agents")
+		t.logger.Error("sub agent tool", "error", "can't gather profiles")
 		return ""
+	}
+	for _, t := range t.tools {
+		// Side effect. Reason: prevent second profiles read in tool
+		// and keep one point of sync here.
+		if profiled, ok := t.(interface{ setAllowedProfiles([]profile.Profile) }); ok {
+			profiled.setAllowedProfiles(profiles)
+		}
 	}
 
 	var sb strings.Builder
@@ -76,26 +90,49 @@ Todo is optional; Set it only when point is required and agent must do it.
 	return sb.String()
 }
 
-type CallAgentTool struct {
-	subagentSvc *subagent.Service
+type SubAgentTool struct {
+	subagentSvc     *subagent.Service
+	allowedProfiles []string
+
+	mu sync.Mutex
 }
 
-// a sub agent works autonomously, so it gets a generous deadline.
-const subAgentCallTimeout = 10 * time.Minute
+func (t *SubAgentTool) setAllowedProfiles(profiles []profile.Profile) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 
-func (t *CallAgentTool) Name() agent.ToolName {
-	return "call_agent"
+	profileIDs := []string{}
+	for _, p := range profiles {
+		profileIDs = append(profileIDs, string(p.ID()))
+	}
+
+	// delete base cause agent should use default over base
+	profileIDs = slices.DeleteFunc(profileIDs, func(s string) bool {
+		return s == string(profile.BaseProfileID)
+	})
+	profileIDs = append(profileIDs, string(profile.DefaultProfileID))
+
+	// it's set in any case, expected idempotence
+	slices.Sort(profileIDs)
+	t.allowedProfiles = profileIDs
 }
 
-func (t *CallAgentTool) Description() string {
+func (t *SubAgentTool) Name() agent.ToolName {
+	return "sub_agent"
+}
+
+func (t *SubAgentTool) Description() string {
 	return "Ask question or delegate a task to sub agent"
 }
 
-func (t *CallAgentTool) TimeOut() time.Duration {
+func (t *SubAgentTool) TimeOut() time.Duration {
 	return subAgentCallTimeout
 }
 
-func (t *CallAgentTool) Schema() map[string]any {
+func (t *SubAgentTool) Schema() map[string]any {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
 	return map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -103,6 +140,7 @@ func (t *CallAgentTool) Schema() map[string]any {
 				"type": "string",
 				"description": "Target agent profile ID. Required for a new session; " +
 					"not required for request to already exist session",
+				"enum": t.allowedProfiles,
 			},
 			"session_id": map[string]any{
 				"type":        "string",
@@ -123,7 +161,7 @@ func (t *CallAgentTool) Schema() map[string]any {
 	}
 }
 
-func (t *CallAgentTool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
+func (t *SubAgentTool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
 	args, err := UnwrapArgs[struct {
 		ProfileID profile.ID `json:"profile_id"`
 		Request   string     `json:"request"`
@@ -134,32 +172,27 @@ func (t *CallAgentTool) Call(ctx context.Context, rawArgs agent.ToolArguments) (
 		return nil, err
 	}
 
-	res, err := t.subagentSvc.Call(
-		ctx,
-		args.SessionID,
-		args.ProfileID,
-		args.Request,
-		args.Todos,
-	)
+	res, err := t.subagentSvc.Call(ctx, args.SessionID, args.ProfileID, args.Request, args.Todos)
 	if err != nil {
 		switch {
-		case errors.Is(err, subagent.ErrSelfSessionAsSubAgent):
-			return nil, agent.NewAgentMistakeErrorf(
-				"session %q is already your current session. This session id is not allowed",
-				args.SessionID,
-			)
-		case errors.Is(err, subagent.ErrProfileSpecified):
-			return nil, agent.NewAgentMistakeErrorf("profile %q: %v", args.ProfileID, err)
+		// profile or session is required, Recive nothing.
 		case errors.Is(err, subagent.ErrProfileOrSessIDRequired):
 			explanation := "set profile ID for create a new session or specify id of aleady existed session"
-			return nil, agent.NewAgentMistakeErrorf("%v: %s", err, explanation)
-		case errors.Is(err, session.ErrSessionNotExist):
-			return nil, agent.NewAgentMistakeErrorf("session %q: %v", args.SessionID, err)
-		case errors.Is(err, profile.ErrProfileIsNotExist):
-			return nil, agent.NewAgentMistakeErrorf("profile %q: %v", args.ProfileID, err)
-		default:
-			return nil, err
+			err = agent.NewAgentMistakeErrorf("%v: %s", err, explanation)
+
+		// errors with profile
+		case errors.Is(err, profile.ErrProfileIsNotExist),
+			errors.Is(err, subagent.ErrProfileSpecified):
+			err = agent.NewAgentMistakeErrorf("profile %q: %v", args.ProfileID, err)
+
+		// errors with session
+		case errors.Is(err, subagent.ErrNotASubAgentSession),
+			errors.Is(err, subagent.ErrNotAllowedSession),
+			errors.Is(err, subagent.ErrSelfSessionAsSubAgent),
+			errors.Is(err, session.ErrSessionNotExist):
+			err = agent.NewAgentMistakeErrorf("session %q: %v", args.SessionID, err)
 		}
+		return nil, err
 	}
 
 	return Result(res), nil

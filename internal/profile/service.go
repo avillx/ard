@@ -53,6 +53,7 @@ type ExistChecker interface {
 // Origin is a origin on fully patched and assembled profiles.
 type Origin interface {
 	Get(ID) (Profile, error)
+	All() ([]Profile, error)
 }
 
 type SourceOfTruth interface {
