@@ -44,7 +44,7 @@ func NewCreateTodoTool(todoSvc *todo.Service, logger *slog.Logger) *typedTool[Cr
 	return NewTypedTool(&CreateTodoTool{todoSvc: todoSvc}, logger)
 }
 
-func (t *CreateTodoTool) Name() agent.ToolName { return "create_todo" }
+func (t *CreateTodoTool) Name() agent.ToolName { return "todo_create" }
 func (t *CreateTodoTool) Description() string  { return "Create one or more todos" }
 
 type CreateTodoToolArgs struct {
@@ -75,42 +75,46 @@ func (t *CreateTodoTool) CallWith(ctx context.Context, args CreateTodoToolArgs) 
 var _ rawTool[UpdateTodoToolArgs] = (*UpdateTodoTool)(nil)
 
 type UpdateTodoTool struct {
-	todoSvc    *todo.Service
-	statusEnum []string
+	todoSvc     *todo.Service
+	statusEnum  []string
+	typeSchemas map[reflect.Type]*jsonschema.Schema
 }
 
 func NewUpdateTodoTool(todoSvc *todo.Service, logger *slog.Logger) *typedTool[UpdateTodoToolArgs] {
+	statusEnum := []string{
+		string(todo.Pending),
+		string(todo.InProgress),
+		string(todo.Done),
+		string(todo.Declined),
+	}
+
+	statuses := make([]any, 0, len(statusEnum))
+	for _, status := range statusEnum {
+		statuses = append(statuses, status)
+	}
+
 	return NewTypedTool(&UpdateTodoTool{
-		todoSvc: todoSvc,
-		statusEnum: []string{
-			string(todo.Pending),
-			string(todo.InProgress),
-			string(todo.Done),
-			string(todo.Declined),
+		todoSvc:    todoSvc,
+		statusEnum: statusEnum,
+		typeSchemas: map[reflect.Type]*jsonschema.Schema{
+			reflect.TypeFor[todo.Status](): {
+				Type: "string",
+				Enum: statuses,
+			},
 		},
 	}, logger)
 }
 
-func (t *UpdateTodoTool) Name() agent.ToolName { return "update_todo" }
+func (t *UpdateTodoTool) Name() agent.ToolName { return "todo_update" }
 func (t *UpdateTodoTool) Description() string  { return "Update a todo's status by ID" }
+
+func (t *UpdateTodoTool) TypesSchemas() map[reflect.Type]*jsonschema.Schema {
+	return t.typeSchemas
+}
 
 type UpdateTodoToolArgs struct {
 	IDs    []int       `json:"ids"    jsonschema:"Selected todos"`
 	Status todo.Status `json:"status" jsonschema:"New status value for selected todos"`
-}
-
-func (t *UpdateTodoTool) TypesSchemas() map[reflect.Type]*jsonschema.Schema {
-	statuses := make([]any, 0, len(t.statusEnum))
-	for _, status := range t.statusEnum {
-		statuses = append(statuses, status)
-	}
-
-	return map[reflect.Type]*jsonschema.Schema{
-		reflect.TypeFor[todo.Status](): {
-			Type: "string",
-			Enum: statuses,
-		},
-	}
 }
 
 func (t *UpdateTodoTool) CallWith(ctx context.Context, args UpdateTodoToolArgs) ([]agent.ContentPart, error) {
@@ -155,7 +159,7 @@ func NewListTodoTool(todoSvc *todo.Service, logger *slog.Logger) *typedTool[List
 	return NewTypedTool(&ListTodoTool{todoSvc: todoSvc}, logger)
 }
 
-func (t *ListTodoTool) Name() agent.ToolName { return "list_todo" }
+func (t *ListTodoTool) Name() agent.ToolName { return "todo_list" }
 func (t *ListTodoTool) Description() string {
 	return "List all todos in the current session"
 }
