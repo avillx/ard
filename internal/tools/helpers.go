@@ -6,7 +6,6 @@ import (
 	"ard/internal/profile"
 	"ard/internal/session"
 	"context"
-	"encoding/json"
 )
 
 var _ agent.ToolServer = (*BuildInToolServer)(nil)
@@ -22,15 +21,6 @@ func NewBuildInToolServer(tools ...agent.Tool) *BuildInToolServer {
 }
 
 func (s *BuildInToolServer) Tools() []agent.Tool { return s.tools }
-
-func UnwrapArgs[T any](raw agent.ToolArguments) (T, error) {
-	var args T
-
-	if err := json.Unmarshal(raw, &args); err != nil {
-		return args, agent.NewAgentMistakeError("invalid json aguments")
-	}
-	return args, nil
-}
 
 func MustProfileID(ctx context.Context) profile.ID {
 	id, _ := chat.ProfileIDFromContext(ctx)

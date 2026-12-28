@@ -9,10 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/google/jsonschema-go/jsonschema"
 )
 
 const (
@@ -24,6 +27,7 @@ const (
 type SubAgentToolServer struct {
 	*BuildInToolServer
 
+	subAgentTool   *SubAgentTool
 	profilesOrigin profile.Origin
 	logger         *slog.Logger
 }
@@ -33,15 +37,20 @@ func NewSubAgentToolServer(
 	profilesOrigin profile.Origin,
 	logger *slog.Logger,
 ) *SubAgentToolServer {
+	toolLogger := logger.WithGroup("sub_agent_tool")
+
+	subAgentTool := &SubAgentTool{
+		subagentSvc:     s,
+		allowedProfiles: []string{},
+	}
+
 	return &SubAgentToolServer{
+		subAgentTool:   subAgentTool,
 		profilesOrigin: profilesOrigin,
 		BuildInToolServer: NewBuildInToolServer(
-			&SubAgentTool{
-				subagentSvc:     s,
-				allowedProfiles: []string{},
-			},
+			NewTypedToolWithTimeout(subAgentTool, subAgentCallTimeout, toolLogger),
 		),
-		logger: logger.WithGroup("call_agent_tool"),
+		logger: toolLogger,
 	}
 }
 
@@ -63,13 +72,10 @@ Todo is optional; Set it only when point is required and agent must do it.
 		t.logger.Error("sub agent tool", "error", "can't gather profiles")
 		return ""
 	}
-	for _, t := range t.tools {
-		// Side effect. Reason: prevent second profiles read in tool
-		// and keep one point of sync here.
-		if profiled, ok := t.(interface{ setAllowedProfiles([]profile.Profile) }); ok {
-			profiled.setAllowedProfiles(profiles)
-		}
-	}
+
+	// Side effect. Reason: prevent second profiles read in tool
+	// and keep one point of sync here.
+	t.subAgentTool.setAllowedProfiles(profiles)
 
 	var sb strings.Builder
 
@@ -89,6 +95,8 @@ Todo is optional; Set it only when point is required and agent must do it.
 
 	return sb.String()
 }
+
+var _ rawTool[SubAgentToolArgs] = (*SubAgentTool)(nil)
 
 type SubAgentTool struct {
 	subagentSvc     *subagent.Service
@@ -125,53 +133,31 @@ func (t *SubAgentTool) Description() string {
 	return "Ask question or delegate a task to sub agent"
 }
 
-func (t *SubAgentTool) TimeOut() time.Duration {
-	return subAgentCallTimeout
-}
-
-func (t *SubAgentTool) Schema() map[string]any {
+func (t *SubAgentTool) TypesSchemas() map[reflect.Type]*jsonschema.Schema {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	return map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"profile_id": map[string]any{
-				"type": "string",
-				"description": "Target agent profile ID. Required for a new session; " +
-					"not required for request to already exist session",
-				"enum": t.allowedProfiles,
-			},
-			"session_id": map[string]any{
-				"type":        "string",
-				"description": "Id of agent session, leave it blank for create new session",
-			},
-			"request": map[string]any{
-				"type":        "string",
-				"description": "Ask or question for agent",
-			},
-			"todos": map[string]any{
-				"type":        "array",
-				"description": "List of mandatory, sequential todos. Sub agent will follow it",
-				"items":       map[string]any{"type": "string"},
-				"minItems":    1,
-			},
+	profiles := make([]any, 0, len(t.allowedProfiles))
+	for _, id := range t.allowedProfiles {
+		profiles = append(profiles, id)
+	}
+
+	return map[reflect.Type]*jsonschema.Schema{
+		reflect.TypeFor[profile.ID](): {
+			Type: "string",
+			Enum: profiles,
 		},
-		"required": []string{"request"},
 	}
 }
 
-func (t *SubAgentTool) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := UnwrapArgs[struct {
-		ProfileID profile.ID `json:"profile_id"`
-		Request   string     `json:"request"`
-		SessionID session.ID `json:"session_id"`
-		Todos     []string   `json:"todos"`
-	}](rawArgs)
-	if err != nil {
-		return nil, err
-	}
+type SubAgentToolArgs struct {
+	ProfileID profile.ID `json:"profile_id,omitempty" jsonschema:"Target agent profile ID. Required for a new session; not required for request to already exist session"`
+	SessionID session.ID `json:"session_id,omitempty" jsonschema:"Id of agent session, leave it blank for create new session"`
+	Request   string     `json:"request"              jsonschema:"Ask or question for agent"`
+	Todos     []string   `json:"todos,omitempty"      jsonschema:"List of mandatory, sequential todos. Sub agent will follow it"`
+}
 
+func (t *SubAgentTool) CallWith(ctx context.Context, args SubAgentToolArgs) ([]agent.ContentPart, error) {
 	res, err := t.subagentSvc.Call(ctx, args.SessionID, args.ProfileID, args.Request, args.Todos)
 	if err != nil {
 		switch {

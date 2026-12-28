@@ -26,7 +26,7 @@ func NewFileSystemToolServer(storage *files.Storage, logger *slog.Logger) *FileS
 			NewFindTool(storage, logger),
 			NewEditTool(storage, logger),
 			NewMoveTool(storage, logger),
-			&WriteTool{storage: storage},
+			NewWriteTool(storage, logger),
 		),
 	}
 }
