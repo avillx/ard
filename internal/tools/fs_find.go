@@ -42,7 +42,7 @@ func (t *FindTool) CallWith(_ context.Context, args FindToolArgs) ([]agent.Conte
 	globResult, err := t.glob(args.Glob)
 	if err != nil {
 		// may be return anything?
-		return nil, mapErrs(err)
+		return nil, mapFSErrs(err)
 	}
 
 	if args.Regex == nil {

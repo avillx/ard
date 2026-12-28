@@ -47,7 +47,7 @@ func (r *FileSystemToolServer) Instruction() string {
 	return prompt.FileSystemInstruction()
 }
 
-func mapErrs(err error) error {
+func mapFSErrs(err error) error {
 	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
 		// PathError has aleady path and explanation
 		return agent.NewAgentMistakeError(pathErr.Error())

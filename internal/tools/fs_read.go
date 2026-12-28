@@ -47,12 +47,12 @@ func (t *ReadTool) CallWith(_ context.Context, args ReadToolArgs) ([]agent.Conte
 	// read directory
 	info, err := t.storage.Root().Stat(args.Path)
 	if err != nil {
-		return nil, mapErrs(err)
+		return nil, mapFSErrs(err)
 	}
 	if info.IsDir() {
 		repr, err := t.ReadDir(args.Path)
 		if err != nil {
-			return nil, mapErrs(err)
+			return nil, mapFSErrs(err)
 		}
 		return Result(repr), nil
 	}
@@ -74,7 +74,7 @@ func (t *ReadTool) CallWith(_ context.Context, args ReadToolArgs) ([]agent.Conte
 
 	text, err := t.ReadTextFile(args.Path, args.StartLine, args.EndLine)
 	if err != nil {
-		return nil, mapErrs(err)
+		return nil, mapFSErrs(err)
 	}
 	return Result(text), nil
 }
@@ -82,7 +82,7 @@ func (t *ReadTool) CallWith(_ context.Context, args ReadToolArgs) ([]agent.Conte
 func (t *ReadTool) ReadTextFile(p string, start, end *int) (string, error) {
 	data, err := t.storage.Root().ReadFile(p)
 	if err != nil {
-		return "", mapErrs(err)
+		return "", mapFSErrs(err)
 	}
 
 	if isBinary(data) {

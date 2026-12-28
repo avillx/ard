@@ -30,7 +30,7 @@ type MoveToolArgs struct {
 
 func (t *MoveTool) CallWith(_ context.Context, args MoveToolArgs) ([]agent.ContentPart, error) {
 	if err := t.storage.Root().Rename(args.Src, args.Dst); err != nil {
-		return nil, mapErrs(err)
+		return nil, mapFSErrs(err)
 	}
 
 	msg := fmt.Sprintf("moved %s → %s", args.Src, args.Dst)

@@ -59,7 +59,7 @@ func (t *WriteTool) CallWith(_ context.Context, args WriteToolArgs) ([]agent.Con
 
 	if args.Mode != Append {
 		if err := t.storage.Root().WriteFile(args.Path, data, fs.ModePerm); err != nil {
-			return nil, mapErrs(err)
+			return nil, mapFSErrs(err)
 		}
 
 		msg := fmt.Sprintf("wrote %d bytes to %s", len(data), args.Path)
@@ -77,7 +77,7 @@ func (t *WriteTool) CallWith(_ context.Context, args WriteToolArgs) ([]agent.Con
 	defer f.Close()
 
 	if _, err := f.Write(data); err != nil {
-		return nil, mapErrs(err)
+		return nil, mapFSErrs(err)
 	}
 
 	msg := fmt.Sprintf("%d bytes appened to %s", len(data), args.Path)
