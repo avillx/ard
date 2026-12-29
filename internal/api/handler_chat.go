@@ -3,6 +3,8 @@ package api
 import (
 	"ard/internal/agent"
 	"ard/internal/chat"
+	"ard/internal/model"
+	"ard/internal/profile"
 	"ard/internal/session"
 	"context"
 	"errors"
@@ -64,7 +66,15 @@ func (h *chatHandler) chat(w http.ResponseWriter, r *http.Request) Response {
 		&streamEventHandler{stream: stream},
 	))
 	if err != nil {
-		stream.sendError(http.StatusBadRequest, err)
+		if errors.Is(err, session.ErrSessionNotExist) ||
+			errors.Is(err, profile.ErrProfileIsNotExist) ||
+			errors.Is(err, model.ErrModelNotExist) ||
+			errors.Is(err, chat.ErrEmptyValue) {
+			stream.sendError(http.StatusBadRequest, err)
+		} else {
+			stream.sendError(http.StatusInternalServerError, err)
+		}
+
 		h.logger.ErrorContext(r.Context(), "chat error",
 			"session", sessionID,
 			"error", err,

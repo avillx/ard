@@ -35,7 +35,9 @@ func (h *profileHandler) save(_ http.ResponseWriter, r *http.Request) Response {
 	}
 
 	if err := h.svc.Save(patchReq.toPatch(profileID)); err != nil {
-		if errors.Is(err, agent.ErrToolServerIsNotExist) ||
+		if errors.Is(err, profile.ErrDefaultReserved) ||
+			errors.Is(err, profile.ErrProfileIDRequired) ||
+			errors.Is(err, agent.ErrToolServerIsNotExist) ||
 			errors.Is(err, model.ErrModelNotExist) {
 			return NewBadRequest(err.Error())
 		}
@@ -50,7 +52,15 @@ func (h *profileHandler) delete(_ http.ResponseWriter, r *http.Request) Response
 	id := profile.ID(r.PathValue("id"))
 
 	if err := h.svc.Delete(id); err != nil {
-		return NewInternalError(err)
+		switch {
+		case errors.Is(err, profile.ErrDeleteDefault),
+			errors.Is(err, profile.ErrBaseProfilePersistent):
+			return NewBadRequest(err.Error())
+		case errors.Is(err, profile.ErrProfileIsNotExist):
+			return NewNotFound(err.Error())
+		default:
+			return NewInternalError(err)
+		}
 	}
 
 	return NewResponse(http.StatusOK)
@@ -59,17 +69,11 @@ func (h *profileHandler) delete(_ http.ResponseWriter, r *http.Request) Response
 func (h *profileHandler) get(_ http.ResponseWriter, r *http.Request) Response {
 	id := profile.ID(r.PathValue("id"))
 
-	exist, err := h.svc.IsExist(id)
-	if err != nil {
-		return NewInternalError(err)
-	}
-
-	if !exist {
-		return NewBadRequest("profile is not exist")
-	}
-
 	p, err := h.svc.Get(id)
 	if err != nil {
+		if errors.Is(err, profile.ErrProfileIsNotExist) {
+			return NewNotFound(err.Error())
+		}
 		return NewInternalError(err)
 	}
 

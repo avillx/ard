@@ -18,7 +18,8 @@ func (h *providerHandler) addProvider(_ http.ResponseWriter, r *http.Request) Re
 	}
 
 	if err := h.providerSvc.AddProvider(createReq.toProviderConfig()); err != nil {
-		if errors.Is(err, model.ErrProviderExist) {
+		if errors.Is(err, model.ErrProviderExist) ||
+			errors.Is(err, model.ErrUnsupportedAPI) {
 			return NewBadRequest(err.Error())
 		}
 		return NewInternalError(err)
@@ -64,6 +65,9 @@ func (h *providerHandler) updateProvider(_ http.ResponseWriter, r *http.Request)
 	if err := h.providerSvc.UpdateProvider(providerID, patchReq.toProviderConfigPatch()); err != nil {
 		if errors.Is(err, model.ErrProviderNotExist) {
 			return NewNotFound("can't update, provider is not exist")
+		}
+		if errors.Is(err, model.ErrUnsupportedAPI) {
+			return NewBadRequest(err.Error())
 		}
 		return NewInternalError(err)
 	}
