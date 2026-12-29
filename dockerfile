@@ -19,7 +19,7 @@ COPY ./cmd ./internal ./skills ./docs ./
 
 FROM builder AS server
 ARG ARD_SERVER_BIN
-RUN go build -ldflags="-s -w" -o /build/${ARD_SERVER_BIN} ./cmd/serve/
+RUN go build -ldflags="-s -w" -o /build/${ARD_SERVER_BIN} .
 
 # ---- Final image ----------------
 
