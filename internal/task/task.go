@@ -12,15 +12,15 @@ import (
 
 var (
 	// ErrTaskNotExist is returned when task not found in repository.
-	ErrTaskNotExist = errors.New("task is not exist")
+	ErrTaskNotExist = errors.New("task does not exist")
 
-	// ErrTaskExist is returned when creating already exist task.
-	ErrTaskExist = errors.New("task already exist")
+	// ErrTaskExist is returned when creating an already existing task.
+	ErrTaskExist = errors.New("task already exists")
 
 	// ErrInvalidConfig is returned when config validation failed.
 	ErrInvalidConfig = errors.New("invalid config")
 
-	// ErrProfileNotFound is returned when created task contain not existed profile.
+	// ErrProfileNotFound is returned when created task contains a nonexistent profile.
 	ErrProfileNotFound = errors.New("profile not found")
 )
 

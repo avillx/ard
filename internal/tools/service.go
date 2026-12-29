@@ -8,7 +8,7 @@ import (
 	"sync"
 )
 
-var ErrToolServerAlreadyConnected = errors.New("tool server aleady connected")
+var ErrToolServerAlreadyConnected = errors.New("tool server already connected")
 
 var _ agent.ToolRegistry = (*Service)(nil)
 
@@ -35,7 +35,7 @@ func (s *Service) ToolServers(names ...string) ([]agent.ToolServer, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	// validate exisntence
+	// validate existence
 	errs := []error{}
 	servers := []agent.ToolServer{}
 	for _, n := range names {

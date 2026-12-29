@@ -100,7 +100,7 @@ func (s *mcpServer) Shutdown() {
 	defer s.mu.Unlock()
 
 	if s.sess != nil {
-		// always context canelled err
+		// always context canceled err
 		_ = s.sess.Close()
 	}
 }
@@ -163,7 +163,7 @@ func (s *mcpServer) monitorSession(ctx context.Context) {
 			return
 		case <-ticker.C:
 			if err := s.sess.Ping(ctx, &mcpsdk.PingParams{}); err != nil {
-				// swallow ping error. cause it always dissconeciton
+				// swallow ping error. cause it always disconnection
 				return
 			}
 		}

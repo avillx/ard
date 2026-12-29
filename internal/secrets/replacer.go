@@ -33,7 +33,7 @@ func (r *Replacer) UpdateSecrets(secrets map[string]string) error {
 
 	keys := slices.Collect(maps.Keys(secrets))
 
-	// sort is necceccary cause sorter secret can hide a part of longer
+	// sort is necessary because a shorter secret can hide part of a longer one
 	sort.Slice(keys, func(a, b int) bool {
 		firstKey := keys[a]
 		secondKey := keys[b]

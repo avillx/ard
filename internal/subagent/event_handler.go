@@ -31,7 +31,7 @@ type subAgentEventHandler struct {
 	mistakes         []error
 	toolErrs         []error
 	compactionsCount int
-	stopedAt         time.Time
+	stoppedAt        time.Time
 }
 
 func NewEventHandler(
@@ -62,7 +62,7 @@ func (h *subAgentEventHandler) HandleCompleteEvent(_ context.Context, ev *agent.
 
 func (h *subAgentEventHandler) HandleLoopExitEvent(_ context.Context, ev *agent.LoopExitEvent) error {
 	h.loopExitErr = ev.Err()
-	h.stopedAt = time.Now()
+	h.stoppedAt = time.Now()
 	return nil
 }
 
@@ -96,10 +96,10 @@ func (h *subAgentEventHandler) representResponse() string {
 
 	// Represent metadata of request
 	fmt.Fprintf(&sb, "\n\n\n---\n\n")
-	fmt.Fprintf(&sb, "\n\n\n# Reponse meta info:\n\n")
+	fmt.Fprintf(&sb, "\n\n\n# Response meta info:\n\n")
 	fmt.Fprintf(&sb, "Sub agent profile ID: %s\n", h.profileID)
 	fmt.Fprintf(&sb, "Sub agent session ID: %s\n", h.sessID)
-	fmt.Fprintf(&sb, "Time to request: %s\n", h.stopedAt.Sub(h.createdAt).String())
+	fmt.Fprintf(&sb, "Time to request: %s\n", h.stoppedAt.Sub(h.createdAt).String())
 
 	// Represent problems
 	reprCompactions(&sb, h.compactionsCount)
@@ -123,7 +123,7 @@ func reprCompactions(w io.Writer, compactionsCount int) {
 	if compactionsCount > 0 {
 		fmt.Fprintf(w, "\n\n\n## Context Compactions\n\n")
 		fmt.Fprintf(
-			w, "This session reaches lenght limit %d times.\n", compactionsCount,
+			w, "This session reaches length limit %d times.\n", compactionsCount,
 		)
 		fmt.Fprintf(w, "Is not an error but this means tasks it is very complex\n")
 	}
@@ -132,7 +132,7 @@ func reprCompactions(w io.Writer, compactionsCount int) {
 func reprToolErrs(w io.Writer, errs []error) {
 	if len(errs) > 0 {
 		fmt.Fprintf(w, "\n\n\n## Tool Errors\n\n")
-		fmt.Fprintf(w, "While agent process your request agent recive tool errors: \n")
+		fmt.Fprintf(w, "While agent process your request agent receive tool errors: \n")
 		for i, te := range errs {
 			fmt.Fprintf(w, "%d. %v\n", i+1, te)
 		}

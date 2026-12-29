@@ -46,7 +46,7 @@ func (f *TemporaryFiles) Reload(_ context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	f.releaseUnexisted(entry)
+	f.releaseMissing(entry)
 	f.stageNew(entry)
 
 	return nil
@@ -55,7 +55,7 @@ func (f *TemporaryFiles) Reload(_ context.Context) error {
 func (f *TemporaryFiles) Run(ctx context.Context) error {
 	if err := f.Reload(ctx); err != nil {
 		f.logger.ErrorContext(ctx, "temporary files not staged", "error", err)
-		// this case is not return cause service can be reloaded
+		// this case does not return because the service can be reloaded
 	}
 
 	<-ctx.Done()
@@ -100,7 +100,7 @@ func (f *TemporaryFiles) watchFor(p string) {
 	f.logger.Info("element deletion planned", "element", p, "TTL (minutes)", (TMPEntryTTL / time.Minute))
 }
 
-func (f *TemporaryFiles) releaseUnexisted(existed []os.DirEntry) {
+func (f *TemporaryFiles) releaseMissing(existed []os.DirEntry) {
 	existMap := make(map[string]struct{}, len(existed))
 	for _, e := range existed {
 		existMap[resolveTmpEntryPath(e.Name())] = struct{}{}

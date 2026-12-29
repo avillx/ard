@@ -144,7 +144,7 @@ func MustResolveTypedElements[T any](obj any) iter.Seq[T] {
 		typed, ok := reflect.TypeAssert[T](field)
 		if !ok {
 			msg := fmt.Sprintf(
-				"Struct config is broken, and contain wrong types, Type %s must be %T",
+				"Struct config is broken, and contains wrong types, Type %s must be %T",
 				field.Type().String(), typed,
 			)
 			panic(msg)

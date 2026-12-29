@@ -20,5 +20,5 @@ func NewAgentMistakeErrorf(format string, arg ...any) error {
 	}
 }
 
-func (e *AgentMistakeError) Error() string   { return "Agent make mistakes" }
+func (e *AgentMistakeError) Error() string   { return "Agent makes mistakes" }
 func (e *AgentMistakeError) Message() string { return e.msg }

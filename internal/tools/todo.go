@@ -30,7 +30,7 @@ func NewTodoToolServer(todoSvc *todo.Service, logger *slog.Logger) *TodoToolServ
 }
 
 func (t *TodoToolServer) Instruction() string {
-	return `## Todo managment:
+	return `## Todo management:
 When your task is too complex create a plan with todo list and follow it step by step
 Use create_todo to plan steps before starting a multistep task.
 Keep titles short and action-oriented.`

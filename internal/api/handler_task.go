@@ -48,7 +48,7 @@ func (s *taskHandler) patch(_ http.ResponseWriter, r *http.Request) Response {
 
 	if err := s.taskSvc.Patch(taskName, patchReq.toPatch()); err != nil {
 		if errors.Is(err, task.ErrTaskNotExist) {
-			return NewNotFound("task is not exist")
+			return NewNotFound("task does not exist")
 		}
 
 		if errors.Is(err, task.ErrInvalidConfig) ||
@@ -67,7 +67,7 @@ func (s *taskHandler) delete(_ http.ResponseWriter, r *http.Request) Response {
 	taskName := r.PathValue("name")
 	if err := s.taskSvc.Delete(taskName); err != nil {
 		if errors.Is(err, task.ErrTaskNotExist) {
-			return NewNotFound("task is not exist")
+			return NewNotFound("task does not exist")
 		}
 
 		return NewInternalError(err)

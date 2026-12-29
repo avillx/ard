@@ -86,7 +86,7 @@ func (g *processGateway) CreateSession(ctx context.Context) (*mcpsdk.ClientSessi
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
-	// NOTE: Technically agent with mcp config edit premissions can execute any command
+	// NOTE: Technically agent with mcp config edit permissions can execute any command
 	cmd := exec.CommandContext(ctx, g.command, g.args...) //nolint: gosec // So this is a one of core features
 	cmd.Env = append(os.Environ(), envToSlice(g.env)...)
 

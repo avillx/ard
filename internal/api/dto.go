@@ -89,7 +89,7 @@ func toolCallsToResponses(calls []*agent.ToolCall) []ToolCallResponse {
 	for _, c := range slices.Clone(calls) {
 		var args map[string]any
 		if err := json.Unmarshal(c.Arguments, &args); err != nil {
-			args = map[string]any{"inavlid_args": string(c.Arguments)}
+			args = map[string]any{"invalid_args": string(c.Arguments)}
 		}
 		responses = append(responses, ToolCallResponse{
 			ID:   c.ID,
@@ -549,7 +549,7 @@ type ProvidedToolCallResponse struct {
 	Name agent.ToolName `json:"tool"`
 	Args map[string]any `json:"args,omitempty"`
 
-	// link for await result
+	// link for awaiting result
 	ResultID  string `json:"result_id,omitempty"`
 	ProfileID string `json:"agent_id"`
 	SessionID string `json:"session_id"`

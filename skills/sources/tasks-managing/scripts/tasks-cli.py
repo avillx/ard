@@ -232,7 +232,7 @@ def cmd_profiles(_: argparse.Namespace) -> None:
     show(
         {
             profile_id: payload(
-                parse_model(Profile, item, f"GET /profile {profile_id!r}", strict=False)
+                parse_model(Profile, item, f"GET /profile {profile_id!r}", strict=False),
             )
             for profile_id, item in body.items()
         },

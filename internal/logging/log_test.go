@@ -31,11 +31,11 @@ func (h *countingHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
 
 func (h *countingHandler) WithGroup(string) slog.Handler { return h }
 
-func TestWrapForAgentLogHanlderWritesToBoth(t *testing.T) {
+func TestWrapForAgentLogHandlerWritesToBoth(t *testing.T) {
 	writer := &countingWriter{}
 	handler := &countingHandler{}
 
-	logger := slog.New(logging.WrapForAgentLogHanlder(handler, writer))
+	logger := slog.New(logging.WrapForAgentLogHandler(handler, writer))
 	logger.Info("hello")
 
 	if handler.count != writer.count {

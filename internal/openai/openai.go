@@ -8,18 +8,18 @@ import (
 	"github.com/openai/openai-go/v3/shared"
 )
 
-func messagesToOpenAI(internalFromatMessages []agent.Message) []openai.ChatCompletionMessageParamUnion {
-	messages := make([]openai.ChatCompletionMessageParamUnion, 0, len(internalFromatMessages))
-	for _, msg := range internalFromatMessages {
+func messagesToOpenAI(internalFormatMessages []agent.Message) []openai.ChatCompletionMessageParamUnion {
+	messages := make([]openai.ChatCompletionMessageParamUnion, 0, len(internalFormatMessages))
+	for _, msg := range internalFormatMessages {
 		messages = append(messages, messageToOpenAI(msg)...)
 	}
 	return messages
 }
 
-func messageToOpenAI(internalFromatMessage agent.Message) []openai.ChatCompletionMessageParamUnion {
+func messageToOpenAI(internalFormatMessage agent.Message) []openai.ChatCompletionMessageParamUnion {
 	var result openai.ChatCompletionMessageParamUnion
 
-	switch msg := internalFromatMessage.(type) {
+	switch msg := internalFormatMessage.(type) {
 	case *agent.AgentMessage:
 		result = agentMessageToOpenAI(msg)
 	case *agent.SystemMessage:

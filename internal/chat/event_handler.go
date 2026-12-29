@@ -91,13 +91,13 @@ func (h *ChatEventHandler) HandleToolCallErrEvent(ctx context.Context, ev *agent
 }
 
 func (h *ChatEventHandler) HandleToolResultEvent(ctx context.Context, ev *agent.ToolResultEvent) error {
-	h.logger.InfoContext(ctx, "tool result recivied", "tool", ev.Call().ToolName)
+	h.logger.InfoContext(ctx, "tool result received", "tool", ev.Call().ToolName)
 	h.sess.AddMessages(agent.NewToolResultMessage(ev.Result()))
 	return nil
 }
 
 func (h *ChatEventHandler) HandleCompletionMistakeEvent(ctx context.Context, ev *agent.CompletionMistakeEvent) error {
-	h.logger.InfoContext(ctx, "compltion mistake", "error", ev.Err())
+	h.logger.InfoContext(ctx, "completion mistake", "error", ev.Err())
 	return nil
 }
 

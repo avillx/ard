@@ -33,7 +33,7 @@ func NewFileSystemToolServer(storage *files.Storage, logger *slog.Logger) *FileS
 
 // NewFileEditToolServer provides FileSystemToolServer with only edit tool.
 // The reason of existence this tool server is the smarter models rely on
-// a shell more than on a atomic toolbetter to give them shell + edit tool
+// a shell more than on an atomic tool. Better to give them shell + edit tool
 // over full fs access, in any case they just use shell.
 func NewFileEditToolServer(storage *files.Storage, logger *slog.Logger) *FileSystemToolServer {
 	return &FileSystemToolServer{
@@ -49,7 +49,7 @@ func (r *FileSystemToolServer) Instruction() string {
 
 func mapFSErrs(err error) error {
 	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
-		// PathError has aleady path and explanation
+		// PathError has already path and explanation
 		return agent.NewAgentMistakeError(pathErr.Error())
 	}
 	return err

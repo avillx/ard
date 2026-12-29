@@ -79,12 +79,12 @@ func (f *MemoryFiles) MemoryIndex() (map[string]string, error) {
 }
 
 func (f *MemoryFiles) GetMemory(name string) (string, error) {
-	enties, err := fs.ReadDir(f.storage.Root().FS(), MemoryDir)
+	entries, err := fs.ReadDir(f.storage.Root().FS(), MemoryDir)
 	if err != nil {
 		return "", err
 	}
 
-	for _, e := range enties {
+	for _, e := range entries {
 		if strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())) == name {
 			data, err := f.storage.Root().ReadFile(filepath.Join(MemoryDir, e.Name()))
 			if err != nil {

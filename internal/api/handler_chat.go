@@ -42,7 +42,7 @@ func (h *chatHandler) chat(w http.ResponseWriter, r *http.Request) Response {
 	stream := newStream(w)
 	defer stream.close()
 
-	// should send error to stream to avoid superflous
+	// should send error to stream to avoid superfluous
 	chatReq, err := decodeValid[ChatRequest](r)
 	if err != nil {
 		stream.sendError(http.StatusBadRequest, err)
@@ -53,7 +53,7 @@ func (h *chatHandler) chat(w http.ResponseWriter, r *http.Request) Response {
 		return nil
 	}
 
-	providedToolServers := NewProivdedToolServers(
+	providedToolServers := NewProvidedToolServers(
 		stream,
 		chatReq.ProvidedToolServers,
 		h.waiterRegister,
@@ -101,7 +101,7 @@ func (h *streamEventHandler) HandleCompactionEvent(_ context.Context, ev *agent.
 	h.stream.send(CompactionResponse{
 		Type: Compaction,
 		// TODO: eliminate this shit
-		Message: "compaction has been proceed",
+		Message: "compaction has been processed",
 		Result:  ev.Summary(),
 	})
 	return nil

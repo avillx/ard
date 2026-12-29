@@ -148,7 +148,7 @@ func (s *HTTPHandler) wrapResponse(h EndpointHandler, log bool) http.HandlerFunc
 			logger.ErrorContext(ctx, "internal", "error", cause.Err())
 		}
 
-		// log result. if log enbaled. Errors logs any way but success optinally can be not loged
+		// log result. if log enabled. Errors logged anyway but success optionally can be not logged
 		if log {
 			logger.InfoContext(ctx, "respond", "status", response.StatusCode())
 		}
@@ -173,7 +173,7 @@ func respondPanicSafe(
 	w http.ResponseWriter,
 	r *http.Request,
 	h EndpointHandler,
-) (resp Response) { //nolint: nonamedreturns // is a require for recover
+) (resp Response) { //nolint: nonamedreturns // is a requirement for recover
 	defer func() {
 		if p := recover(); p != nil {
 			resp = NewInternalError(fmt.Errorf("endpoint panic: %v", p))

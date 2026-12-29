@@ -56,14 +56,14 @@ func NewSubAgentToolServer(
 
 func (t *SubAgentToolServer) Instruction() string {
 	const instruction = `## Sub Agents:
-You can call sub agent for delegateing task. To agent with diffirent capabilities.
+You can call sub agent for delegating task. To agent with different capabilities.
 Sub agents is your side instance with clean context,
 Do it when operation too complex (5+ toolcalls).
 Request should be exhaustive: e.g. task, details, context and expected result.
 You can manage it sessions.
 Leave session_id blank and specify profile_id for create session
-Specify session_id and leave profile_id blank for request to aleady exist session
-You CAN set TODO's for agent. TODO's is list of requred steps to perform operation.
+Specify session_id and leave profile_id blank for request to already exist session
+You CAN set TODO's for agent. TODO's is list of required steps to perform operation.
 Todo is optional; Set it only when point is required and agent must do it.
 `
 
@@ -82,7 +82,7 @@ Todo is optional; Set it only when point is required and agent must do it.
 	fmt.Fprintf(&sb, "%s\n\n", instruction)
 	fmt.Fprintf(&sb, "Profiles:\n")
 	for _, p := range profiles {
-		// Base profile for profile managmet by user. Agent should not be in context.
+		// Base profile for profile management by user. Agent should not be in context.
 		// replace 'base' id to `default` it's ok.
 		pID := p.ID()
 		if pID == profile.BaseProfileID {
@@ -165,9 +165,9 @@ func (t *SubAgentTool) CallWith(ctx context.Context, args SubAgentToolArgs) ([]a
 	res, err := t.subAgentCaller.Call(ctx, args.SessionID, args.ProfileID, args.Request, args.Todos)
 	if err != nil {
 		switch {
-		// profile or session is required, Recive nothing.
+		// profile or session is required, Receive nothing.
 		case errors.Is(err, subagent.ErrProfileOrSessIDRequired):
-			explanation := "set profile ID for create a new session or specify id of aleady existed session"
+			explanation := "set profile ID for create a new session or specify id of already existed session"
 			err = agent.NewAgentMistakeErrorf("%v: %s", err, explanation)
 
 		// errors with profile

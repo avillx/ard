@@ -122,7 +122,7 @@ func (s *stubProfileStorage) Get(id profile.ID) (profile.Profile, error) {
 
 type todoService interface {
 	Add(session.ID, ...string) error
-	UnsolovedTODOsList(session.ID) ([]todo.Item, error)
+	UnresolvedTODOsList(session.ID) ([]todo.Item, error)
 	List(session.ID) ([]todo.Item, error)
 }
 

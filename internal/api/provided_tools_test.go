@@ -394,7 +394,7 @@ func TestToolResultEndpointValidation(t *testing.T) {
 			"nope",
 			mustMarshalBody(t, okResult("x")),
 			http.StatusNotFound,
-			"resultID is not exist",
+			"resultID does not exist",
 		},
 		{
 			"broken json",

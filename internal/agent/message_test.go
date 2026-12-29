@@ -76,13 +76,13 @@ func TestMergeMatchedPair(t *testing.T) {
 			name:    "refuses to merge tool results",
 			a:       agent.NewToolResultMessage(toolResult),
 			b:       agent.NewToolResultMessage(toolResult),
-			wantErr: agent.ErrCantMergeToolResult,
+			wantErr: agent.ErrCannotMergeToolResult,
 		},
 		{
 			name:    "refuses to merge different types",
 			a:       agent.NewUserMessage("first"),
 			b:       agent.NewAgentMessage("second", nil),
-			wantErr: agent.ErrDiffirentTypes,
+			wantErr: agent.ErrDifferentTypes,
 		},
 		{
 			name:    "refuses unknown message type",

@@ -38,7 +38,7 @@ func (h *mcpHandler) setServer(_ http.ResponseWriter, r *http.Request) Response 
 	if err := h.mcpSvc.SetServer(r.Context(), mcpID, connectReq.toServerGatewayConfig()); err != nil {
 		if errors.Is(err, mcp.ErrEmptyConfig) ||
 			errors.Is(err, mcp.ErrTwoGateways) ||
-			errors.Is(err, mcp.ErrHTTPGatewayRequreURL) ||
+			errors.Is(err, mcp.ErrHTTPGatewayRequireURL) ||
 			errors.Is(err, mcp.ErrCommandGatewayRequireCommand) ||
 			errors.Is(err, mcp.ErrHasNoGateway) {
 			return NewBadRequest(err.Error())

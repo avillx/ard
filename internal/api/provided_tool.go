@@ -9,15 +9,15 @@ import (
 
 var (
 	_ agent.ToolServer    = (*ProvidedToolServer)(nil)
-	_ chat.ToolInstructer = (*ProvidedToolServer)(nil)
+	_ chat.ToolInstructor = (*ProvidedToolServer)(nil)
 )
 
 type ProvidedToolServer struct {
-	tools      []agent.Tool
-	instuction string
+	tools       []agent.Tool
+	instruction string
 }
 
-func NewProivdedToolServers(
+func NewProvidedToolServers(
 	s *Stream,
 	providedToolServers []ProvidedToolServerRequest,
 	waiterRegister ResultWaiterRegister,
@@ -33,15 +33,15 @@ func NewProivdedToolServers(
 
 		// produce ts
 		toolServers = append(toolServers, &ProvidedToolServer{
-			tools:      providedTools,
-			instuction: tsReq.Instruction,
+			tools:       providedTools,
+			instruction: tsReq.Instruction,
 		})
 	}
 
 	return toolServers
 }
 
-func (s *ProvidedToolServer) Instruction() string { return s.instuction }
+func (s *ProvidedToolServer) Instruction() string { return s.instruction }
 func (s *ProvidedToolServer) Tools() []agent.Tool { return s.tools }
 
 var _ agent.Tool = (*ProvidedTool)(nil)
@@ -88,7 +88,7 @@ func (t *ProvidedTool) Call(ctx context.Context, args agent.ToolArguments) ([]ag
 	profileID, _ := chat.ProfileIDFromContext(ctx)
 	sessionID, _ := chat.SessionIDFromContext(ctx)
 
-	// ID sended to gateway for await recive reponse
+	// ID sent to gateway to await a response
 	resultID, resultSink, releaseCh := t.waiterRegister.Register()
 	defer releaseCh()
 
@@ -105,17 +105,17 @@ func (t *ProvidedTool) Call(ctx context.Context, args agent.ToolArguments) ([]ag
 	ctx, cancel := context.WithTimeout(ctx, providedToolResponseTimeout)
 	defer cancel()
 
-	var reponse ProvidedToolResultRequest
+	var response ProvidedToolResultRequest
 	select {
 	case <-ctx.Done():
-		msg := "timeout exceed, if tool can work longer than 30s - system anyway drop this toolcall after 30s"
+		msg := "timeout exceeded, if tool can work longer than 30s - system will drop this toolcall after 30s anyway"
 		return nil, agent.NewAgentMistakeError(msg)
-	case reponse = <-resultSink:
+	case response = <-resultSink:
 	}
 
-	if reponse.ErrMessage != "" {
-		return nil, agent.NewAgentMistakeError(reponse.ErrMessage)
+	if response.ErrMessage != "" {
+		return nil, agent.NewAgentMistakeError(response.ErrMessage)
 	}
 
-	return reponse.Result, nil
+	return response.Result, nil
 }

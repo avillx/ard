@@ -54,7 +54,7 @@ func TestUpdate(t *testing.T) {
 	}
 }
 
-func TestUnsolovedTODOsList(t *testing.T) {
+func TestUnresolvedTODOsList(t *testing.T) {
 	svc := todo.NewService(todo.NewInMemoryStore())
 	sessID := session.ID("sess-1")
 
@@ -70,7 +70,7 @@ func TestUnsolovedTODOsList(t *testing.T) {
 		t.Fatalf("update declined: %v", err)
 	}
 
-	unsolved, err := svc.UnsolovedTODOsList(sessID)
+	unsolved, err := svc.UnresolvedTODOsList(sessID)
 	if err != nil {
 		t.Fatalf("unsolved list: %v", err)
 	}

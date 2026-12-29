@@ -5,17 +5,17 @@ import (
 	"context"
 )
 
-type Replcaer interface {
+type Replacer interface {
 	Replace(text string) string
 }
 
 var _ agent.CompletionHook = (*NeverTypeSecretsHook)(nil)
 
 type NeverTypeSecretsHook struct {
-	r Replcaer
+	r Replacer
 }
 
-func NewNeverTypeSecretsHook(r Replcaer) *NeverTypeSecretsHook {
+func NewNeverTypeSecretsHook(r Replacer) *NeverTypeSecretsHook {
 	return &NeverTypeSecretsHook{r: r}
 }
 
@@ -30,10 +30,10 @@ func (h *NeverTypeSecretsHook) Apply(
 var _ agent.ToolCallHook = (*NeverToolCallSecretsHook)(nil)
 
 type NeverToolCallSecretsHook struct {
-	r Replcaer
+	r Replacer
 }
 
-func NewNeverToolCallSecretsHook(r Replcaer) *NeverToolCallSecretsHook {
+func NewNeverToolCallSecretsHook(r Replacer) *NeverToolCallSecretsHook {
 	return &NeverToolCallSecretsHook{r: r}
 }
 
@@ -51,10 +51,10 @@ func (h *NeverToolCallSecretsHook) Apply(
 var _ agent.ToolResultHook = (*NeverReadSecretsHook)(nil)
 
 type NeverReadSecretsHook struct {
-	r Replcaer
+	r Replacer
 }
 
-func NewNeverReadSecretsHook(r Replcaer) *NeverReadSecretsHook {
+func NewNeverReadSecretsHook(r Replacer) *NeverReadSecretsHook {
 	return &NeverReadSecretsHook{r: r}
 }
 

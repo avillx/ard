@@ -50,7 +50,7 @@ func (h *ContentSizeLimitHook) Apply(
 	keptPercent := h.limitBytes * percentScale / len(buf)
 	err := agent.NewAgentMistakeErrorf(
 		"result is over %d kb, and was truncated to %d%%",
-		h.limitBytes/bytesPerKilobyte, // repr in kilobites
+		h.limitBytes/bytesPerKilobyte, // repr in kilobytes
 		keptPercent,
 	)
 

@@ -37,7 +37,7 @@ func (h *sessionHandler) headers(_ http.ResponseWriter, _ *http.Request) Respons
 	sessions, err := h.sessSvc.Headers()
 	if err != nil {
 		var brokenHeadersError *session.BrokenHeadersError
-		// if is not a broken headers then is some the real internal problem
+		// if it is not a broken headers error then it is a real internal problem
 		if !errors.As(err, &brokenHeadersError) {
 			return NewInternalError(err)
 		}

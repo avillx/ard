@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-const ExtrasTaskAutonomusKey = "autonomus"
+const ExtrasTaskAutonomousKey = "autonomus"
 
 type SessionCreator interface {
 	Create(profile.ID, map[string]any) (session.ID, error)
@@ -45,7 +45,7 @@ func (s *executor) Execute(ctx context.Context, t Config) {
 
 func (s *executor) processRecipientTask(ctx context.Context, profileID profile.ID, request string) error {
 	extras := map[string]any{
-		ExtrasTaskAutonomusKey: true,
+		ExtrasTaskAutonomousKey: true,
 	}
 
 	sessID, err := s.sessionCreator.Create(profileID, extras)
@@ -53,7 +53,7 @@ func (s *executor) processRecipientTask(ctx context.Context, profileID profile.I
 		return err
 	}
 
-	msg := strings.Join([]string{prompt.GetAutonomusGuidance(), request}, "\n\n")
+	msg := strings.Join([]string{prompt.GetAutonomousGuidance(), request}, "\n\n")
 
 	return s.chatExecutor.Chat(
 		ctx,

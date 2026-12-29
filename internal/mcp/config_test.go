@@ -29,7 +29,7 @@ func TestServerGatewayConfigValidate(t *testing.T) {
 		{
 			name:    "http url empty",
 			cfg:     mcp.ServerGatewayConfig{HTTPGateway: &mcp.HTTPGatewayConfig{}},
-			wantErr: mcp.ErrHTTPGatewayRequreURL,
+			wantErr: mcp.ErrHTTPGatewayRequireURL,
 		},
 		{
 			name:    "command empty",

@@ -149,7 +149,7 @@ func (s *Service) startTask(cfg Config) error {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 
-		// if task was stoped external (stop invoked not by task itself) then
+		// if task was stopped external (stop invoked not by task itself) then
 		// in runtimes, rt pointer not the same.
 		// external stopper must:
 		// - take lock
@@ -161,11 +161,11 @@ func (s *Service) startTask(cfg Config) error {
 		s.logger.Info("disabling", "task", cfg.Name)
 
 		// no need to delete runtime pointer from s.runtimes.
-		// Because Reload() any way do this.
+		// Because Reload() does this anyway.
 		if err := s.repo.Delete(cfg.Name); err != nil {
 			s.logger.Error("disabling", "task", cfg.Name, "error", err)
-			// to prevent died task leak on failed delete task.
-			// this point delete it form runtimes
+			// to prevent dead task leak on failed delete task.
+			// at this point delete it from runtimes
 			delete(s.runtimes, cfg.Name)
 		}
 	}()
@@ -239,7 +239,7 @@ func (s *Service) Patch(name string, patch Patch) error {
 			return err
 		}
 
-		// delete depricated task from repo
+		// delete deprecated task from repo
 		if err := s.repo.Delete(cfg.Name); err != nil {
 			return err
 		}
@@ -279,7 +279,7 @@ func (s *Service) validateIdentity(id string) error {
 
 var _ profile.Syncer = (*Service)(nil)
 
-// DeleteProfile implement profile.Syncer for delete tasks where used already deleted profile.
+// DeleteProfile implements profile.Syncer to delete tasks that use an already deleted profile.
 func (s *Service) DeleteProfile(deletedProfileID profile.ID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

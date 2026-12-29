@@ -69,7 +69,7 @@ func (s *ProfileConfigFile) Load() (map[profile.ID]profile.Patch, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	// For prevent access by agent
+	// To prevent access by agent
 	tryChmod(s.storage.Root(), ProfileConfigFilePath, ModeARWX)
 	defer tryChmod(s.storage.Root(), ProfileConfigFilePath, ModeNoAccess)
 
@@ -90,7 +90,7 @@ func (s *ProfileConfigFile) Save(profilePatches map[profile.ID]profile.Patch) er
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// For prevent access by agent
+	// To prevent access by agent
 	tryChmod(s.storage.Root(), ProfileConfigFilePath, ModeARWX)
 	defer tryChmod(s.storage.Root(), ProfileConfigFilePath, ModeNoAccess)
 

@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// ErrCron is returned when cronfactory recieve some expression that can't produce cron.
-var ErrCron = errors.New("cron is not support this expression")
+// ErrCron is returned when cronfactory receives some expression that can't produce cron.
+var ErrCron = errors.New("cron does not support this expression")
 
 type Cron interface {
 	NextTime() time.Duration
@@ -15,7 +15,7 @@ type Cron interface {
 
 type CronFactory func(exp string) (Cron, error)
 
-// MustCron use it wise.
+// MustCron use it wisely.
 func MustCron(expr string, f CronFactory) Cron {
 	cron, err := f(expr)
 	if err != nil {

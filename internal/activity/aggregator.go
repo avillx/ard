@@ -15,9 +15,9 @@ import (
 
 const defaultFlushInterval = 120 * time.Second // multiplies on seconds
 
-var ErrMessageBufferNotExist = errors.New("message buffer is not exist")
+var ErrMessageBufferNotExist = errors.New("message buffer does not exist")
 
-// concurent safe messages buffer.
+// concurrent safe messages buffer.
 type messageBuffer struct {
 	msgs []agent.Message
 	mu   sync.Mutex
@@ -173,8 +173,8 @@ func (s *Aggregator) extractActivity(ctx context.Context, buf *messageBuffer) (s
 		agent.NewUserMessage(buf.transcript()),
 	}
 
-	// TODO: replace model.Complete on a RunAgenLoop to eliminate buffer overflow case
-	// No is only model error retrys
+	// TODO: replace model.Complete on a RunAgentLoop to eliminate buffer overflow case
+	// No is only model error retries
 	completion, err := agent.CompletionWithModelErrHandling(ctx, model, activityMessages)
 	if err != nil {
 		return "", err

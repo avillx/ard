@@ -11,7 +11,7 @@ import (
 const (
 	SkillsDir = "skills"
 
-	// SkillsSystemDir is a directory for store system skills
+	// SkillsSystemDir is a directory to store system skills
 	// delivered with agent.
 	SkillsSystemDir = "ard-sys"
 	SkillFile       = "SKILL.md"

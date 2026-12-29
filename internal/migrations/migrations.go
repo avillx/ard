@@ -154,7 +154,7 @@ func ApplyAll(root Storage, logger *slog.Logger, ms []Migration) error {
 			return fmt.Errorf("%w: %d, %s: %w", ErrMigrationFailed, num+i, m.Name, err)
 		}
 		logger.Info("applied", "num", num+i, "migration", m.Name)
-		if err := lockMigtation(root, num+i+1); err != nil {
+		if err := lockMigration(root, num+i+1); err != nil {
 			return fmt.Errorf("%w: %w", ErrLockMigrationFailed, err)
 		}
 	}
@@ -170,7 +170,7 @@ func getMigrationNum(root Storage) (int, error) {
 	return strconv.Atoi(string(data))
 }
 
-func lockMigtation(root Storage, num int) error {
+func lockMigration(root Storage, num int) error {
 	if err := root.Chmod(lockfile, 0o644); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}

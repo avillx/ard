@@ -28,7 +28,7 @@ func NewActivityLogFiles(storage *Storage) *ActivityLogFiles {
 }
 
 func (a *ActivityLogFiles) Log(r activity.Record) error {
-	// For prevent access by agent
+	// To prevent access by agent
 	tryChmod(a.storage.Root(), ActivityDir, ModeARWX)
 	defer tryChmod(a.storage.Root(), ActivityDir, ModeARX)
 
@@ -65,8 +65,8 @@ func (a *ActivityLogFiles) GetRange(
 	logs := []activity.Log{}
 
 	if _, err := a.storage.Root().Stat(ActivityDir); err != nil {
-		// if activity folder is not exist this means in any range just has no logs
-		// is not a actually error
+		// if activity folder does not exist, any range simply has no logs
+		// this is not actually an error
 		if errors.Is(err, fs.ErrNotExist) {
 			return logs, nil
 		}

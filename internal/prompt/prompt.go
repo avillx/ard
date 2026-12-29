@@ -52,7 +52,7 @@ func SubAgentGuidance() string { return subagentCallRaw }
 //go:embed templates/autonomous_request.md
 var autonomousRequestRaw string
 
-func GetAutonomusGuidance() string { return autonomousRequestRaw }
+func GetAutonomousGuidance() string { return autonomousRequestRaw }
 
 //go:embed templates/interruption_explanation.md
 var interruptionExplanationRaw string

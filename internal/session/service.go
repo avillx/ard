@@ -104,7 +104,7 @@ func (s *Service) Header(sessID ID) (Header, error) {
 
 var _ profile.Syncer = (*Service)(nil)
 
-// DeleteProfile implement profile.Syncer.
+// DeleteProfile implements profile.Syncer.
 func (s *Service) DeleteProfile(profileID profile.ID) error {
 	headers, err := s.repo.Headers()
 	if err != nil {

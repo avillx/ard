@@ -17,13 +17,13 @@ import (
 const ExtrasParentSessionIDKey = "parent_session"
 
 var (
-	// ErrProfileSpecified is returned when sub agent called with specefied session ID and profile ID.
-	ErrProfileSpecified = errors.New("session ID aleady present, no need to specify profile ID")
+	// ErrProfileSpecified is returned when sub agent called with specified session ID and profile ID.
+	ErrProfileSpecified = errors.New("session ID already present, no need to specify profile ID")
 
-	// ErrProfileOrSessIDRequired is returned when sub agent callwed without specified session ID or profile ID.
+	// ErrProfileOrSessIDRequired is returned when sub agent called without specified session ID or profile ID.
 	ErrProfileOrSessIDRequired = errors.New("profile ID or session ID required for sub agent")
 
-	// ErrSelfSessionAsSubAgent is returned when agent call sub agent with specfied current session where running now.
+	// ErrSelfSessionAsSubAgent is returned when agent call sub agent with specified current session where running now.
 	ErrSelfSessionAsSubAgent = errors.New("agent call current self running session as sub agent session")
 
 	// ErrNotASubAgentSession is returned when agent call sub agent with session created out of sub agent service.
@@ -32,13 +32,13 @@ var (
 	// ErrNotAllowedSession is returned when agent call sub agent created not in this session.
 	ErrNotAllowedSession = errors.New("sub agent with this session is not allowed")
 
-	// ErrNoParentSession is returned when in context kv stoage caller agent session ID is not found.
+	// ErrNoParentSession is returned when in context kv storage caller agent session ID is not found.
 	ErrNoParentSession = errors.New("no session ID found in context. May be sub agent called not by agent")
 )
 
 type todoService interface {
 	Add(session.ID, ...string) error
-	UnsolovedTODOsList(session.ID) ([]todo.Item, error)
+	UnresolvedTODOsList(session.ID) ([]todo.Item, error)
 	List(sessID session.ID) ([]todo.Item, error)
 }
 
@@ -174,8 +174,8 @@ func (s *Service) Call(
 	}
 
 	additionalToolServers := []agent.ToolServer{}
-	// Additional tools in chat never cached. so if first subh agent call has no todos
-	// and then sub agent second call recieve todos. It breaks provider cache
+	// Additional tools in chat never cached. so if first sub agent call has no todos
+	// and then sub agent second call receive todos. It breaks provider cache
 	// this is the reason to take all sub agents todo tools as persistent tools.
 	// even if sub agent has no todos
 	if !slices.Contains(p.ToolServers(), s.todoToolServerName) {

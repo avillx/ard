@@ -25,7 +25,7 @@ const (
 	ModeARX  = 0o555
 	ModeARW  = 0o666
 	ModeARWX = 0o777
-	// ModeNoAccess mode for prevent agent access. Assumed chmod in before service usage.
+	// ModeNoAccess mode to prevent agent access. Chmod is assumed before service usage.
 	ModeNoAccess = 0o077
 
 	InitTimeout = 10 * time.Second
@@ -74,7 +74,7 @@ func (s *Storage) Init(ctx context.Context, dir string) error {
 }
 
 // Root returns the data directory root.
-// The code must guarantees Root is not used before Init.
+// The code must guarantee Root is not used before Init.
 func (s *Storage) Root() *os.Root {
 	return s.root
 }
@@ -99,16 +99,16 @@ func seed(r *os.Root) error {
 	}
 
 	// Create a config Seed
-	fileSingatures := []fileSignature{
-		newFileSingature(ActivityConfigFilePath, activityConfigDoc, ModeARW),
-		newFileSingature(MCPConfigFilePath, mcpConfigDoc, ModeARW),
-		newFileSingature(ModelsConfigFilePath, modelsConfigDoc, ModeARW),
-		newFileSingature(ProfileConfigFilePath, profileConfigDoc, ModeNoAccess),
-		newFileSingature(TasksConfigFilePath, taskConfigDoc, ModeARW),
-		newFileSingature(SecretsConfigFilePath, secretsConfigDoc, ModeARW),
+	fileSignatures := []fileSignature{
+		newFileSignature(ActivityConfigFilePath, activityConfigDoc, ModeARW),
+		newFileSignature(MCPConfigFilePath, mcpConfigDoc, ModeARW),
+		newFileSignature(ModelsConfigFilePath, modelsConfigDoc, ModeARW),
+		newFileSignature(ProfileConfigFilePath, profileConfigDoc, ModeNoAccess),
+		newFileSignature(TasksConfigFilePath, taskConfigDoc, ModeARW),
+		newFileSignature(SecretsConfigFilePath, secretsConfigDoc, ModeARW),
 	}
 
-	for _, s := range fileSingatures {
+	for _, s := range fileSignatures {
 		if err := ensureFilePlaceholder(r, s.Path, []byte(s.DocComment), s.Mode); err != nil {
 			return err
 		}
@@ -230,7 +230,7 @@ type fileSignature struct {
 	Mode       fs.FileMode
 }
 
-func newFileSingature(p, c string, m fs.FileMode) fileSignature {
+func newFileSignature(p, c string, m fs.FileMode) fileSignature {
 	return fileSignature{
 		Path:       p,
 		DocComment: c,

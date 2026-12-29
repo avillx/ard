@@ -18,7 +18,7 @@ const (
 	// ExtrasExcludedToolsKey is used to save array of string names of a excluded tool servers.
 	ExtrasExcludedToolsKey = "excluded_tools"
 
-	// ExtrasInstructionKey is used to save additional instraction for system prompt.
+	// ExtrasInstructionKey is used to save additional instruction for system prompt.
 	ExtrasInstructionKey = "instruction"
 )
 
@@ -148,7 +148,7 @@ func (s *Service) buildChat(
 		}
 	}
 
-	// recieve tool servers by names
+	// receive tool servers by names
 	toolServers, err := s.toolRegistry.ToolServers(toolServerNames...)
 	if err != nil {
 		loggerWithProfile := s.logger.With("profile", p.ID())
@@ -219,7 +219,7 @@ func distillErrToolNotExist(err error, logger *slog.Logger) error {
 	errWrapper, ok := err.(interface{ Unwrap() []error })
 	if !ok {
 		if errors.Is(err, agent.ErrToolServerIsNotExist) {
-			logger.Warn("profile contain unexisted tools", "error", err)
+			logger.Warn("profile contain nonexistent tools", "error", err)
 			return nil
 		}
 		return err
@@ -228,7 +228,7 @@ func distillErrToolNotExist(err error, logger *slog.Logger) error {
 	var unExpectedErrs []error
 	for _, werr := range errWrapper.Unwrap() {
 		if errors.Is(werr, agent.ErrToolServerIsNotExist) {
-			logger.Warn("profile contain unexisted tools", "error", werr)
+			logger.Warn("profile contain nonexistent tools", "error", werr)
 			continue
 		}
 

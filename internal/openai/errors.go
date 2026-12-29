@@ -52,10 +52,10 @@ func NewRetryableError(statusCode int, reason, url string, err error) *Retryable
 }
 
 func (e *RetryableError) Retention() time.Duration { return defaultRetryableRetention }
-func (e *RetryableError) Message() string          { return fmt.Sprintf("Provider say '%s'", e.reason) }
+func (e *RetryableError) Message() string          { return fmt.Sprintf("Provider says '%s'", e.reason) }
 func (e *RetryableError) Unwrap() error            { return e.wrapped }
 func (e *RetryableError) Error() string {
-	return fmt.Sprintf("Provider send '%s' (%d) response. Url: %s", e.reason, e.statusCode, e.url)
+	return fmt.Sprintf("Provider sent '%s' (%d) response. Url: %s", e.reason, e.statusCode, e.url)
 }
 
 func AsRetryableError(err error) (*RetryableError, bool) {

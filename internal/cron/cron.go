@@ -15,7 +15,7 @@ type RobfigCron struct {
 
 var _ agent.CronFactory = NewCron
 
-// NewCron is wraps NewRobfigCron for an implementaion of agent.Cronfactory.
+// NewCron wraps NewRobfigCron for an implementation of agent.CronFactory.
 func NewCron(expression string) (agent.Cron, error) { return NewRobfigCron(expression) }
 
 func NewRobfigCron(expr string) (*RobfigCron, error) {

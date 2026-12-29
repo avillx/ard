@@ -42,7 +42,7 @@ func NewService(
 func (s *Service) Run(ctx context.Context) error {
 	if err := s.Reload(ctx); err != nil {
 		s.logger.ErrorContext(ctx, "service is not loaded", "error", err)
-		// this case is not return cause service can be reloaded
+		// this case does not return because the service can be reloaded
 	}
 	<-ctx.Done()
 	return nil
@@ -50,7 +50,7 @@ func (s *Service) Run(ctx context.Context) error {
 
 func (s *Service) Commit(sessID session.ID, msgs []agent.Message) {
 	if !s.Config().Enabled {
-		// if sevice disabled then drop commits silently
+		// if service disabled then drop commits silently
 		return
 	}
 	s.aggregator.Aggregate(sessID, msgs)

@@ -22,13 +22,13 @@ var (
 	ErrBaseURLRequired = errors.New("base URL is required")
 
 	// ErrProviderNotExist is returned when profile is not found.
-	ErrProviderNotExist = errors.New("provider is not exist")
+	ErrProviderNotExist = errors.New("provider does not exist")
 
-	// ErrProviderExist is returned when add new provider with the same name as aleready existed.
-	ErrProviderExist = errors.New("provider already exist")
+	// ErrProviderExist is returned when adding a new provider whose name already exists.
+	ErrProviderExist = errors.New("provider already exists")
 
-	// ErrModelNotExist is returned when get unexisted model.
-	ErrModelNotExist = errors.New("model is not exist")
+	// ErrModelNotExist is returned when getting a nonexistent model.
+	ErrModelNotExist = errors.New("model does not exist")
 )
 
 // LoadError is returned when load model is failed.

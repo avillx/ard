@@ -40,7 +40,10 @@ const (
 	MCPConfigFileName = "mcp.toml"
 )
 
-var MCPConfigFilePath = filepath.Join(ConfigDir, MCPConfigFileName) //nolint: gochecknoglobals // for os independet path
+var MCPConfigFilePath = filepath.Join( //nolint: gochecknoglobals // for os independent path
+	ConfigDir,
+	MCPConfigFileName,
+)
 
 type MCPServerConfigFileDTO map[mcp.ServerID]*MCPServerConfigDTO
 

@@ -14,7 +14,7 @@ func TestPublicFunctionsDoNotPanic(t *testing.T) {
 	prompt.ToolUsageGuide()
 	prompt.DefaultAgentProfile()
 	prompt.SubAgentGuidance()
-	prompt.GetAutonomusGuidance()
+	prompt.GetAutonomousGuidance()
 	prompt.InterruptionExplanation()
 	prompt.PersistentMemory("some memory index")
 	prompt.SkillGuidance("some skills")

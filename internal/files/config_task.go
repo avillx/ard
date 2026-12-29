@@ -51,7 +51,7 @@ const (
 	TasksConfigFileName = "tasks.toml"
 )
 
-var TasksConfigFilePath = filepath.Join( //nolint: gochecknoglobals // for os independet path
+var TasksConfigFilePath = filepath.Join( //nolint: gochecknoglobals // for os independent path
 	ConfigDir,
 	TasksConfigFileName,
 )
@@ -112,7 +112,7 @@ func NewTaskConfigFile(storage *Storage) *TaskConfigFile {
 	}
 }
 
-// All implements task.Repo All recieve return all tasks config.
+// All implements task.Repo All receive return all tasks config.
 func (tf *TaskConfigFile) All() (map[string]task.Config, error) {
 	tf.mu.RLock()
 	defer tf.mu.RUnlock()
@@ -125,7 +125,7 @@ func (tf *TaskConfigFile) All() (map[string]task.Config, error) {
 	return dto.toConfig(), nil
 }
 
-// Get implements task.Repo Get recieve task config id and return it.
+// Get implements task.Repo Get receive task config id and return it.
 func (tf *TaskConfigFile) Get(id string) (task.Config, error) {
 	tf.mu.RLock()
 	defer tf.mu.RUnlock()
@@ -143,7 +143,7 @@ func (tf *TaskConfigFile) Get(id string) (task.Config, error) {
 	return t.toConfig(id), nil
 }
 
-// Save implements task.Repo Save recieve task config and save it in config file.
+// Save implements task.Repo Save receive task config and save it in config file.
 func (tf *TaskConfigFile) Save(t task.Config) error {
 	tf.mu.Lock()
 	defer tf.mu.Unlock()
@@ -159,7 +159,7 @@ func (tf *TaskConfigFile) Save(t task.Config) error {
 	return tf.SaveConfig(configData)
 }
 
-// Delete implements task.Repo Delete recieve id of task config and delete one
+// Delete implements task.Repo Delete receive id of task config and delete one
 // return task.ErrTaskNotExist if task is not in config file.
 func (tf *TaskConfigFile) Delete(id string) error {
 	tf.mu.Lock()

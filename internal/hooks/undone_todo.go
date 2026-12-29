@@ -10,17 +10,17 @@ import (
 	"fmt"
 )
 
-type todoSoloveChecker interface {
-	UnsolovedTODOsList(sessID session.ID) ([]todo.Item, error)
+type todoSolveChecker interface {
+	UnresolvedTODOsList(sessID session.ID) ([]todo.Item, error)
 }
 
 var _ agent.CompletionHook = (*UndoneTodoHook)(nil)
 
 type UndoneTodoHook struct {
-	todoChecker todoSoloveChecker
+	todoChecker todoSolveChecker
 }
 
-func NewUndoneTodoHook(todoChecker todoSoloveChecker) *UndoneTodoHook {
+func NewUndoneTodoHook(todoChecker todoSolveChecker) *UndoneTodoHook {
 	return &UndoneTodoHook{todoChecker: todoChecker}
 }
 
@@ -37,7 +37,7 @@ func (h *UndoneTodoHook) Apply(
 		return c, fmt.Errorf("todo hook: has no session ID")
 	}
 
-	todos, err := h.todoChecker.UnsolovedTODOsList(sessID)
+	todos, err := h.todoChecker.UnresolvedTODOsList(sessID)
 	if err != nil {
 		return nil, err
 	}

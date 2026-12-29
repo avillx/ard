@@ -32,7 +32,7 @@ type Edits struct {
 
 type EditToolArgs struct {
 	Path  string  `json:"path"  jsonschema:"File path e.g 'shared/project-x/README.md'"`
-	Edits []Edits `json:"edits" jsonschema:"List of edits applyed for file"`
+	Edits []Edits `json:"edits" jsonschema:"List of edits applied for file"`
 }
 
 func (t *EditTool) CallWith(_ context.Context, args EditToolArgs) ([]agent.ContentPart, error) {

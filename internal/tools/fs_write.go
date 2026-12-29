@@ -80,6 +80,6 @@ func (t *WriteTool) CallWith(_ context.Context, args WriteToolArgs) ([]agent.Con
 		return nil, mapFSErrs(err)
 	}
 
-	msg := fmt.Sprintf("%d bytes appened to %s", len(data), args.Path)
+	msg := fmt.Sprintf("%d bytes appended to %s", len(data), args.Path)
 	return Result(msg), nil
 }

@@ -3,8 +3,8 @@ package hooks
 const _24kb = 24 * 1024
 
 func NewAgentHooks(
-	todoChecker todoSoloveChecker,
-	r Replcaer,
+	todoChecker todoSolveChecker,
+	r Replacer,
 ) []any {
 	return []any{
 		NewUndoneTodoHook(todoChecker),

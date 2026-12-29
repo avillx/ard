@@ -20,11 +20,11 @@ type ConfigRepo interface {
 // how long a single MCP server is given to establish a connection.
 const (
 	serverConnectTimeout = 10 * time.Minute
-	initChanCopacity     = 8
+	initChanCapacity     = 8
 )
 
 type Service struct {
-	toolRegestry agent.ToolRegistry
+	toolRegistry agent.ToolRegistry
 	configRepo   ConfigRepo
 	logger       *slog.Logger
 	fileSink     FileSink
@@ -35,17 +35,17 @@ type Service struct {
 }
 
 func NewService(
-	toolRegestry agent.ToolRegistry,
+	toolRegistry agent.ToolRegistry,
 	repo ConfigRepo,
 	fileSink FileSink,
 	logger *slog.Logger,
 ) *Service {
 	return &Service{
-		toolRegestry: toolRegestry,
+		toolRegistry: toolRegistry,
 		configRepo:   repo,
 		logger:       logger.WithGroup("mcp"),
 		servers:      make(map[ServerID]Server),
-		initServerCh: make(chan func(context.Context), initChanCopacity),
+		initServerCh: make(chan func(context.Context), initChanCapacity),
 		fileSink:     fileSink,
 	}
 }
@@ -152,9 +152,9 @@ func (s *Service) connectServer(ctx context.Context, id ServerID, cfg ServerGate
 
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		allToolServers := s.toolRegestry.AllToolServers()
+		allToolServers := s.toolRegistry.AllToolServers()
 		if actual, ok := allToolServers[string(srv.ID())]; ok && srv == actual {
-			s.toolRegestry.Disconnect(string(srv.ID()))
+			s.toolRegistry.Disconnect(string(srv.ID()))
 		}
 	}
 
@@ -170,7 +170,7 @@ func (s *Service) connectServer(ctx context.Context, id ServerID, cfg ServerGate
 		return err
 	}
 
-	s.toolRegestry.Disconnect(string(srv.ID()))
+	s.toolRegistry.Disconnect(string(srv.ID()))
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -180,7 +180,7 @@ func (s *Service) connectServer(ctx context.Context, id ServerID, cfg ServerGate
 	s.servers[srv.ID()] = srv
 
 	// connect to tool service
-	if err := s.toolRegestry.Connect(string(srv.ID()), srv); err != nil {
+	if err := s.toolRegistry.Connect(string(srv.ID()), srv); err != nil {
 		srv.Shutdown()
 		return fmt.Errorf("mcp: register tools: %w", err)
 	}
@@ -195,13 +195,13 @@ func (s *Service) DeleteServer(id ServerID) error {
 }
 
 func (s *Service) SetServer(ctx context.Context, id ServerID, cfg ServerGatewayConfig) error {
-	var depricatedSrv Server
+	var deprecatedSrv Server
 	func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 
 		if srv, ok := s.servers[id]; ok {
-			depricatedSrv = srv
+			deprecatedSrv = srv
 		}
 	}()
 
@@ -209,8 +209,8 @@ func (s *Service) SetServer(ctx context.Context, id ServerID, cfg ServerGatewayC
 	defer cancel()
 
 	// NOTE: mcp service has detect of already connected servers
-	// and not trying to override succecceful working servers
-	// thaths the reason to connect it here directly.
+	// and not trying to override successful working servers
+	// that's the reason to connect it here directly.
 	// Cause if something going wrong func return error and not
 	// trying to swallow it on reload attempt. Reload leaves
 	// this connection untouched
@@ -218,13 +218,13 @@ func (s *Service) SetServer(ctx context.Context, id ServerID, cfg ServerGatewayC
 		return err
 	}
 
-	// NOTE: if something goes worng on edit server config then it
+	// NOTE: if something goes wrong on edit server config then it
 	// never set on s.servers a new bad server
-	// connectServer can't return error after server is setted. if behaviour
-	// has been changed then this solutuin should changed too
-	// To prvent gorutine leak it shutdown's here
-	if depricatedSrv != nil {
-		depricatedSrv.Shutdown()
+	// connectServer can't return error after server is set. if behaviour
+	// has been changed then this solution should changed too
+	// To prevent goroutine leak it shuts down here
+	if deprecatedSrv != nil {
+		deprecatedSrv.Shutdown()
 	}
 
 	return s.configRepo.Save(id, cfg)

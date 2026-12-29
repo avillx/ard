@@ -13,11 +13,11 @@ var (
 	// ErrTwoGateways is returned when both HTTP and command gateways are specified.
 	ErrTwoGateways = errors.New("expected only one gateway, specified both")
 
-	// ErrHTTPGatewayRequreURL is returned when the HTTP gateway has an empty URL.
-	ErrHTTPGatewayRequreURL = errors.New("http_gateway requre url")
+	// ErrHTTPGatewayRequireURL is returned when the HTTP gateway has an empty URL.
+	ErrHTTPGatewayRequireURL = errors.New("http_gateway require url")
 
 	// ErrCommandGatewayRequireCommand is returned when the command gateway has an empty command.
-	ErrCommandGatewayRequireCommand = errors.New("command_gateway requre command")
+	ErrCommandGatewayRequireCommand = errors.New("command_gateway require command")
 )
 
 type HTTPGatewayConfig struct {
@@ -46,7 +46,7 @@ func (c ServerGatewayConfig) Validate(_ context.Context) error {
 	}
 
 	if c.HTTPGateway != nil && c.HTTPGateway.URL == "" {
-		return ErrHTTPGatewayRequreURL
+		return ErrHTTPGatewayRequireURL
 	}
 
 	if c.CommandGateway != nil && c.CommandGateway.Command == "" {

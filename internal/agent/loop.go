@@ -18,21 +18,21 @@ const (
 
 var (
 	// ErrContextOverflow is returned when context size reaches model limit.
-	ErrContextOverflow = errors.New("context is overflow")
+	ErrContextOverflow = errors.New("context overflowed")
 
 	// ErrMaxTurnsExceeded is returned when agent loop reaches loop turns limit.
-	ErrMaxTurnsExceeded = errors.New("max turns limit exceed")
+	ErrMaxTurnsExceeded = errors.New("max turns limit exceeded")
 
-	// ErrTooManyMistakes is returned when completion mistake budget exceed.
-	ErrTooManyMistakes = errors.New("agent makes too much mistakes")
+	// ErrTooManyMistakes is returned when completion mistake budget is exceeded.
+	ErrTooManyMistakes = errors.New("agent makes too many mistakes")
 
-	// ErrToolIsNotExist is returned when agent try to get unexisted tool.
-	ErrToolIsNotExist = errors.New("tool is not exist")
+	// ErrToolIsNotExist is returned when agent tries to get a nonexistent tool.
+	ErrToolIsNotExist = errors.New("tool does not exist")
 
-	// ErrAgentLoopModelRequired is returned when RunAgentLoop revice nil model.
+	// ErrAgentLoopModelRequired is returned when RunAgentLoop receives nil model.
 	ErrAgentLoopModelRequired = errors.New("model is required for agent loop")
 
-	// ErrAgentLoopNoMessages is returned when RunAgentLoop recive nil or empty messages.
+	// ErrAgentLoopNoMessages is returned when RunAgentLoop receives nil or empty messages.
 	ErrAgentLoopNoMessages = errors.New("messages required for agent loop")
 )
 
@@ -65,7 +65,7 @@ func RunAgentLoop(
 			completion *Completion
 		)
 
-		messages, completion, err = resolveCompletionWithOverflowHanlding(ctx, model, tools, messages, hooks, evCh)
+		messages, completion, err = resolveCompletionWithOverflowHandling(ctx, model, tools, messages, hooks, evCh)
 		if err != nil {
 			evCh <- NewLoopExitEvent(fmt.Errorf("completion: %w", err))
 			return
@@ -80,7 +80,7 @@ func RunAgentLoop(
 	evCh <- NewLoopExitEvent(ErrMaxTurnsExceeded)
 }
 
-func resolveCompletionWithOverflowHanlding(
+func resolveCompletionWithOverflowHandling(
 	ctx context.Context,
 	model Model,
 	tools []Tool,
@@ -93,15 +93,15 @@ func resolveCompletionWithOverflowHanlding(
 		completion *Completion
 	)
 	for range compactionAttemptBudget {
-		// this array is for case when overflow error recieved
-		// cause messages will be overwrited by `messages, completion, err = nil,nil,err`
+		// this array is for case when overflow error received
+		// cause messages will be overwritten by `messages, completion, err = nil,nil,err`
 		// for process overflow messages will be copied in this stash
 		stashMessages := slices.Clone(messages)
 
 		messages, completion, err = resolveCompletionWithMistakeHandling(ctx, model, tools, messages, hooks, evCh)
 		// success completion
 		if err == nil {
-			// try to compact if needed. For prevent overflow and make compaction
+			// try to compact if needed. To prevent overflow and make compaction
 			// on settings defined limit
 			messages, err = ensureCompaction(ctx, completion, model, messages, evCh)
 			if err != nil {
@@ -123,10 +123,10 @@ func resolveCompletionWithOverflowHanlding(
 	return nil, nil, fmt.Errorf("compaction attempt budget expires")
 }
 
-// TOOD: later it should be LoopExitMistake.
+// TODO: later it should be LoopExitMistake.
 // And then completion will be 2 step nested:
 //
-//	resolveCompletionWithOverflowHanlding + resolveCompletionWithModelErrHandling
+//	resolveCompletionWithOverflowHandling + resolveCompletionWithModelErrHandling
 func resolveCompletionWithMistakeHandling(
 	ctx context.Context,
 	model Model,
@@ -150,7 +150,7 @@ func resolveCompletionWithMistakeHandling(
 			return messages, completion, nil
 		}
 		completion, err = ApplyHooks(ctx, hooks, completion)
-		// return on hooks applyed succeceful
+		// return on hooks applied successfully
 		if err == nil {
 			return messages, completion, nil
 		}
@@ -161,7 +161,7 @@ func resolveCompletionWithMistakeHandling(
 		}
 		// handle mistake
 		evCh <- NewCompletionMistakeEvent(err)
-		// TODO: must add tool calls and tool call result placeholders for safe comption as is
+		// TODO: must add tool calls and tool call result placeholders for safe completion as is
 		// otherwise it broke cache
 		cautionMsg := NewUserMessage(mistakeErr.Message())
 		messages = append(messages, cautionMsg)
@@ -199,7 +199,7 @@ func resolveCompletionWithModelErrHandling(
 		evCh <- NewCompletionMistakeEvent(retryableErr)
 		time.Sleep(retryableErr.Retention())
 	}
-	return nil, nil, fmt.Errorf("model error retry is budget expires: %w", err)
+	return nil, nil, fmt.Errorf("model error retry budget expired: %w", err)
 }
 
 func applyCompletionEvent(
@@ -250,7 +250,7 @@ func explainToolCallErr(tc *ToolCall, evCh chan Event, err error) string {
 	}
 
 	if err != nil {
-		msgs = append(msgs, fmt.Sprintf("some unkown error: %v", err))
+		msgs = append(msgs, fmt.Sprintf("some unknown error: %v", err))
 	}
 
 	return strings.Join(msgs, ", ")
@@ -261,7 +261,7 @@ func resolveToolCallWithHooks(
 	toolkit map[ToolName]Tool,
 	call *ToolCall,
 	hooks []any,
-) (result *ToolResult, err error) { //nolint: nonamedreturns // is a require for recover
+) (result *ToolResult, err error) { //nolint: nonamedreturns // is required for recover
 	// catch panic
 	defer func() {
 		if p := recover(); p != nil {
@@ -309,15 +309,15 @@ func applyPreCallHooks(
 	if len(hooks) == 0 {
 		return call, nil
 	}
-	preTooCalls := &PreToolCall{
+	preToolCalls := &PreToolCall{
 		ToolName:  call.ToolName,
 		Arguments: call.Arguments,
 	}
-	preTooCalls, err := ApplyHooks(ctx, hooks, preTooCalls)
+	preToolCalls, err := ApplyHooks(ctx, hooks, preToolCalls)
 	if err != nil {
 		return nil, err
 	}
-	call.Arguments = preTooCalls.Arguments
+	call.Arguments = preToolCalls.Arguments
 	return call, nil
 }
 
@@ -376,7 +376,7 @@ func ensureCompaction(
 	}
 	messages, err := DoCompact(ctx, model, msgs, evCh)
 	if err != nil {
-		return nil, fmt.Errorf("thereshold compaction: %w", err)
+		return nil, fmt.Errorf("threshold compaction: %w", err)
 	}
 	return messages, nil
 }
@@ -387,7 +387,7 @@ func CompletionWithModelErrHandling(
 	model Model,
 	messages []Message,
 ) (*Completion, error) {
-	// just for swallow events
+	// just to swallow events
 	evCh := make(chan Event)
 	defer close(evCh)
 	go func() {

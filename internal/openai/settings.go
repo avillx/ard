@@ -30,7 +30,7 @@ type ChatCompletionModelSettings struct {
 }
 
 func NewChatCompletionModelSettings(modelSettings map[string]any) (ChatCompletionModelSettings, error) {
-	// json marshal/unmarshal is easiest way to convert map into struct
+	// json marshal/unmarshal is the easiest way to convert map into struct
 	var settings ChatCompletionModelSettings
 	data, err := json.Marshal(modelSettings)
 	if err != nil {
@@ -87,7 +87,7 @@ func (s ChatCompletionModelSettings) toModelSettings() agent.ModelSettings {
 			continue
 		}
 		value := reflect.ValueOf(v)
-		switch value.Kind() { //nolint: exhaustive // other cases unreachible
+		switch value.Kind() { //nolint: exhaustive // other cases unreachable
 		case reflect.Pointer:
 			if !value.IsNil() {
 				modelSettings[k] = value.Elem().Interface()

@@ -9,10 +9,10 @@ import (
 
 const (
 	compactionRatio = 0.7
-	thereshold      = 0.9
+	threshold       = 0.9
 )
 
-// ErrNothingToCompact is returned when compaction recive empty messages.
+// ErrNothingToCompact is returned when compaction receives empty messages.
 var ErrNothingToCompact = errors.New("nothing to compact")
 
 func DoCompact(
@@ -38,7 +38,7 @@ func DoCompact(
 		msgs = msgs[1:]
 	}
 
-	// sepatare tail and compaction candidates
+	// separate tail and compaction candidates
 	divide := int(float32(len(msgs)) * compactionRatio)
 	onCompactionContextMsgs = msgs[:divide]
 	tailContextMsgs = msgs[divide:]
@@ -74,5 +74,5 @@ func shouldCompact(
 	m Model,
 ) bool {
 	contextLimit := m.Settings().ContextLimit()
-	return (inputTokens + outputTokens) >= int64(float64(contextLimit)*thereshold)
+	return (inputTokens + outputTokens) >= int64(float64(contextLimit)*threshold)
 }

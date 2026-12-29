@@ -13,16 +13,16 @@ import (
 )
 
 const (
-	AgentLogFile            = "sys.log"
-	maintenceCronExpression = "0 12/2 * * *"
+	AgentLogFile              = "sys.log"
+	maintenanceCronExpression = "0 12/2 * * *"
 )
 
 var _ io.Writer = (*MaintainedLogFile)(nil)
 
 type MaintainedLogFile struct {
-	storage            *Storage
-	maintenceScheduler agent.Cron
-	maxLines           int
+	storage              *Storage
+	maintenanceScheduler agent.Cron
+	maxLines             int
 
 	// this logger is expected as core logger
 	// over LogFile. That created for flush logs for files only
@@ -38,10 +38,10 @@ func NewMaintainedLogFile(
 	logger *slog.Logger,
 ) *MaintainedLogFile {
 	return &MaintainedLogFile{
-		storage:            storage,
-		maintenceScheduler: agent.MustCron(maintenceCronExpression, cronFactory),
-		maxLines:           maxLines,
-		logger:             logger,
+		storage:              storage,
+		maintenanceScheduler: agent.MustCron(maintenanceCronExpression, cronFactory),
+		maxLines:             maxLines,
+		logger:               logger,
 	}
 }
 
@@ -49,7 +49,7 @@ func (s *MaintainedLogFile) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// For prevent access by agent
+	// To prevent access by agent
 	tryChmod(s.storage.Root(), AgentLogFile, ModeARWX)
 	defer tryChmod(s.storage.Root(), AgentLogFile, ModeARX)
 
@@ -65,7 +65,7 @@ func (s *MaintainedLogFile) Write(p []byte) (int, error) {
 func (s *MaintainedLogFile) Run(ctx context.Context) error {
 	for {
 		select {
-		case <-time.After(s.maintenceScheduler.NextTime()):
+		case <-time.After(s.maintenanceScheduler.NextTime()):
 			if err := s.Trim(); err != nil {
 				s.logger.ErrorContext(ctx, "log file", "error", err)
 			}
@@ -79,7 +79,7 @@ func (s *MaintainedLogFile) Trim() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// For prevent access by agent
+	// To prevent access by agent
 	tryChmod(s.storage.Root(), AgentLogFile, ModeARWX)
 	defer tryChmod(s.storage.Root(), AgentLogFile, ModeARX)
 
@@ -104,7 +104,7 @@ func (s *MaintainedLogFile) Trim() error {
 	idx := 0
 	lines := bytes.SplitN(data, []byte{'\n'}, truncation+1)
 	for _, line := range lines[:truncation] {
-		// +1 for cutted "\n"
+		// +1 for cut "\n"
 		idx += len(line) + 1
 	}
 

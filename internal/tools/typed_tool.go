@@ -87,7 +87,7 @@ func (t *typedTool[T]) schema() (map[string]any, error) {
 func (t *typedTool[T]) Call(ctx context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
 	var args T
 	if err := json.Unmarshal(rawArgs, &args); err != nil {
-		return nil, agent.NewAgentMistakeErrorf("invalid json aguments: %v", err)
+		return nil, agent.NewAgentMistakeErrorf("invalid json arguments: %v", err)
 	}
 
 	return t.CallWith(ctx, args)

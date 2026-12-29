@@ -30,7 +30,7 @@ func NewProvidedToolsRouter(idGen IDGenerator) *providedToolsRouter {
 
 func (h *providedToolsRouter) Register() (string, chan ProvidedToolResultRequest, func()) {
 	h.mu.Lock()
-	id := h.idGen.New() // gen must guarantee id uniqueness or scheme is fuckedup
+	id := h.idGen.New() // gen must guarantee id uniqueness or scheme is fucked up
 	ch := make(chan ProvidedToolResultRequest, 1)
 	h.waiters[id] = ch
 	h.mu.Unlock()
@@ -56,7 +56,7 @@ func (h *providedToolsRouter) resolveCall(_ http.ResponseWriter, r *http.Request
 	resCh, ok := h.waiters[id]
 	h.mu.Unlock()
 	if !ok {
-		return NewNotFound("resultID is not exist")
+		return NewNotFound("resultID does not exist")
 	}
 
 	resCh <- result

@@ -25,8 +25,8 @@ func NewHandler(
 	return slog.NewTextHandler(os.Stdout, opts)
 }
 
-func WrapForAgentLogHanlder(h slog.Handler, w io.Writer) slog.Handler {
-	secondHanlder := slog.NewTextHandler(
+func WrapForAgentLogHandler(h slog.Handler, w io.Writer) slog.Handler {
+	secondHandler := slog.NewTextHandler(
 		w,
 		&slog.HandlerOptions{
 			AddSource: false,
@@ -34,7 +34,7 @@ func WrapForAgentLogHanlder(h slog.Handler, w io.Writer) slog.Handler {
 		},
 	)
 
-	return newMultiHandler([]slog.Handler{h, secondHanlder})
+	return newMultiHandler([]slog.Handler{h, secondHandler})
 }
 
 var _ slog.Handler = (*multiHandler)(nil)
@@ -43,8 +43,8 @@ type multiHandler struct {
 	handlers []slog.Handler
 }
 
-func newMultiHandler(hanlders []slog.Handler) *multiHandler {
-	return &multiHandler{handlers: hanlders}
+func newMultiHandler(handlers []slog.Handler) *multiHandler {
+	return &multiHandler{handlers: handlers}
 }
 
 func (m *multiHandler) Enabled(ctx context.Context, lvl slog.Level) bool {

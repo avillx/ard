@@ -35,7 +35,7 @@ func (t *FindTool) Description() string {
 
 type FindToolArgs struct {
 	Glob  string  `json:"glob"            jsonschema:"Glob pattern e.g. **/**.md"`
-	Regex *string `json:"regex,omitempty" jsonschema:"Go-compitable regular expression, serve to find content in files; Adds matched file entry to results"`
+	Regex *string `json:"regex,omitempty" jsonschema:"Go-compatible regular expression, serve to find content in files; Adds matched file entry to results"`
 }
 
 func (t *FindTool) CallWith(_ context.Context, args FindToolArgs) ([]agent.ContentPart, error) {
@@ -123,7 +123,7 @@ func lineAt(data []byte, idx int) (int, string) {
 		end = len(data)
 	} else {
 		// cause endline is relative to data[startLineIdx:]
-		// start line is guranteed > 0
+		// start line is guaranteed > 0
 		end += start
 	}
 

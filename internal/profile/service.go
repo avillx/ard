@@ -14,8 +14,8 @@ import (
 const BaseProfileID ID = "base"
 
 var (
-	// ErrProfileIsNotExist is returned when get unexisted profile.
-	ErrProfileIsNotExist = errors.New("profile is not exist")
+	// ErrProfileIsNotExist is returned when getting a nonexistent profile.
+	ErrProfileIsNotExist = errors.New("profile does not exist")
 
 	// ErrDefaultReserved is returned when trying to save profile with id 'DefaultProfileID'.
 	ErrDefaultReserved = errors.New("can't set default profile. Is reserved name. use base instead")
@@ -23,10 +23,10 @@ var (
 	// ErrDeleteDefault is returned when trying to delete profile with id 'DefaultProfileID'.
 	ErrDeleteDefault = errors.New("can't delete default profile")
 
-	// ErrSyncProfileDeletion is returned when profile actially deleted but some sync point can't sync.
-	ErrSyncProfileDeletion = errors.New("profile deleted but syncronize it failed")
+	// ErrSyncProfileDeletion is returned when profile is actually deleted but some sync point can't sync.
+	ErrSyncProfileDeletion = errors.New("profile deleted but synchronize it failed")
 
-	// ErrBaseProfilePersistent is returned when try to delete base profile when it is not difined as patch.
+	// ErrBaseProfilePersistent is returned when try to delete base profile when it is not defined as patch.
 	ErrBaseProfilePersistent = errors.New("base profile is persistent. Only user defined base can be deleted")
 
 	// ErrProfileIDRequired is returned when saved profile has empty ID.
@@ -39,8 +39,8 @@ type PatchRepo interface {
 }
 
 // Syncer is any other service or repository where profiles used
-// is requred for profile deletion. Cause if profile has been deleted
-// all other points where ID of deleted profile can be use must be notified
+// is required for profile deletion. Cause if profile has been deleted
+// all other points where ID of deleted profile can be used must be notified
 // about profile deletion.
 type Syncer interface {
 	DeleteProfile(ID) error
@@ -122,7 +122,7 @@ func (s *Service) Reload(_ context.Context) error {
 
 func (s *Service) Run(ctx context.Context) error {
 	if err := s.Reload(ctx); err != nil {
-		s.logger.ErrorContext(ctx, "profiles is not loded", "error", err)
+		s.logger.ErrorContext(ctx, "profiles is not loaded", "error", err)
 	}
 
 	<-ctx.Done()
@@ -140,8 +140,8 @@ func (s *Service) IsExist(id ID) (bool, error) {
 	return ok, nil
 }
 
-// baseProfile is default base profile overrided with user base profile settings
-// or just default base when user base profile is not exist.
+// baseProfile is default base profile overridden with user base profile settings
+// or just default base when user base profile does not exist.
 func (s *Service) baseProfile() Profile {
 	baseProfile := s.defaultBaseProfile.Clone()
 
@@ -170,7 +170,7 @@ func (s *Service) All() ([]Profile, error) {
 	profiles := []Profile{baseProfile}
 
 	for id, selectableProfilePatch := range s.profilePatches {
-		// it is aleady in list
+		// it is already in list
 		if id == BaseProfileID {
 			continue
 		}
@@ -203,7 +203,7 @@ func (s *Service) Get(id ID) (Profile, error) {
 	if id == BaseProfileID ||
 		id == DefaultProfileID {
 		// On default ID it return 'default base' wrapped with 'user base' profile
-		// Thats expected behaviour
+		// That's expected behaviour
 		return p, nil
 	}
 
@@ -311,7 +311,7 @@ func (s *Service) deleteWithLock(id ID) error {
 	return nil
 }
 
-// AttachSyncer attaches any entitry for notify about deletion some profile.
+// AttachSyncer attaches any entry for notify about deletion some profile.
 func (s *Service) AttachSyncer(syncer Syncer) {
 	s.syncsMu.Lock()
 	defer s.syncsMu.Unlock()

@@ -113,7 +113,7 @@ type ShellToolArgs struct {
 }
 
 func (t *ShellTool) CallWith(ctx context.Context, args ShellToolArgs) ([]agent.ContentPart, error) {
-	// envirement variables for agent shell calls
+	// environment variables for agent shell calls
 	secrets := []string{}
 	for k, v := range t.secretsSource.All() {
 		secrets = append(secrets, fmt.Sprintf("%s=%s", k, v))

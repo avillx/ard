@@ -10,16 +10,16 @@ import (
 )
 
 var (
-	// ErrDiffirentTypes is returned when message megre is failed becuse diffirent types.
-	ErrDiffirentTypes = errors.New("messages types is diffirent")
+	// ErrDifferentTypes is returned when message merge fails because of different types.
+	ErrDifferentTypes = errors.New("message types are different")
 
-	// ErrCantMergeToolResult is returned when try ro megre tool result message.
-	ErrCantMergeToolResult = errors.New("tool result messages cant be merged")
+	// ErrCannotMergeToolResult is returned when trying to merge tool result message.
+	ErrCannotMergeToolResult = errors.New("tool result messages can't be merged")
 
-	// ErrBadMIMEType is returned when try to create new message with unsupported mime.
+	// ErrBadMIMEType is returned when trying to create new message with unsupported mime.
 	ErrBadMIMEType = errors.New("is not allowed mime type")
 
-	// ErrUnknownMessageRole is returned when MergeMatchedPair recieve unknown message type.
+	// ErrUnknownMessageRole is returned when MergeMatchedPair receives unknown message type.
 	ErrUnknownMessageRole = errors.New("unknown type of message")
 )
 
@@ -120,7 +120,7 @@ func NewUserMessage[T string | []ContentPart](content T) *UserMessage {
 	}
 }
 
-type AgentMessage struct { //nolint: revive // Message is a already interface this is a roled message
+type AgentMessage struct { //nolint: revive // Message is already an interface this is a roled message
 	messageBase
 
 	toolCalls []*ToolCall
@@ -191,7 +191,7 @@ func StringifyConversation(messages []Message) string {
 
 func MergeMatchedPair(a, b Message) (Message, error) {
 	if reflect.TypeOf(a) != reflect.TypeOf(b) {
-		return nil, ErrDiffirentTypes
+		return nil, ErrDifferentTypes
 	}
 
 	content := slices.Concat(a.Content(), b.Content())
@@ -209,7 +209,7 @@ func MergeMatchedPair(a, b Message) (Message, error) {
 	case *SystemMessage:
 		return NewSystemMessage(content), nil
 	case *ToolResultMessage:
-		return nil, ErrCantMergeToolResult
+		return nil, ErrCannotMergeToolResult
 	}
 
 	return nil, fmt.Errorf("merge message type %T: %w", a, ErrUnknownMessageRole)
@@ -227,7 +227,7 @@ func CollapseMatched(messages []Message) []Message {
 
 		mergedPair, err := MergeMatchedPair(last, next)
 		if err != nil {
-			// expected message is buisness logic execptions when messages cant
+			// expected message is business logic exceptions when messages can't
 			// be merged so we just go ahead without any merge
 			mergedMessages = append(mergedMessages, next)
 			continue
