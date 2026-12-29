@@ -2,6 +2,7 @@
 
 import argparse
 import re
+import sys
 from pathlib import Path
 from typing import Final
 
@@ -9,9 +10,12 @@ MAX_SKILL_NAME_LENGTH: Final = 64
 ALLOWED_RESOURCES: Final = frozenset({"scripts", "references", "assets"})
 EXECUTABLE_MODE: Final = 0o755
 
-SKILL_TEMPLATE = """+++
+SKILL_TEMPLATE = '''+++
 name = '{skill_name}'
-description= '[TODO: Complete and informative explanation of what the skill does and when to use it. Include WHEN to use this skill - specific scenarios, file types, or tasks that trigger it.]'
+description = """
+[TODO: Complete and informative explanation of what the skill does and when to use it.
+Include WHEN to use this skill - specific scenarios, file types, or tasks that trigger it.]
+"""
 +++
 
 # {skill_title}
@@ -44,7 +48,8 @@ description= '[TODO: Complete and informative explanation of what the skill does
 - Example: Product Management with "Core Capabilities" -> numbered capability list
 - Structure: ## Overview -> ## Core Capabilities -> ### 1. Feature -> ### 2. Feature...
 
-Patterns can be mixed and matched as needed. Most skills combine patterns (e.g., start with task-based, add workflow for complex operations).
+Patterns can be mixed and matched as needed. Most skills combine patterns (e.g., start with
+task-based, add workflow for complex operations).
 
 Delete this entire "Structuring This Skill" section when done - it's just guidance.]
 
@@ -58,28 +63,34 @@ Delete this entire "Structuring This Skill" section when done - it's just guidan
 
 ## Resources (optional)
 
-Create only the resource directories this skill actually needs. Delete this section if no resources are required.
+Create only the resource directories this skill actually needs. Delete this section if no
+resources are required.
 
 ### scripts/
 Executable code (Python/Bash/etc.) that can be run directly to perform specific operations.
 
 **Examples from other skills:**
-- PDF skill: `fill_fillable_fields.py`, `extract_form_field_info.py` - utilities for PDF manipulation
+- PDF skill: `fill_fillable_fields.py`, `extract_form_field_info.py` - utilities for PDF
+  manipulation
 - DOCX skill: `document.py`, `utilities.py` - Python modules for document processing
 
-**Appropriate for:** Python scripts, shell scripts, or any executable code that performs automation, data processing, or specific operations.
+**Appropriate for:** Python scripts, shell scripts, or any executable code that performs
+automation, data processing, or specific operations.
 
-**Note:** Scripts may be executed without loading into context, but can still be read by Codex for patching or environment adjustments.
+**Note:** Scripts may be executed without loading into context, but can still be read by
+Codex for patching or environment adjustments.
 
 ### references/
-Documentation and reference material intended to be loaded into context to inform Codex's process and thinking.
+Documentation and reference material intended to be loaded into context to inform Codex's
+process and thinking.
 
 **Examples from other skills:**
 - Product management: `communication.md`, `context_building.md` - detailed workflow guides
 - BigQuery: API reference documentation and query examples
 - Finance: Schema documentation, company policies
 
-**Appropriate for:** In-depth documentation, API references, database schemas, comprehensive guides, or any detailed information that Codex should reference while working.
+**Appropriate for:** In-depth documentation, API references, database schemas, comprehensive
+guides, or any detailed information that Codex should reference while working.
 
 ### assets/
 Files not intended to be loaded into context, but rather used within the output Codex produces.
@@ -89,12 +100,13 @@ Files not intended to be loaded into context, but rather used within the output 
 - Frontend builder: HTML/React boilerplate project directories
 - Typography: Font files (.ttf, .woff2)
 
-**Appropriate for:** Templates, boilerplate code, document templates, images, icons, fonts, or any files meant to be copied or used in the final output.
+**Appropriate for:** Templates, boilerplate code, document templates, images, icons, fonts,
+or any files meant to be copied or used in the final output.
 
 ---
 
 **Not every skill requires all three types of resources.**
-"""
+'''
 
 EXAMPLE_SCRIPT = """#!/usr/bin/env python3
 
@@ -170,6 +182,11 @@ Note: This is a text placeholder. Actual assets can be any file type.
 """
 
 
+def emit(line: str) -> None:
+    """Write a line to stdout."""
+    sys.stdout.write(f"{line}\n")
+
+
 class SkillError(Exception):
     """Raised when a skill cannot be initialized."""
 
@@ -206,14 +223,16 @@ def title_case_skill_name(skill_name: str) -> str:
 def prepare_skill_name(raw_name: str) -> str:
     skill_name = normalize_skill_name(raw_name)
     if not skill_name:
-        raise SkillError("Skill name must include at least one letter or digit.")
+        msg = "Skill name must include at least one letter or digit."
+        raise SkillError(msg)
     if len(skill_name) > MAX_SKILL_NAME_LENGTH:
-        raise SkillError(
+        msg = (
             f"Skill name '{skill_name}' is too long ({len(skill_name)} characters). "
             f"Maximum is {MAX_SKILL_NAME_LENGTH} characters."
         )
+        raise SkillError(msg)
     if skill_name != raw_name:
-        print(f"Note: normalized skill name from '{raw_name}' to '{skill_name}'.")
+        emit(f"Note: normalized skill name from '{raw_name}' to '{skill_name}'.")
     return skill_name
 
 
@@ -222,40 +241,42 @@ def parse_resources(raw_resources: str) -> list[str]:
     unknown = sorted(set(resources) - ALLOWED_RESOURCES)
     if unknown:
         allowed = ", ".join(sorted(ALLOWED_RESOURCES))
-        raise SkillError(
-            f"Unknown resource type(s): {', '.join(unknown)}. Allowed: {allowed}"
-        )
+        msg = f"Unknown resource type(s): {', '.join(unknown)}. Allowed: {allowed}"
+        raise SkillError(msg)
     return list(dict.fromkeys(resources))
 
 
-def validate_examples_flag(resources: list[str], include_examples: bool) -> None:
+def validate_examples_flag(resources: list[str], *, include_examples: bool) -> None:
     if include_examples and not resources:
-        raise SkillError("--examples requires --resources to be set.")
+        msg = "--examples requires --resources to be set."
+        raise SkillError(msg)
 
 
 def print_plan(
     skill_name: str,
     output_path: str,
     resources: list[str],
+    *,
     include_examples: bool,
 ) -> None:
-    print(f"Initializing skill: {skill_name}")
-    print(f"   Location: {output_path}")
+    emit(f"Initializing skill: {skill_name}")
+    emit(f"   Location: {output_path}")
     if resources:
-        print(f"   Resources: {', '.join(resources)}")
+        emit(f"   Resources: {', '.join(resources)}")
     else:
-        print("   Resources: none (create as needed)")
+        emit("   Resources: none (create as needed)")
     if include_examples:
-        print("   Examples: enabled")
-    print()
+        emit("   Examples: enabled")
+    emit("")
 
 
 def create_skill_dir(output_path: str, skill_name: str) -> Path:
     skill_dir = Path(output_path).resolve() / skill_name
     if skill_dir.exists():
-        raise SkillError(f"Skill directory already exists: {skill_dir}")
+        msg = f"Skill directory already exists: {skill_dir}"
+        raise SkillError(msg)
     skill_dir.mkdir(parents=True)
-    print(f"[OK] Created skill directory: {skill_dir}")
+    emit(f"[OK] Created skill directory: {skill_dir}")
     return skill_dir
 
 
@@ -269,7 +290,7 @@ def write_skill_template(skill_dir: Path, skill_name: str, skill_title: str) -> 
         skill_md,
         SKILL_TEMPLATE.format(skill_name=skill_name, skill_title=skill_title),
     )
-    print("[OK] Created SKILL.md")
+    emit("[OK] Created SKILL.md")
 
 
 def write_example(
@@ -291,7 +312,8 @@ def write_example(
         path = resource_dir / "example_asset.txt"
         write_text_lf(path, EXAMPLE_ASSET)
         return path
-    raise SkillError(f"Unknown resource type: {resource}")
+    msg = f"Unknown resource type: {resource}"
+    raise SkillError(msg)
 
 
 def create_resources(
@@ -299,37 +321,35 @@ def create_resources(
     resources: list[str],
     skill_name: str,
     skill_title: str,
+    *,
     include_examples: bool,
 ) -> None:
     for resource in resources:
         resource_dir = skill_dir / resource
         resource_dir.mkdir()
         if not include_examples:
-            print(f"[OK] Created {resource}/")
+            emit(f"[OK] Created {resource}/")
             continue
         example = write_example(resource_dir, resource, skill_name, skill_title)
-        print(f"[OK] Created {resource}/{example.name}")
+        emit(f"[OK] Created {resource}/{example.name}")
 
 
 def print_next_steps(
     skill_dir: Path,
     resources: list[str],
+    *,
     include_examples: bool,
 ) -> None:
-    print(f"\n[OK] Skill '{skill_dir.name}' initialized successfully at {skill_dir}")
-    print("\nNext steps:")
-    print("1. Edit SKILL.md to complete the TODO items and update the description")
+    emit(f"\n[OK] Skill '{skill_dir.name}' initialized successfully at {skill_dir}")
+    emit("\nNext steps:")
+    emit("1. Edit SKILL.md to complete the TODO items and update the description")
     if not resources:
-        print(
-            "2. Create resource directories only if needed (scripts/, references/, assets/)"
-        )
+        emit("2. Create resource directories only if needed (scripts/, references/, assets/)")
     elif include_examples:
-        print(
-            "2. Customize or delete the example files in scripts/, references/, and assets/"
-        )
+        emit("2. Customize or delete the example files in scripts/, references/, and assets/")
     else:
-        print("2. Add resources to scripts/, references/, and assets/ as needed")
-    print("3. Run the validator when ready to check the skill structure")
+        emit("2. Add resources to scripts/, references/, and assets/ as needed")
+    emit("3. Run the validator when ready to check the skill structure")
 
 
 def main() -> int:
@@ -337,15 +357,21 @@ def main() -> int:
     try:
         skill_name = prepare_skill_name(args.skill_name)
         resources = parse_resources(args.resources)
-        validate_examples_flag(resources, args.examples)
+        validate_examples_flag(resources, include_examples=args.examples)
         skill_title = title_case_skill_name(skill_name)
-        print_plan(skill_name, args.path, resources, args.examples)
+        print_plan(skill_name, args.path, resources, include_examples=args.examples)
         skill_dir = create_skill_dir(args.path, skill_name)
         write_skill_template(skill_dir, skill_name, skill_title)
-        create_resources(skill_dir, resources, skill_name, skill_title, args.examples)
-        print_next_steps(skill_dir, resources, args.examples)
+        create_resources(
+            skill_dir,
+            resources,
+            skill_name,
+            skill_title,
+            include_examples=args.examples,
+        )
+        print_next_steps(skill_dir, resources, include_examples=args.examples)
     except (SkillError, OSError) as error:
-        print(f"[ERROR] {error}")
+        sys.stderr.write(f"[ERROR] {error}\n")
         return 1
     return 0
 

@@ -32,7 +32,7 @@ task fields (JSON):
 `update` accepts any subset of the fields.
 
 example:
-  tasks.py add '{"name": "report", "description": "Weekly report", "recipients": ["main"],
+  tasks-cli.py add '{"name": "report", "description": "Weekly report", "recipients": ["main"],
                  "schedule": "0 9 * * 1", "request_file": "/tmp/report.txt"}'
 """
 
@@ -91,7 +91,8 @@ def parse_model[T: (Task, TaskPatch, Profile)](
 ) -> T:
     """Build a model from decoded JSON; `strict` rejects unknown fields."""
     if not isinstance(data, dict):
-        raise CliError(f"{context}: expected a JSON object, got {type(data).__name__}")
+        msg = f"{context}: expected a JSON object, got {type(data).__name__}"
+        raise CliError(msg)
     known = {field.name for field in fields(cls)}
     required = {
         field.name
@@ -100,12 +101,12 @@ def parse_model[T: (Task, TaskPatch, Profile)](
     }
     unknown = data.keys() - known
     if strict and unknown:
-        raise CliError(
-            f"{context}: unknown field(s) {sorted(unknown)}; allowed: {sorted(known)}",
-        )
+        msg = f"{context}: unknown field(s) {sorted(unknown)}; allowed: {sorted(known)}"
+        raise CliError(msg)
     missing = required - data.keys()
     if missing:
-        raise CliError(f"{context}: missing required field(s) {sorted(missing)}")
+        msg = f"{context}: missing required field(s) {sorted(missing)}"
+        raise CliError(msg)
     return cls(**{key: value for key, value in data.items() if key in known})
 
 
@@ -114,12 +115,14 @@ def parse_object(raw: str, context: str) -> dict[str, Any]:
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as e:
-        raise CliError(
+        msg = (
             f"{context} is not valid JSON ({e}). "
-            "Pass it as one shell argument in single quotes, with double quotes inside.",
-        ) from e
+            "Pass it as one shell argument in single quotes, with double quotes inside."
+        )
+        raise CliError(msg) from e
     if not isinstance(data, dict):
-        raise CliError(f"{context} must be a JSON object, got {type(data).__name__}")
+        msg = f"{context} must be a JSON object, got {type(data).__name__}"
+        raise CliError(msg)
     return data
 
 
@@ -129,24 +132,27 @@ def read_request_file(data: dict[str, Any]) -> dict[str, Any]:
         return data
     path = data.pop("request_file")
     if "request" in data:
-        raise CliError("give either `request` or `request_file`, not both")
+        msg = "give either `request` or `request_file`, not both"
+        raise CliError(msg)
     if not isinstance(path, str):
-        raise CliError(
-            f"`request_file` must be a path string, got {type(path).__name__}"
-        )
+        msg = f"`request_file` must be a path string, got {type(path).__name__}"
+        raise CliError(msg)
     try:
         data["request"] = Path(path).read_text(encoding="utf-8")
     except UnicodeDecodeError as e:
-        raise CliError(f"`request_file` {path!r} is not a UTF-8 text file") from e
+        msg = f"`request_file` {path!r} is not a UTF-8 text file"
+        raise CliError(msg) from e
     except OSError as e:
-        raise CliError(f"cannot read `request_file` {path!r}: {e.strerror}") from e
+        msg = f"cannot read `request_file` {path!r}: {e.strerror}"
+        raise CliError(msg) from e
     return data
 
 
 def task_path(name: object) -> str:
     """Build the API path of a task."""
     if not isinstance(name, str) or not name.strip():
-        raise CliError("task name must be a non-empty string")
+        msg = "task name must be a non-empty string"
+        raise CliError(msg)
     return f"/task/{quote(name, safe='')}"
 
 
@@ -164,10 +170,8 @@ def describe_error(text: str) -> str:
     return str(detail or text[:SNIPPET_LENGTH])
 
 
-def get_url():
-    return (
-        f"http://localhost:{DEFAULT_AGENT_PORT if AGENT_PORT is None else AGENT_PORT}"
-    )
+def get_url() -> str:
+    return f"http://localhost:{DEFAULT_AGENT_PORT if AGENT_PORT is None else AGENT_PORT}"
 
 
 def call(method: str, path: str, body: dict[str, Any] | None = None) -> object:
@@ -177,30 +181,27 @@ def call(method: str, path: str, body: dict[str, Any] | None = None) -> object:
     data = json.dumps(body).encode() if body is not None else None
     headers = {"Content-Type": "application/json"} if data else {}
     try:
-        with closing(
-            connection_class(url.netloc, timeout=TIMEOUT_SECONDS)
-        ) as connection:
+        with closing(connection_class(url.netloc, timeout=TIMEOUT_SECONDS)) as connection:
             connection.request(method, path, data, headers)
             response = connection.getresponse()
             status = response.status
             text = response.read().decode("utf-8", errors="replace")
     except (OSError, HTTPException) as e:
-        raise CliError(
+        msg = (
             f"{method} {path}: cannot reach the agent API at {get_url()} ({e}). "
-            "Check that the agent is running and ARD_PORT is correct.",
-        ) from e
-    if status >= HTTPStatus.BAD_REQUEST:
-        raise CliError(
-            f"{method} {path}: API answered HTTP {status}: {describe_error(text)}"
+            "Check that the agent is running and ARD_PORT is correct."
         )
+        raise CliError(msg) from e
+    if status >= HTTPStatus.BAD_REQUEST:
+        msg = f"{method} {path}: API answered HTTP {status}: {describe_error(text)}"
+        raise CliError(msg)
     if not text.strip():
         return None
     try:
         return json.loads(text)
     except json.JSONDecodeError as e:
-        raise CliError(
-            f"{method} {path}: API returned invalid JSON ({e}): {text[:SNIPPET_LENGTH]!r}",
-        ) from e
+        msg = f"{method} {path}: API returned invalid JSON ({e}): {text[:SNIPPET_LENGTH]!r}"
+        raise CliError(msg) from e
 
 
 def show(data: object) -> None:
@@ -212,9 +213,8 @@ def cmd_list(_: argparse.Namespace) -> None:
     """Print all tasks."""
     body = call("GET", "/task")
     if not isinstance(body, list):
-        raise CliError(
-            f"GET /task: expected a JSON array of tasks, got {type(body).__name__}"
-        )
+        msg = f"GET /task: expected a JSON array of tasks, got {type(body).__name__}"
+        raise CliError(msg)
     tasks = (
         parse_model(Task, item, f"GET /task item #{index}", strict=False)
         for index, item in enumerate(body)
@@ -226,9 +226,8 @@ def cmd_profiles(_: argparse.Namespace) -> None:
     """Print all profiles keyed by profile id."""
     body = call("GET", "/profile")
     if not isinstance(body, dict):
-        raise CliError(
-            f"GET /profile: expected a JSON object of profiles, got {type(body).__name__}"
-        )
+        msg = f"GET /profile: expected a JSON object of profiles, got {type(body).__name__}"
+        raise CliError(msg)
     show(
         {
             profile_id: payload(
@@ -264,16 +263,14 @@ def cmd_delete(args: argparse.Namespace) -> None:
 def build_parser() -> argparse.ArgumentParser:
     """Define the command line."""
     parser = argparse.ArgumentParser(
-        prog="tasks.py",
+        prog="tasks-cli.py",
         description="Manage agent tasks via the agent API. Output is JSON; errors go to stderr.",
         epilog=HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
     commands.add_parser("list", help="list all tasks").set_defaults(run=cmd_list)
-    commands.add_parser(
-        "profiles", help="list profiles available as recipients"
-    ).set_defaults(
+    commands.add_parser("profiles", help="list profiles available as recipients").set_defaults(
         run=cmd_profiles,
     )
 
@@ -282,16 +279,12 @@ def build_parser() -> argparse.ArgumentParser:
     add.set_defaults(run=cmd_add)
 
     update = commands.add_parser("update", help="change fields of a task")
-    update.add_argument(
-        "name", help="name of the task to change (name as is not as JSON)"
-    )
+    update.add_argument("name", help="name of the task to change (name as is not as JSON)")
     update.add_argument("patch", help="fields to change as a JSON object")
     update.set_defaults(run=cmd_update)
 
     delete = commands.add_parser("delete", help="delete a task")
-    delete.add_argument(
-        "name", help="name of the task to delete (name as is. Not as JSON)"
-    )
+    delete.add_argument("name", help="name of the task to delete (name as is. Not as JSON)")
     delete.set_defaults(run=cmd_delete)
     return parser
 
