@@ -66,6 +66,23 @@ import (
 
 const lockfile = "ard.lock"
 
+var (
+	// ErrGetLockMigrationFailed is returned when the migration lock file cannot be read.
+	ErrGetLockMigrationFailed = errors.New("get migration lock failed")
+
+	// ErrTooNewSchema is returned when the data folder was migrated by a newer build than the current one.
+	ErrTooNewSchema = errors.New("schema is too new for this build")
+
+	// ErrBrokenLockfile is returned when the migration lock file holds an invalid migration number.
+	ErrBrokenLockfile = errors.New("broken lock file")
+
+	// ErrMigrationFailed is returned when a migration step fails to run.
+	ErrMigrationFailed = errors.New("migration failed")
+
+	// ErrLockMigrationFailed is returned when the migration lock file cannot be updated after a successful step.
+	ErrLockMigrationFailed = errors.New("lock migration failed")
+)
+
 // Migration is a single step in the migration sequence.
 type Migration struct {
 	Name string
@@ -112,7 +129,11 @@ func ApplyAll(root Storage, logger *slog.Logger, ms []Migration) error {
 	logger = logger.WithGroup("migrations")
 	num, err := getMigrationNum(root)
 	if err != nil {
-		return fmt.Errorf("get migragion lock failed: %w", err)
+		if !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%w: %w", ErrGetLockMigrationFailed, err)
+		}
+		// No lockfile yet: the data folder is at schema version 0.
+		num = 0
 	}
 
 	// already actual
@@ -120,17 +141,21 @@ func ApplyAll(root Storage, logger *slog.Logger, ms []Migration) error {
 		return nil
 	}
 
-	if num > len(ms) || num < 0 {
-		return fmt.Errorf("broken lock file, allowed migrations: 0-%d, got: %d", len(ms), num)
+	if num > len(ms) {
+		return fmt.Errorf("%w: has schema version: %d, last supported: %d", ErrTooNewSchema, num, len(ms))
+	}
+
+	if num < 0 {
+		return fmt.Errorf("%w: allowed migrations: 0-%d, got: %d", ErrBrokenLockfile, len(ms), num)
 	}
 
 	for i, m := range ms[num:] {
 		if err := m.Run(root, logger); err != nil {
-			return fmt.Errorf("%d, %s: %w", num+i, m.Name, err)
+			return fmt.Errorf("%w: %d, %s: %w", ErrMigrationFailed, num+i, m.Name, err)
 		}
 		logger.Info("applied", "num", num+i, "migration", m.Name)
 		if err := lockMigtation(root, num+i+1); err != nil {
-			return fmt.Errorf("lock migragion failed: %w", err)
+			return fmt.Errorf("%w: %w", ErrLockMigrationFailed, err)
 		}
 	}
 
@@ -140,9 +165,6 @@ func ApplyAll(root Storage, logger *slog.Logger, ms []Migration) error {
 func getMigrationNum(root Storage) (int, error) {
 	data, err := root.ReadFile(lockfile)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return 0, nil
-		}
 		return 0, err
 	}
 	return strconv.Atoi(string(data))

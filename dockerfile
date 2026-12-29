@@ -21,15 +21,10 @@ FROM builder AS server
 ARG ARD_SERVER_BIN
 RUN go build -ldflags="-s -w" -o /build/${ARD_SERVER_BIN} ./cmd/serve/
 
-FROM builder AS migrator
-ARG ARD_MIGRATOR_BIN
-RUN go build -ldflags="-s -w" -o /build/${ARD_MIGRATOR_BIN} ./cmd/migrate/
-
 # ---- Final image ----------------
 
 FROM ubuntu:26.04
 ARG ARD_SERVER_BIN
-ARG ARD_MIGRATOR_BIN
 
 ENV USER=agent
 ENV ARD_DATAPATH=/agent
@@ -55,10 +50,8 @@ RUN mkdir $ARD_DATAPATH && chown $USER:$USER $ARD_DATAPATH && chmod 755 $ARD_DAT
 COPY --chmod=555 ./README.md ./LICENSE /opt/ard/
 COPY --chmod=555  scripts/entrypoint.sh /opt/ard/entrypoint.sh
 COPY --chmod=555 --from=server /build/${ARD_SERVER_BIN} /opt/ard/${ARD_SERVER_BIN}
-COPY --chmod=555 --from=migrator /build/${ARD_MIGRATOR_BIN} /opt/ard/${ARD_MIGRATOR_BIN}
 
 # for entrypoint script
-ENV ARD_MIGRATOR_BIN=/opt/ard/${ARD_MIGRATOR_BIN}
 ENV ARD_SERVER_BIN=/opt/ard/${ARD_SERVER_BIN}
 
 USER $USER

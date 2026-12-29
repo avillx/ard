@@ -1,4 +1,4 @@
-// This package created to embed docs in compiled binary
+// Package docsfs This package created to embed docs in compiled binary.
 package docsfs
 
 import (

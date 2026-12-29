@@ -1,7 +1,7 @@
 package main_test
 
 import (
-	main "ard/cmd/serve"
+	main "ard"
 	"context"
 	"errors"
 	"testing"

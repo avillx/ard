@@ -11,6 +11,7 @@ import (
 	"ard/internal/hooks"
 	"ard/internal/logging"
 	"ard/internal/mcp"
+	"ard/internal/migrations"
 	"ard/internal/model"
 	"ard/internal/openai"
 	"ard/internal/profile"
@@ -128,6 +129,9 @@ func Run(ctx context.Context, envs []string) error {
 		if err := fileStorage.Init(ctx, cfg.Datapath.Value); err != nil {
 			return err
 		}
+		if err := migrations.Apply(fileStorage.Root(), logger); err != nil {
+			return err
+		}
 	}
 	{
 		g.Go(runWithCtx(ctx, maintainedLogFile.Run))
@@ -146,7 +150,7 @@ func Run(ctx context.Context, envs []string) error {
 		g.Go(runWithCtx(ctx, httpServer.Run))
 	}
 
-	logger.WarnContext(ctx, "system is running", "config", cfg)
+	logger.InfoContext(ctx, "system is running", "config", cfg)
 	return g.Wait()
 }
 
