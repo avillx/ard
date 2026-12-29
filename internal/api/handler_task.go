@@ -23,14 +23,12 @@ func (s *taskHandler) List(_ http.ResponseWriter, _ *http.Request) Response {
 
 // POST /task/{name}.
 func (s *taskHandler) Create(_ http.ResponseWriter, r *http.Request) Response {
-	// it is not decodeValid cause config for validation requre cron factory
-	// service inject and validate it by self
-	cfg, err := decode[task.Config](r)
+	createReq, err := decodeValid[TaskCreateRequest](r)
 	if err != nil {
 		return NewBadRequest(err.Error())
 	}
 
-	if err := s.taskSvc.Add(cfg); err != nil {
+	if err := s.taskSvc.Add(createReq.toConfig()); err != nil {
 		if errors.Is(err, task.ErrInvalidConfig) ||
 			errors.Is(err, task.ErrProfileNotFound) ||
 			errors.Is(err, task.ErrTaskExist) {
@@ -47,12 +45,12 @@ func (s *taskHandler) Create(_ http.ResponseWriter, r *http.Request) Response {
 func (s *taskHandler) Patch(_ http.ResponseWriter, r *http.Request) Response {
 	taskName := r.PathValue("name")
 
-	patch, err := decode[task.Patch](r)
+	patchReq, err := decode[TaskPatchRequest](r)
 	if err != nil {
 		return NewBadRequest(err.Error())
 	}
 
-	if err := s.taskSvc.Patch(taskName, patch); err != nil {
+	if err := s.taskSvc.Patch(taskName, patchReq.toPatch()); err != nil {
 		if errors.Is(err, task.ErrTaskNotExist) {
 			return NewNotFound("task is not exist")
 		}

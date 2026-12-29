@@ -12,14 +12,14 @@ type mcpHandler struct {
 
 // GET /mcp.
 func (h *mcpHandler) List(_ http.ResponseWriter, _ *http.Request) Response {
-	mcpServers := MCPServersDTO{}
+	mcpServers := MCPServersResponse{}
 	for _, srv := range h.mcpSvc.List() {
-		tools := ToolReprDTO{}
+		tools := ToolReprResponse{}
 		for _, t := range srv.Tools() {
 			tools[t.Name()] = t.Description()
 		}
 
-		mcpServers[srv.ID()] = MCPServerDTO{
+		mcpServers[srv.ID()] = MCPServerResponse{
 			Config: srv.Config(),
 			Tools:  tools,
 		}
@@ -32,12 +32,12 @@ func (h *mcpHandler) List(_ http.ResponseWriter, _ *http.Request) Response {
 func (h *mcpHandler) Connect(_ http.ResponseWriter, r *http.Request) Response {
 	mcpID := mcp.ServerID(r.PathValue("mcp"))
 
-	gatewayConfig, err := decodeValid[mcp.ServerGatewayConfig](r)
+	connectReq, err := decodeValid[MCPConnectRequest](r)
 	if err != nil {
 		return NewBadRequest(err.Error())
 	}
 
-	if err := h.mcpSvc.SetServer(r.Context(), mcpID, gatewayConfig); err != nil {
+	if err := h.mcpSvc.SetServer(r.Context(), mcpID, connectReq.toServerGatewayConfig()); err != nil {
 		// if mcp server is not starting well so problem in config
 		// that's the reason of invalid request
 		return NewBadRequest(err.Error())

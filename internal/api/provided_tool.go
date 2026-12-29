@@ -39,14 +39,19 @@ type ProvidedTool struct {
 
 	// URL safe unique id
 	id       string
-	resultCh chan ProvidedToolResultDTO
+	resultCh chan ProvidedToolResultRequest
 }
 
-func NewProvidedTool(registredID string, s *Stream, dto ProvidedToolDTO, ch chan ProvidedToolResultDTO) *ProvidedTool {
+func NewProvidedTool(
+	registredID string,
+	s *Stream,
+	req ProvidedToolRequest,
+	ch chan ProvidedToolResultRequest,
+) *ProvidedTool {
 	return &ProvidedTool{
-		name:        dto.Name,
-		description: dto.Description,
-		scheme:      dto.Schema,
+		name:        req.Name,
+		description: req.Description,
+		scheme:      req.Schema,
 		id:          registredID,
 		stream:      s,
 		resultCh:    ch,
@@ -71,7 +76,7 @@ func (t *ProvidedTool) Call(ctx context.Context, args agent.ToolArguments) ([]ag
 	ctx, cancel := context.WithTimeout(ctx, providedToolResponseTimeout)
 	defer cancel()
 
-	t.stream.send(ProvidedToolCallDTO{
+	t.stream.send(ProvidedToolCallResponse{
 		Type:      ProvidedCall,
 		Name:      t.name,
 		Args:      parsedArgs,

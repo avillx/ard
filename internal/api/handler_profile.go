@@ -18,23 +18,23 @@ func (h *profileHandler) GetAllProfilePatches(_ http.ResponseWriter, _ *http.Req
 		return NewInternalError(err)
 	}
 
-	dto := map[profile.ID]ProfilePatchDTO{}
+	responses := map[profile.ID]ProfilePatchResponse{}
 	for pID, p := range profiles {
-		dto[pID] = profilePatchToDTO(p)
+		responses[pID] = profilePatchToResponse(p)
 	}
 
-	return NewJSONResponse(http.StatusOK, dto)
+	return NewJSONResponse(http.StatusOK, responses)
 }
 
 func (h *profileHandler) PostProfilePatch(_ http.ResponseWriter, r *http.Request) Response {
 	profileID := profile.ID(r.PathValue("id"))
 
-	profileDTO, err := decode[ProfilePatchDTO](r)
+	patchReq, err := decode[ProfilePatchRequest](r)
 	if err != nil {
 		return NewBadRequest(err.Error())
 	}
 
-	if err := h.svc.Save(dtoToProfilePatch(profileID, profileDTO)); err != nil {
+	if err := h.svc.Save(patchReq.toPatch(profileID)); err != nil {
 		if errors.Is(err, agent.ErrToolServerIsNotExist) ||
 			errors.Is(err, model.ErrModelNotExist) {
 			return NewBadRequest(err.Error())
@@ -73,5 +73,5 @@ func (h *profileHandler) GetCurrentProfile(_ http.ResponseWriter, r *http.Reques
 		return NewInternalError(err)
 	}
 
-	return NewJSONResponse(http.StatusOK, profileToDto(p))
+	return NewJSONResponse(http.StatusOK, profileToResponse(p))
 }

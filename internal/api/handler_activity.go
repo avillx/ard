@@ -13,7 +13,7 @@ type activityHandler struct {
 }
 
 func (h *activityHandler) Activity(_ http.ResponseWriter, r *http.Request) Response {
-	request, err := decodeValid[ActivityRequestDTO](r)
+	request, err := decodeValid[ActivityRequest](r)
 	if err != nil {
 		return NewBadRequest(err.Error())
 	}
@@ -23,15 +23,15 @@ func (h *activityHandler) Activity(_ http.ResponseWriter, r *http.Request) Respo
 		return NewInternalError(err)
 	}
 
-	responseDTO := []ActivityDTO{}
+	responses := []ActivityResponse{}
 	for _, l := range logs {
-		responseDTO = append(responseDTO, ActivityDTO{
+		responses = append(responses, ActivityResponse{
 			Date:    l.Date.Format("2006-01-02"),
 			Content: l.Content,
 		})
 	}
 
-	return NewJSONResponse(http.StatusOK, responseDTO)
+	return NewJSONResponse(http.StatusOK, responses)
 }
 
 // GET /acivity/config.
@@ -42,11 +42,11 @@ func (h *activityHandler) Config(_ http.ResponseWriter, _ *http.Request) Respons
 
 // POST /activity/config.
 func (h *activityHandler) SetConfig(_ http.ResponseWriter, r *http.Request) Response {
-	newCfg, err := decodeValid[activity.Config](r)
+	configReq, err := decodeValid[ActivityConfigRequest](r)
 	if err != nil {
 		return NewBadRequest(err.Error())
 	}
-	if err := h.activitySvc.SaveConfig(newCfg); err != nil {
+	if err := h.activitySvc.SaveConfig(configReq.toConfig()); err != nil {
 		if errors.Is(err, model.ErrModelNotExist) {
 			return NewBadRequest(err.Error())
 		}

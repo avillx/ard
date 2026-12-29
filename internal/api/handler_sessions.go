@@ -23,16 +23,16 @@ func (h *sessionHandler) Get(_ http.ResponseWriter, r *http.Request) Response {
 		return NewInternalError(err)
 	}
 
-	dto := SessionDTO{
-		HeaderDTO: sessHeaderToDTO(sess),
-		Messages:  messagesToDTO(sess.Messages()),
+	response := SessionResponse{
+		SessionHeaderResponse: sessionHeaderToResponse(sess),
+		Messages:              messagesToResponses(sess.Messages()),
 	}
 
-	return NewJSONResponse(http.StatusOK, dto)
+	return NewJSONResponse(http.StatusOK, response)
 }
 
 func (h *sessionHandler) Sessions(_ http.ResponseWriter, _ *http.Request) Response {
-	dtos := []HeaderDTO{}
+	responses := []SessionHeaderResponse{}
 
 	sessions, err := h.sessSvc.Headers()
 	if err != nil {
@@ -44,7 +44,7 @@ func (h *sessionHandler) Sessions(_ http.ResponseWriter, _ *http.Request) Respon
 
 		// packing broken headers
 		for _, e := range brokenHeadersError.Errors {
-			dtos = append(dtos, HeaderDTO{
+			responses = append(responses, SessionHeaderResponse{
 				ID:    e.SessID,
 				Cause: e.Error(),
 			})
@@ -52,24 +52,24 @@ func (h *sessionHandler) Sessions(_ http.ResponseWriter, _ *http.Request) Respon
 	}
 
 	for _, header := range sessions {
-		dtos = append(dtos, sessHeaderToDTO(header))
+		responses = append(responses, sessionHeaderToResponse(header))
 	}
 
-	return NewJSONResponse(http.StatusOK, dtos)
+	return NewJSONResponse(http.StatusOK, responses)
 }
 
 func (h *sessionHandler) Create(_ http.ResponseWriter, r *http.Request) Response {
-	requestDTO, err := decode[SessionCreateDTO](r)
+	createReq, err := decode[SessionCreateRequest](r)
 	if err != nil {
 		return NewBadRequest(err.Error())
 	}
 
 	extras := map[string]any{}
-	if requestDTO.Instruction != "" {
-		extras[chat.ExtrasInstructionKey] = requestDTO.Instruction
+	if createReq.Instruction != "" {
+		extras[chat.ExtrasInstructionKey] = createReq.Instruction
 	}
 
-	sessID, err := h.sessSvc.Create(requestDTO.ProfileID, extras)
+	sessID, err := h.sessSvc.Create(createReq.ProfileID, extras)
 	if err != nil {
 		if errors.Is(err, profile.ErrProfileIsNotExist) {
 			return NewBadRequest(err.Error())
@@ -77,11 +77,11 @@ func (h *sessionHandler) Create(_ http.ResponseWriter, r *http.Request) Response
 		return NewInternalError(err)
 	}
 
-	dto := map[string]any{
+	response := map[string]any{
 		"id": sessID,
 	}
 
-	return NewJSONResponse(http.StatusOK, dto)
+	return NewJSONResponse(http.StatusOK, response)
 }
 
 func (h *sessionHandler) Delete(_ http.ResponseWriter, r *http.Request) Response {

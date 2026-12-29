@@ -42,7 +42,7 @@ func (h *chatHandler) Chat(w http.ResponseWriter, r *http.Request) Response {
 	defer stream.close()
 
 	// should send error to stream to avoid superflous
-	chatReqDTO, err := decode[ChatRequestDTO](r)
+	chatReq, err := decodeValid[ChatRequest](r)
 	if err != nil {
 		stream.sendError(http.StatusBadRequest, err)
 		h.logger.ErrorContext(r.Context(), "bad request",
@@ -55,17 +55,15 @@ func (h *chatHandler) Chat(w http.ResponseWriter, r *http.Request) Response {
 	providedToolServers, releaseProvidedTools := resolveProvidedToolServers(
 		h.provToolRegister,
 		stream,
-		chatReqDTO.ProvidedToolServers,
+		chatReq.ProvidedToolServers,
 	)
 	defer releaseProvidedTools()
 
-	err = h.chatDispatcher.Chat(r.Context(), chat.Request{
-		SessionID:             sessionID,
-		UserMessage:           agent.NewUserMessage(chatReqDTO.UserRequest),
-		Logging:               chatReqDTO.Logging,
-		AdditionalToolServers: providedToolServers,
-		Handler:               &streamEventHandler{stream: stream},
-	})
+	err = h.chatDispatcher.Chat(r.Context(), chatReq.toRequest(
+		sessionID,
+		providedToolServers,
+		&streamEventHandler{stream: stream},
+	))
 	if err != nil {
 		stream.sendError(http.StatusBadRequest, err)
 		h.logger.ErrorContext(r.Context(), "chat error",
@@ -84,7 +82,7 @@ type streamEventHandler struct {
 }
 
 func (h *streamEventHandler) HandleCompletionMistakeEvent(_ context.Context, ev *agent.CompletionMistakeEvent) error {
-	h.stream.send(CompletionMistakeDTO{
+	h.stream.send(CompletionMistakeResponse{
 		Type:  CompleteMistake,
 		Cause: ev.Err().Error(),
 	})
@@ -92,7 +90,7 @@ func (h *streamEventHandler) HandleCompletionMistakeEvent(_ context.Context, ev 
 }
 
 func (h *streamEventHandler) HandleCompactionEvent(_ context.Context, ev *agent.CompactionEvent) error {
-	h.stream.send(CompactionDTO{
+	h.stream.send(CompactionResponse{
 		Type: Compaction,
 		// TODO: eliminate this shit
 		Message: "compaction has been proceed",
@@ -103,11 +101,11 @@ func (h *streamEventHandler) HandleCompactionEvent(_ context.Context, ev *agent.
 
 func (h *streamEventHandler) HandleCompleteEvent(_ context.Context, ev *agent.CompleteEvent) error {
 	c := ev.Complete()
-	h.stream.send(CompletionDTO{
+	h.stream.send(CompletionResponse{
 		Type:      Complete,
 		Done:      c.Done,
 		Content:   c.Content,
-		ToolCalls: toolCallsToDTO(c.ToolCalls),
+		ToolCalls: toolCallsToResponses(c.ToolCalls),
 	})
 	return nil
 }
@@ -121,7 +119,7 @@ func (h *streamEventHandler) HandleLoopExitEvent(_ context.Context, ev *agent.Lo
 	if err := ev.Err(); err != nil {
 		cause = err.Error()
 	}
-	h.stream.send(LoopExitDTO{
+	h.stream.send(LoopExitResponse{
 		Type:  LoopExit,
 		Cause: cause,
 	})
@@ -129,7 +127,7 @@ func (h *streamEventHandler) HandleLoopExitEvent(_ context.Context, ev *agent.Lo
 }
 
 func (h *streamEventHandler) HandleToolCallErrEvent(_ context.Context, ev *agent.ToolCallErrEvent) error {
-	h.stream.send(ToolErrorDTO{
+	h.stream.send(ToolErrorResponse{
 		Type:     ToolError,
 		Cause:    ev.Err().Error(),
 		ToolName: ev.ToolName(),
@@ -140,7 +138,7 @@ func (h *streamEventHandler) HandleToolCallErrEvent(_ context.Context, ev *agent
 
 func (h *streamEventHandler) HandleToolResultEvent(_ context.Context, ev *agent.ToolResultEvent) error {
 	tr := ev.Result()
-	h.stream.send(ToolResultDTO{
+	h.stream.send(ToolResultResponse{
 		Type:   ToolResult,
 		ID:     tr.ID,
 		Result: tr.Result,

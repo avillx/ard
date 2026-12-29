@@ -28,7 +28,7 @@ func (h *memoryHandler) List(_ http.ResponseWriter, _ *http.Request) Response {
 		return NewInternalError(err)
 	}
 
-	return NewJSONResponse(http.StatusOK, MemoryRecordDTO(idx))
+	return NewJSONResponse(http.StatusOK, MemoryRecordResponse(idx))
 }
 
 // GET /memory/{memory_name}.
@@ -43,10 +43,10 @@ func (h *memoryHandler) Get(_ http.ResponseWriter, r *http.Request) Response {
 		return NewInternalError(err)
 	}
 
-	dto := MemoryDTO{
+	response := MemoryResponse{
 		Name:    memoryName,
 		Content: content,
 	}
 
-	return NewJSONResponse(http.StatusOK, dto)
+	return NewJSONResponse(http.StatusOK, response)
 }

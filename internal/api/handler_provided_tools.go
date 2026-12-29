@@ -15,21 +15,21 @@ type IDGenerator interface {
 }
 
 type providedToolRegister interface {
-	registerTool() (string, chan ProvidedToolResultDTO, releaseFunc)
+	registerTool() (string, chan ProvidedToolResultRequest, releaseFunc)
 }
 
 var _ providedToolRegister = (*providedToolsRouter)(nil)
 
 type providedToolsRouter struct {
 	idGen   IDGenerator
-	waiters map[string]chan ProvidedToolResultDTO
+	waiters map[string]chan ProvidedToolResultRequest
 	mu      sync.RWMutex
 }
 
 func NewProvidedToolsRouter(idGen IDGenerator) *providedToolsRouter {
 	return &providedToolsRouter{
 		idGen:   idGen,
-		waiters: map[string]chan ProvidedToolResultDTO{},
+		waiters: map[string]chan ProvidedToolResultRequest{},
 	}
 }
 
@@ -37,9 +37,9 @@ func NewProvidedToolsRouter(idGen IDGenerator) *providedToolsRouter {
 func (h *providedToolsRouter) ResolveCall(_ http.ResponseWriter, r *http.Request) Response {
 	id := r.PathValue("id")
 
-	res, err := decodeValid[ProvidedToolResultDTO](r)
+	res, err := decodeValid[ProvidedToolResultRequest](r)
 	if err != nil {
-		return NewBadRequest("invalid json")
+		return NewBadRequest(err.Error())
 	}
 
 	h.mu.Lock()
@@ -55,12 +55,12 @@ func (h *providedToolsRouter) ResolveCall(_ http.ResponseWriter, r *http.Request
 
 type releaseFunc func()
 
-func (h *providedToolsRouter) registerTool() (string, chan ProvidedToolResultDTO, releaseFunc) {
+func (h *providedToolsRouter) registerTool() (string, chan ProvidedToolResultRequest, releaseFunc) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	id := h.idGen.New()
-	resCh := make(chan ProvidedToolResultDTO, 1)
+	resCh := make(chan ProvidedToolResultRequest, 1)
 	h.waiters[id] = resCh
 
 	releaser := func() {
@@ -81,7 +81,7 @@ func (h *providedToolsRouter) registerTool() (string, chan ProvidedToolResultDTO
 func resolveProvidedToolServers(
 	r providedToolRegister,
 	s *Stream,
-	providedToolServers []ProvidedToolServerDTO,
+	providedToolServers []ProvidedToolServerRequest,
 ) ([]agent.ToolServer, releaseFunc) {
 	toolServers := []agent.ToolServer{}
 	if len(providedToolServers) == 0 {
@@ -89,21 +89,21 @@ func resolveProvidedToolServers(
 	}
 
 	releaseFuncs := []releaseFunc{}
-	for _, tsDTO := range providedToolServers {
+	for _, tsReq := range providedToolServers {
 		providedTools := []agent.Tool{}
 
 		// produce tools
-		for _, toolDto := range tsDTO.ProvidedTools {
+		for _, toolReq := range tsReq.ProvidedTools {
 			resultID, resCh, release := r.registerTool()
-			providedTools = append(providedTools, NewProvidedTool(resultID, s, toolDto, resCh))
+			providedTools = append(providedTools, NewProvidedTool(resultID, s, toolReq, resCh))
 			releaseFuncs = append(releaseFuncs, release)
 		}
 
 		// produce instucted ts
-		if tsDTO.Instruction == "" {
+		if tsReq.Instruction != "" {
 			toolServers = append(toolServers, &ProvidedToolServerInstructed{
 				tools:      providedTools,
-				instuction: tsDTO.Instruction,
+				instuction: tsReq.Instruction,
 			})
 			continue
 		}
