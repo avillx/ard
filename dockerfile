@@ -12,7 +12,10 @@ WORKDIR /ard
 COPY ./go.mod ./go.sum ./
 RUN go mod download
 
-COPY ./main.go ./internal ./skills ./docs ./
+COPY ./main.go ./
+COPY ./internal ./internal/
+COPY ./skills ./skills/
+COPY ./docs ./docs/
 
 RUN go build -ldflags="-s -w" -o /build/${ARD_SERVER_BIN} .
 
