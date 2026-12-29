@@ -209,7 +209,6 @@ func (s *ProviderService) SetModel(providerID ProviderID, modelName string, mode
 func (s *ProviderService) loadModels(cfg ProviderConfig) []*LoadError {
 	loadErrs := []*LoadError{}
 	for modelName, modelCfg := range cfg.Models {
-
 		err := s.modelSvc.add(
 			cfg.APIType,
 			cfg.BaseURL,

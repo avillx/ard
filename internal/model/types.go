@@ -19,7 +19,7 @@ var (
 	ErrEmptyProviderName = errors.New("provider name must be not empty")
 
 	// ErrBaseURLRequired is returned when created profile has no base url.
-	ErrBaseURLRequired = errors.New("Base URL is required")
+	ErrBaseURLRequired = errors.New("base URL is required")
 
 	// ErrProviderNotExist is returned when profile is not found.
 	ErrProviderNotExist = errors.New("provider is not exist")
@@ -111,7 +111,7 @@ func (c ProviderConfigPatch) Validate(_ context.Context) error {
 	}
 
 	if c.BaseURL != nil && *c.BaseURL == "" {
-		return fmt.Errorf("Provider base url is blank: %w", ErrBaseURLRequired)
+		return fmt.Errorf("provider base url is blank: %w", ErrBaseURLRequired)
 	}
 
 	return nil

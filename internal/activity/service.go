@@ -56,7 +56,7 @@ func (s *Service) Commit(sessID session.ID, msgs []agent.Message) {
 	s.aggregator.Aggregate(sessID, msgs)
 }
 
-func (s *Service) Reload(_ context.Context) error {
+func (s *Service) Reload(ctx context.Context) error {
 	cfg, err := s.cfgRepo.Load()
 	if err != nil {
 		return err
@@ -66,7 +66,7 @@ func (s *Service) Reload(_ context.Context) error {
 	defer s.mu.Unlock()
 
 	if cfg.IsZero() {
-		s.logger.Warn("config is not specified, activity logging is disabled")
+		s.logger.WarnContext(ctx, "config is not specified, activity logging is disabled")
 		return nil
 	}
 
@@ -82,7 +82,7 @@ func (s *Service) Reload(_ context.Context) error {
 	s.aggregator.SetInterval(interval)
 	s.enabled = cfg.Enabled
 
-	s.logger.Info("reloaded")
+	s.logger.InfoContext(ctx, "reloaded")
 
 	return nil
 }

@@ -1,4 +1,4 @@
-// This package created to embed skills in compiled binary
+// Package skillsfs created to embed skills in compiled binary
 package skillsfs
 
 import (

@@ -87,7 +87,7 @@ func (s ChatCompletionModelSettings) toModelSettings() agent.ModelSettings {
 			continue
 		}
 		value := reflect.ValueOf(v)
-		switch value.Kind() {
+		switch value.Kind() { //nolint: exhaustive // other cases unreachible
 		case reflect.Pointer:
 			if !value.IsNil() {
 				modelSettings[k] = value.Elem().Interface()
