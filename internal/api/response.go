@@ -88,7 +88,7 @@ func NewNotFound(cause string) Response {
 func decode[T any](r *http.Request) (T, error) {
 	var v T
 	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
-		return v, fmt.Errorf("broken json")
+		return v, fmt.Errorf("decode err: %w", err)
 	}
 	return v, nil
 }
@@ -100,7 +100,7 @@ type Validator interface {
 func decodeValid[T Validator](r *http.Request) (T, error) {
 	var v T
 	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
-		return v, fmt.Errorf("broken json")
+		return v, fmt.Errorf("decode err: %w", err)
 	}
 
 	if err := v.Validate(r.Context()); err != nil {
