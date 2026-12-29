@@ -5,7 +5,7 @@ info:
   version: "1.6.0"
 
 servers:
-  - url: http://localhost:8080/
+  - url: http://localhost:8080
     description: Local development server
 
 tags:
@@ -48,15 +48,23 @@ paths:
         - $ref: "#/components/parameters/Session"
       requestBody:
         required: true
+        description: Chat completion request.
         content:
           application/json:
             schema:
               type: object
               required: [user_request]
+              example:
+                user_request:
+                  - text: "Hello!"
+                    image_url: ""
               properties:
                 user_request:
                   type: array
                   description: User message content as an array of content parts. Must be non-empty.
+                  example:
+                    - text: "Hello!"
+                      image_url: ""
                   items:
                     $ref: "#/components/schemas/ContentPart"
                 logging:
@@ -68,6 +76,10 @@ paths:
                   description: |
                     External client-side tool servers the agent can use for this call.
                     The client guarantees execution and returns results via the tool result endpoint.
+                  example:
+                    - tools:
+                        - name: "get_weather"
+                          description: "Fetch current weather."
                   items:
                     $ref: "#/components/schemas/ProvidedToolServer"
       responses:
@@ -77,6 +89,11 @@ paths:
             The stream ends with `data: [DONE]`.
           content:
             text/event-stream:
+              example:
+                type: "complete"
+                done: false
+                completion: "Hello!"
+                tool_calls: []
               schema:
                 $ref: "#/components/schemas/ChatEvent"
         "400":
@@ -111,17 +128,23 @@ paths:
       operationId: createSession
       requestBody:
         required: true
+        description: Session creation request.
         content:
           application/json:
             schema:
               type: object
+              example:
+                profile_id: "assistant"
+                instruction: "Be concise."
               properties:
                 profile_id:
                   type: string
                   description: Profile the session belongs to.
+                  example: "assistant"
                 instruction:
                   type: string
                   description: Optional initial instruction stored in session extras.
+                  example: "Be concise."
       responses:
         "200":
           description: Session created.
@@ -130,10 +153,13 @@ paths:
               schema:
                 type: object
                 required: [id]
+                example:
+                  id: "sess_abc123"
                 properties:
                   id:
                     type: string
                     description: The created session ID.
+                    example: "sess_abc123"
         "400":
           $ref: "#/components/responses/BadRequest"
     get:
@@ -222,6 +248,7 @@ paths:
         - $ref: "#/components/parameters/TaskName"
       requestBody:
         required: true
+        description: Task to create.
         content:
           application/json:
             schema:
@@ -255,6 +282,7 @@ paths:
         - $ref: "#/components/parameters/TaskName"
       requestBody:
         required: true
+        description: Task fields to update.
         content:
           application/json:
             schema:
@@ -283,6 +311,13 @@ paths:
             application/json:
               schema:
                 type: object
+                example:
+                  weather:
+                    config:
+                      http_gateway:
+                        url: "https://mcp.example.com/sse"
+                    tools:
+                      get_weather: "Fetch current weather."
                 additionalProperties:
                   $ref: "#/components/schemas/MCPServerInfo"
 
@@ -301,6 +336,7 @@ paths:
         - $ref: "#/components/parameters/MCPID"
       requestBody:
         required: true
+        description: Gateway configuration for the MCP server.
         content:
           application/json:
             schema:
@@ -343,6 +379,8 @@ paths:
             application/json:
               schema:
                 type: object
+                example:
+                  week_25: "Notes collected during week 25"
                 additionalProperties:
                   type: string
                 description: Map of memory record name to its description.
@@ -371,25 +409,26 @@ paths:
       tags: [Activity]
       summary: Get activity logs for a period
       description: |
-        Retrieves activity logs for the given time range. The range is sent as a
-        JSON request body.
+        Retrieves activity logs for the given time range. The range is passed
+        as query parameters.
       operationId: getActivity
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [from]
-              properties:
-                from:
-                  type: string
-                  format: date-time
-                  description: Start of the time range.
-                to:
-                  type: string
-                  format: date-time
-                  description: End of the time range (optional, empty means unbounded).
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+          description: Start of the time range.
+          example: "2025-01-01T00:00:00Z"
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: End of the time range (optional, omitted means unbounded).
+          example: "2025-01-31T23:59:59Z"
       responses:
         "200":
           description: Activity logs for the period.
@@ -420,6 +459,7 @@ paths:
       operationId: setActivityConfig
       requestBody:
         required: true
+        description: New activity reporting settings.
         content:
           application/json:
             schema:
@@ -447,6 +487,9 @@ paths:
               schema:
                 type: object
                 description: Map of profile ID to its patch.
+                example:
+                  assistant:
+                    model: "gpt-4"
                 additionalProperties:
                   $ref: "#/components/schemas/ProfilePatch"
 
@@ -483,6 +526,7 @@ paths:
         - $ref: "#/components/parameters/ProfileID"
       requestBody:
         required: true
+        description: Profile patch fields.
         content:
           application/json:
             schema:
@@ -542,6 +586,7 @@ paths:
       operationId: addProvider
       requestBody:
         required: true
+        description: Provider configuration.
         content:
           application/json:
             schema:
@@ -592,6 +637,7 @@ paths:
         - $ref: "#/components/parameters/ProviderName"
       requestBody:
         required: true
+        description: Provider fields to update.
         content:
           application/json:
             schema:
@@ -634,6 +680,7 @@ paths:
         - $ref: "#/components/parameters/ModelName"
       requestBody:
         required: true
+        description: Model settings to apply.
         content:
           application/json:
             schema:
@@ -705,6 +752,7 @@ paths:
         - $ref: "#/components/parameters/ToolResultID"
       requestBody:
         required: true
+        description: Tool call result payload.
         content:
           application/json:
             schema:
@@ -786,6 +834,7 @@ components:
         message:
           type: string
           description: Human-readable error message.
+          example: "session is not exist"
       example:
         message: "session is not exist"
 
@@ -859,6 +908,12 @@ components:
         error:
           type: string
           description: Present only when the session header is broken.
+      example:
+        session_id: "sess_abc123"
+        input_tokens: 1200
+        output_tokens: 340
+        created_at: "2025-01-01T10:00:00Z"
+        updated_at: "2025-01-02T11:30:00Z"
 
     Session:
       type: object
@@ -869,6 +924,7 @@ components:
       properties:
         session_id:
           type: string
+          example: "sess_abc123"
         input_tokens:
           type: integer
           format: int64
@@ -890,6 +946,17 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Message"
+      example:
+        session_id: "sess_abc123"
+        input_tokens: 1200
+        output_tokens: 340
+        created_at: "2025-01-01T10:00:00Z"
+        updated_at: "2025-01-02T11:30:00Z"
+        messages:
+          - role: "user"
+            content:
+              - text: "Hello!"
+                image_url: ""
 
     Message:
       type: object
@@ -920,6 +987,7 @@ components:
       properties:
         name:
           type: string
+          example: "daily_report"
         description:
           type: string
         profile:
@@ -935,6 +1003,13 @@ components:
         oneshot:
           type: boolean
           description: Whether the task runs only once.
+      example:
+        name: "daily_report"
+        description: "Generate the daily report"
+        profile: "assistant"
+        schedule: "0 9 * * 1"
+        request: "Summarize yesterday's activity"
+        oneshot: false
 
     TaskPatch:
       type: object
@@ -943,6 +1018,7 @@ components:
         name:
           type: string
           nullable: true
+          example: "daily_report"
         description:
           type: string
           nullable: true
@@ -958,6 +1034,8 @@ components:
         oneshot:
           type: boolean
           nullable: true
+      example:
+        schedule: "0 10 * * *"
 
     # ── Chat ────────────────────────────────────────────────────────────
     ProvidedToolServer:
@@ -1033,7 +1111,7 @@ components:
           enum: [tool_error]
         cause:
           type: string
-          description: Human-readable error message.
+          description: Why the tool execution failed.
         tool_name:
           type: string
           description: Name of the tool that failed.
@@ -1095,7 +1173,7 @@ components:
           enum: [provided_toolcall]
         tool:
           type: string
-          description: Tool name.
+          description: Name of the client-provided tool.
         args:
           type: object
           description: Tool arguments (omitted when the tool was called without arguments).
@@ -1104,10 +1182,10 @@ components:
           description: URL-safe id for calling the /toolresult/{id} endpoint to resolve this call.
         agent_id:
           type: string
-          description: Profile identifier.
+          description: ID of the profile owning the session.
         session_id:
           type: string
-          description: Session identifier.
+          description: ID of the session receiving the tool call.
 
     ChatEvent:
       type: object
@@ -1149,6 +1227,9 @@ components:
             token:
               type: string
           description: Connect to a remote MCP server via URL.
+          example:
+            url: "https://mcp.example.com/sse"
+            token: "secret-token"
         command_gateway:
           type: object
           required: [command]
@@ -1164,6 +1245,14 @@ components:
               additionalProperties:
                 type: string
           description: Spawn a local MCP server process.
+          example:
+            command: "npx"
+            args:
+              - "-y"
+              - "mcp-server-weather"
+      example:
+        http_gateway:
+          url: "https://mcp.example.com/sse"
 
     MCPServerInfo:
       type: object
@@ -1232,7 +1321,7 @@ components:
       properties:
         id:
           type: string
-          description: Profile identifier.
+          description: ID of the assembled profile.
         model:
           type: string
           description: Model identifier. Empty string means any/default model.
@@ -1295,7 +1384,7 @@ components:
       properties:
         name:
           type: string
-          description: Provider name.
+          description: Unique provider name.
         base_url:
           type: string
           description: Base URL for the API endpoint.
@@ -1327,6 +1416,7 @@ components:
         name:
           type: string
           nullable: true
+          example: "openai"
         base_url:
           type: string
           nullable: true
@@ -1335,8 +1425,10 @@ components:
           nullable: true
         api_type:
           type: string
-          enum: [openai]
+          enum: [openai, null]
           nullable: true
+      example:
+        base_url: "https://api.openai.com/v1"
 
     ModelConfig:
       type: object
@@ -1357,7 +1449,7 @@ components:
       properties:
         result:
           type: array
-          description: Tool call result content.
+          description: Result content parts returned by the external tool.
           items:
             $ref: "#/components/schemas/ContentPart"
         error_message:

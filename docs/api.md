@@ -81,7 +81,7 @@ See [mcp.md](mcp.md).
 |---------------|-------------|
 | `GET /memory` | List the memory index (file → hook) |
 | `GET /memory/{memory_name}` | Read a memory file |
-| `GET /activity` | Read the activity journal; body `{"from": "...", "to": "..."}` (ISO timestamps) |
+| `GET /activity` | Read the activity journal; query params `from` (required) and `to` (optional, unbounded when omitted) (RFC3339 timestamps) |
 | `GET /activity/config` | Read activity settings |
 | `POST /activity/config` | Update activity settings (`enabled`, `interval`, `model`) |
 
