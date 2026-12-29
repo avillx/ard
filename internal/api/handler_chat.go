@@ -28,11 +28,10 @@ func NewChatHandler(
 	}
 }
 
-func (h *chatHandler) Interrupt(w http.ResponseWriter, r *http.Request) Response {
+func (h *chatHandler) Interrupt(_ http.ResponseWriter, r *http.Request) Response {
 	sessionID := session.ID(r.PathValue("session"))
 	h.chatDispatcher.Interrupt(sessionID)
-	w.WriteHeader(http.StatusAccepted)
-	return NewResponse(http.StatusOK)
+	return NewResponse(http.StatusAccepted)
 }
 
 // POST /chat/{session}.
