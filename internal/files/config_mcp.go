@@ -113,8 +113,8 @@ func NewMCPConfigFile(storage *Storage) *MCPConfigFile {
 	return &MCPConfigFile{
 		ConfigFile: NewConfigFile[MCPServerConfigFileDTO](
 			storage,
-			ActivityConfigFilePath,
-			activityConfigDoc,
+			MCPConfigFilePath,
+			mcpConfigDoc,
 			ModeARW,
 		),
 	}
