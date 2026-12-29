@@ -1,10 +1,9 @@
 # Installation
 
-The agent runs as a single HTTP server process. Two ways to run it: a
-pre-built **container image** or a **compiled binary**.
+The assistant runs as a single HTTP server process. Two ways to run it: a pre-built **container image** or a **compiled binary**.
 
-The API has no authentication and is meant
-to run inside a trusted network or behind your gateway.
+The API has no authentication and is meant to run inside a trusted network or behind your gateway.
+
 
 ## Option A — Docker (recommended)
 
@@ -14,15 +13,14 @@ A ready image is published to GitHub Container Registry:
 ghcr.io/avillx/ard:latest
 ```
 
-The image runs as a non-root user, has Python available inside (used by some
-shell-based workflows) and stores all data under `/agents`.
+The image runs as a non-root user, stores all data under `/agent`, and ships with Python 3, git, curl, jq, gh and shellcheck preinstalled — the bundled system skills use Python scripts, so everything needed is already there.
 
 Run it directly:
 
 ```sh
 docker run -d \
   -p 8080:8080 \
-  -v ard-data:/agents \
+  -v ard-data:/agent \
   ghcr.io/avillx/ard:latest
 ```
 
@@ -36,9 +34,8 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ard-data:/agents
+      - ard-data:/agent
     environment:
-      - ARD_DATAPATH=/agents
       - ARD_PORT=8080
       - ARD_LOG_LEVEL=info
 
@@ -46,41 +43,34 @@ volumes:
   ard-data:
 ```
 
-- The volume mounted at `/agents` is the **data directory** — it holds all
-  configuration, agents, sessions and memory. Back it up; without it the system
-  starts empty.
-- Any environment variable from
-  [environment-variables.md](environment-variables.md) can be passed in the same
-  way; `ARD_PORT` changes the port the API listens on.
+| Fact | Detail |
+|------|--------|
+| Data directory | The volume mounted at `/agent` holds all configuration, profiles, sessions and memory. Back it up; without it the system starts empty |
+| Shell | The entrypoint defaults the agent shell to `/bin/bash -c`; override with `ARD_SHELL` / `ARD_SHELL_ATTRIBUTES` |
+| Environment | Any variable from [environment-variables.md](environment-variables.md) can be passed in the same way; `ARD_PORT` changes the listen port |
+
 
 ## Option B — compiled binary
 
-Build from source (Go) or run a provided binary:
+Build from the repository root (Go 1.27+):
 
 ```sh
-ARD_DATAPATH=/var/lib/ard go build -o ard ./cmd/agent
+go build -o ard .
 ARD_DATAPATH=/var/lib/ard ./ard
 ```
 
-With no configuration the server:
+With no configuration the server requires `ARD_DATAPATH` — an absolute path to the data directory — and listens on port `8080` (override with `ARD_PORT`). The very first start creates the data directory, seeds the config files, the embedded documentation and the system skills. Nothing else is required to boot.
 
-- requires `ARD_DATAPATH` — an absolute path to the data directory;
-- listens on port `8080` (override with `ARD_PORT`).
-
-The very first start creates the data directory and its internal structure.
-Nothing else is required to boot.
 
 ## Network placement and security
 
-**The HTTP API has no authentication.** Anyone who can reach the port can read
-and change agents, secrets, sessions and execute chats. That is intentional —
-it is designed to be used:
+**The HTTP API has no authentication.** Anyone who can reach the port can read and change profiles, secrets, sessions and execute chats. That is intentional — it is designed to be used:
 
-- inside a private/trusted network only;
-- or behind a gateway that you control (e.g. a Telegram/chat gateway) that does
-  the authentication and forwards requests to the API.
+| Placement | Why it works |
+|-----------|--------------|
+| Private/trusted network only | No untrusted party can reach the port |
+| Behind a gateway you control | The gateway does the authentication and forwards requests to the API |
 
-Do not expose the port to the public internet — the data directory also holds
-your model API keys and secrets ([secrets.md](secrets.md)).
+Do not expose the port to the public internet — the data directory also holds your model API keys and secrets ([secrets.md](secrets.md)).
 
 Next step: [getting-started.md](getting-started.md).

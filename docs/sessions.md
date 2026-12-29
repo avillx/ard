@@ -1,46 +1,38 @@
 # Sessions
 
-A **session** is a single conversation between a user and an agent. It is bound
-to one agent, keeps the whole message history, and is the unit you address when
-sending messages (see [chat.md](chat.md)). Sessions are also created
-automatically: every scheduled task run and every subagent call opens a fresh
-session.
+A **session** is a single conversation between a user and an agent. It is bound to one profile, keeps the whole message history, and is the unit you address when sending messages (see [chat.md](chat.md)). Sessions are also created automatically: every scheduled task run and every subagent call opens a fresh session.
+
 
 ## Lifecycle
 
-- **Create** — an empty session is created with a generated id, bound to the
-  agent you specify. You can pass an optional extra instruction that is added to
-  that session's context.
-- **Chat** — messages are sent to an existing session (`agent/session` id); the
-  conversation continues accumulating in it.
-- **List / get** — the API returns session headers (creation and last-update
-  time, token usage) or the full conversation.
-- **Delete** — a session and its history are removed for good.
+| Operation | Detail |
+|-----------|--------|
+| **Create** | `POST /session` with body `{"profile_id": "...", "instruction": "..."}` — `profile_id` is required and must exist (`default`/`base` always do); the optional `instruction` is added to that session's context as a standing instruction. Responds with `{"id": "..."}` |
+| **Chat** | Messages are sent to an existing session by its id; the conversation continues accumulating in it |
+| **List** | `GET /session` returns session headers: `session_id`, `input_tokens`, `output_tokens`, `created_at`, `updated_at`, `extras`, and `error` for broken sessions |
+| **Read** | `GET /session/{id}` returns the header plus the full conversation: `messages` with `role`, `content` and `tool_calls` |
+| **Delete** | `DELETE /session/{id}` removes the session and its history for good |
+
 
 ## Where sessions are stored
 
-Session history lives in the data directory under
-`sessions/<session_id>.jsonl` ([configuration.md](configuration.md)) —
-one line of metadata, then one line per message.
+Session history lives in the data directory under `sessions/<session_id>.jsonl` ([configuration.md](configuration.md)).
 
-The agent **cannot access session files**: file-tool access to the sessions
-folder is denied outright, and session files are hidden from directory listings
-and searches. An agent sees only the current session's context, assembled for
-it — the rest of the history is off-limits by design.
+The agent **cannot access session files**: the sessions folder is blocked at the OS level, so file tools cannot read or write conversation history at all. An agent sees only the current session's context, assembled for it — the rest of the history is off-limits by design.
+
 
 ## Retention and cleanup
 
-Routine cleanup (see [operations.md](operations.md)) removes:
+Routine maintenance (see [operations.md](operations.md)) removes:
 
-- **expired sessions** — sessions whose last update is older than
-  `ARD_SESSION_RETENTION` hours (default 240, i.e. 10 days,
-  [environment-variables.md](environment-variables.md));
-- **broken sessions** — files whose metadata cannot be read, which can happen
-  if a file was edited by hand or corrupted.
+| Removed | Condition |
+|----------|-----------|
+| Expired sessions | Last update older than `ARD_SESSION_RETENTION` hours (default 240, i.e. 10 days; [environment-variables.md](environment-variables.md)) |
+| Broken sessions | Files whose metadata cannot be read, which can happen if a file was edited by hand or corrupted |
 
-Deleted sessions are gone permanently — there is no trash or recovery.
+Deleted sessions are gone permanently — there is no trash or recovery. Deleting a profile also deletes all of its sessions ([profiles.md](profiles.md)).
+
 
 ## Managing sessions via the API
 
-The HTTP API provides create, list, get, chat and delete operations. See
-[api.md](api.md) and [chat.md](chat.md).
+See [api.md](api.md) and [chat.md](chat.md).

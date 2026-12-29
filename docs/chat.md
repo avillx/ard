@@ -1,14 +1,12 @@
 # Chat
 
-Chat is how you talk to an agent: you send a message to one of its sessions and
-receive a stream of events — the agent's replies, its tool calls and tool
-results — as they happen. Everything else (tools, memory, compaction) is
-handled by the system; the stream just reports it.
+Chat is how you talk to an agent: you send a message to one of its sessions and receive a stream of events — the agent's replies, its tool calls and tool results — as they happen. Everything else (tools, memory, compaction) is handled by the system; the stream just reports it.
+
 
 ## Sending a message
 
 ```
-POST /chat/{agent}/{session}
+POST /chat/{session}
 ```
 
 The session must already exist — create it first (see [sessions.md](sessions.md)).
@@ -24,15 +22,15 @@ The session must already exist — create it first (see [sessions.md](sessions.m
 
 | Field | Meaning |
 |-------|---------|
-| `user_request` | Message content, an array of parts: `{"text": "..."}` and, for vision-capable models, `{"image_url": "data:image/png;base64,..."}` |
-| `logging` | When `true`, the conversation is written to the agent's activity journal (see [memory.md](memory.md)) |
+| `user_request` | Required. Message content, an array of parts: `{"text": "..."}` and, for vision-capable models, `{"image_url": "data:image/png;base64,..."}` |
+| `logging` | When `true`, the conversation is written to the activity journal (see [memory.md](memory.md)) |
 | `tool_servers` | Declares extra tools for this request only — see "Provided tools" below |
+
 
 ## The response stream
 
-The response is an **SSE stream** (`text/event-stream`). Each event is JSON
-sent as a `data:` line; the stream ends with `data: [DONE]`. Errors may arrive
-as `error:` frames.
+The response is an **SSE stream** (`text/event-stream`). Each event is JSON sent as a `data:` line; the stream ends with `data: [DONE]`. Failures that happen before the run starts (missing session, empty message, unknown profile or model) are reported as error frames with HTTP status `400` or `500`.
+
 
 ### Events
 
@@ -47,9 +45,10 @@ as `error:` frames.
 }
 ```
 
-- `done: false` — the agent is not finished yet; it issued `tool_calls` and will
-  continue after the results arrive. Keep listening.
-- `done: true` — final answer; the conversation turn is over.
+| Value | Meaning |
+|-------|---------|
+| `done: false` | The agent is not finished yet; it issued `tool_calls` and will continue after the results arrive. Keep listening |
+| `done: true` | Final answer; the conversation turn is over |
 
 **`tool_result`** — result of a tool the agent called:
 
@@ -63,23 +62,18 @@ as `error:` frames.
 { "type": "tool_error", "tool_name": "read", "args": { "path": "/x" }, "cause": "..." }
 ```
 
-**`compaction`** — the conversation was summarized to fit the model's context.
-The agent keeps working; history older than the summary has been replaced.
+**`compaction`** — the conversation was summarized to fit the model's context. The agent keeps working; history older than the summary has been replaced. Shape: `{ "type": "compaction", "message": "...", "result": "..." }`.
 
-**`complete_mistake`** — the model produced an unusable completion; the turn
-continues.
+**`complete_mistake`** — the model produced an unusable completion; the turn continues. Shape: `{ "type": "complete_mistake", "error": "..." }`.
 
-**`loop_exit`** — the run ended. If the agent loop stopped abnormally, `cause`
-carries the reason.
+**`loop_exit`** — the run ended. If the agent loop stopped abnormally, `cause` carries the reason: `{ "type": "loop_exit", "cause": "..." }`.
 
 **`provided_toolcall`** — the agent called one of your provided tools — see next.
 
+
 ## Provided tools
 
-You can give the agent custom tools **for a single request** by passing
-`tool_servers` with the chat call. Each server has a label (`instruction`) shown
-to the agent and a list of tools — `name`, `description`, and an optional JSON
-`schema` describing the arguments:
+You can give the agent custom tools **for a single request** by passing `tool_servers` with the chat call. Each server has a label (`instruction`) shown to the agent and a list of tools — `name`, `description`, and an optional JSON `schema` describing the arguments:
 
 ```json
 {
@@ -95,8 +89,7 @@ to the agent and a list of tools — `name`, `description`, and an optional JSON
 }
 ```
 
-When the agent calls `check_deploy`, you receive a `provided_toolcall` event
-instead of a normal `tool_result`:
+When the agent calls `check_deploy`, you receive a `provided_toolcall` event instead of a normal `tool_result`:
 
 ```json
 {
@@ -109,6 +102,8 @@ instead of a normal `tool_result`:
 }
 ```
 
+The `agent_id` field carries the **profile id** of the calling agent (legacy wire name).
+
 You then perform the call on your side and post the result back:
 
 ```
@@ -119,25 +114,17 @@ POST /toolresult/{result_id}
 { "result": [ { "text": "Deploy 42: healthy" } ] }
 ```
 
-- Provide `error_message` instead of `result` to report a failure — the agent
-  sees it and can recover.
-- You have **30 seconds** after the `provided_toolcall` event to post the
-  result; otherwise the call times out and the agent is told.
-- Provided tools exist only for that chat request and are unregistered
-  afterwards.
+| Rule | Detail |
+|------|--------|
+| Failure | Provide `error_message` instead of `result` — the agent sees it and can recover |
+| Deadline | You have **30 seconds** after the `provided_toolcall` event to post the result; otherwise the call times out and the agent is told |
+| Lifetime | Provided tools exist only for that chat request and are unregistered afterwards |
+
 
 ## Interrupting and concurrency
 
-- Only **one completion may run per session at a time**. Sending a new chat
-  request to a session that is still processing **cancels** the previous run and
-  starts the new one.
-- To stop the agent without sending a new message:
-  `POST /chat/{agent}/{session}/interrupt`.
-- While a request is running, its SSE stream stays open; the events you have
-  already received are final — a cancelled run simply stops producing new ones.
-
-## Errors
-
-Missing agent, missing session, or an empty message is rejected before the run
-starts. Failures inside the run are reported as stream events (`tool_error`,
-`loop_exit`) rather than HTTP errors.
+| Fact | Detail |
+|------|--------|
+| One run per session | Only **one completion may run per session at a time**. Sending a new chat request to a session that is still processing **cancels** the previous run and starts the new one |
+| Explicit stop | `POST /chat/{session}/interrupt` stops the running completion; responds `202 Accepted` |
+| Received events | While a request is running, its SSE stream stays open; events already received are final — a cancelled run simply stops producing new ones |
