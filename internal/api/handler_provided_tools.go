@@ -1,7 +1,6 @@
 package api
 
 import (
-	"ard/internal/agent"
 	"net/http"
 	"sync"
 	"time"
@@ -14,11 +13,7 @@ type IDGenerator interface {
 	New() string
 }
 
-type providedToolRegister interface {
-	registerTool() (string, chan ProvidedToolResultRequest, releaseFunc)
-}
-
-var _ providedToolRegister = (*providedToolsRouter)(nil)
+var _ ResultWaiterRegister = (*providedToolsRouter)(nil)
 
 type providedToolsRouter struct {
 	idGen   IDGenerator
@@ -33,10 +28,26 @@ func NewProvidedToolsRouter(idGen IDGenerator) *providedToolsRouter {
 	}
 }
 
+func (h *providedToolsRouter) Register() (string, chan ProvidedToolResultRequest, func()) {
+	h.mu.Lock()
+	id := h.idGen.New() // gen must guarantee id uniqueness or scheme is fuckedup
+	ch := make(chan ProvidedToolResultRequest, 1)
+	h.waiters[id] = ch
+	h.mu.Unlock()
+
+	release := func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		// no op delete ch closed by GC
+		delete(h.waiters, id)
+	}
+	return id, ch, release
+}
+
 func (h *providedToolsRouter) resolveCall(_ http.ResponseWriter, r *http.Request) Response {
 	id := r.PathValue("id")
 
-	res, err := decodeValid[ProvidedToolResultRequest](r)
+	result, err := decodeValid[ProvidedToolResultRequest](r)
 	if err != nil {
 		return NewBadRequest(err.Error())
 	}
@@ -45,79 +56,9 @@ func (h *providedToolsRouter) resolveCall(_ http.ResponseWriter, r *http.Request
 	resCh, ok := h.waiters[id]
 	h.mu.Unlock()
 	if !ok {
-		return NewBadRequest("tool id is not exist")
+		return NewNotFound("resultID is not exist")
 	}
 
-	resCh <- res
+	resCh <- result
 	return NewResponse(http.StatusOK)
-}
-
-type releaseFunc func()
-
-func (h *providedToolsRouter) registerTool() (string, chan ProvidedToolResultRequest, releaseFunc) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	id := h.idGen.New()
-	resCh := make(chan ProvidedToolResultRequest, 1)
-	h.waiters[id] = resCh
-
-	releaser := func() {
-		h.mu.Lock()
-		defer h.mu.Unlock()
-
-		if r, ok := h.waiters[id]; ok && r == resCh {
-			delete(h.waiters, id)
-		}
-
-		// not needed. GC already close it cause waiter deletes by id
-		// close(resCh)
-	}
-
-	return id, resCh, releaser
-}
-
-func resolveProvidedToolServers(
-	r providedToolRegister,
-	s *Stream,
-	providedToolServers []ProvidedToolServerRequest,
-) ([]agent.ToolServer, releaseFunc) {
-	toolServers := []agent.ToolServer{}
-	if len(providedToolServers) == 0 {
-		return toolServers, func() {}
-	}
-
-	releaseFuncs := []releaseFunc{}
-	for _, tsReq := range providedToolServers {
-		providedTools := []agent.Tool{}
-
-		// produce tools
-		for _, toolReq := range tsReq.ProvidedTools {
-			resultID, resCh, release := r.registerTool()
-			providedTools = append(providedTools, NewProvidedTool(resultID, s, toolReq, resCh))
-			releaseFuncs = append(releaseFuncs, release)
-		}
-
-		// produce instucted ts
-		if tsReq.Instruction != "" {
-			toolServers = append(toolServers, &ProvidedToolServerInstructed{
-				tools:      providedTools,
-				instuction: tsReq.Instruction,
-			})
-			continue
-		}
-
-		// produce ts
-		toolServers = append(toolServers, &ProvidedToolServer{
-			tools: providedTools,
-		})
-	}
-
-	releaseAll := func() {
-		for _, f := range releaseFuncs {
-			f()
-		}
-	}
-
-	return toolServers, releaseAll
 }

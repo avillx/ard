@@ -167,7 +167,7 @@ func (s *Stream) close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	fmt.Fprint(s.w, "data: [DONE]")
+	fmt.Fprint(s.w, "data: [DONE]\n\n")
 	if f, ok := s.w.(http.Flusher); ok {
 		f.Flush()
 	}

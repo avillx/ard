@@ -13,20 +13,20 @@ import (
 )
 
 type chatHandler struct {
-	chatDispatcher   *chat.Dispatcher
-	provToolRegister providedToolRegister
-	logger           *slog.Logger
+	chatDispatcher *chat.Dispatcher
+	waiterRegister ResultWaiterRegister
+	logger         *slog.Logger
 }
 
 func NewChatHandler(
 	chatDispatcher *chat.Dispatcher,
-	provToolRegister providedToolRegister,
+	waiterRegister ResultWaiterRegister,
 	logger *slog.Logger,
 ) *chatHandler {
 	return &chatHandler{
-		provToolRegister: provToolRegister,
-		chatDispatcher:   chatDispatcher,
-		logger:           logger.WithGroup("chat"),
+		waiterRegister: waiterRegister,
+		chatDispatcher: chatDispatcher,
+		logger:         logger.WithGroup("chat"),
 	}
 }
 
@@ -53,12 +53,11 @@ func (h *chatHandler) chat(w http.ResponseWriter, r *http.Request) Response {
 		return nil
 	}
 
-	providedToolServers, releaseProvidedTools := resolveProvidedToolServers(
-		h.provToolRegister,
+	providedToolServers := NewProivdedToolServers(
 		stream,
 		chatReq.ProvidedToolServers,
+		h.waiterRegister,
 	)
-	defer releaseProvidedTools()
 
 	err = h.chatDispatcher.Chat(r.Context(), chatReq.toRequest(
 		sessionID,

@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -85,7 +86,7 @@ type ToolCallResponse struct {
 func toolCallsToResponses(calls []*agent.ToolCall) []ToolCallResponse {
 	responses := []ToolCallResponse{}
 
-	for _, c := range calls {
+	for _, c := range slices.Clone(calls) {
 		var args map[string]any
 		if err := json.Unmarshal(c.Arguments, &args); err != nil {
 			args = map[string]any{"inavlid_args": string(c.Arguments)}
@@ -545,7 +546,7 @@ type ProvidedToolServerRequest struct {
 type ProvidedToolCallResponse struct {
 	EventResponse
 
-	Name string         `json:"tool"`
+	Name agent.ToolName `json:"tool"`
 	Args map[string]any `json:"args,omitempty"`
 
 	// link for await result

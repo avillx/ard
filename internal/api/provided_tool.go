@@ -7,59 +7,74 @@ import (
 	"encoding/json"
 )
 
-var _ agent.ToolServer = (*ProvidedToolServer)(nil)
+var (
+	_ agent.ToolServer    = (*ProvidedToolServer)(nil)
+	_ chat.ToolInstructer = (*ProvidedToolServer)(nil)
+)
 
 type ProvidedToolServer struct {
-	tools []agent.Tool
-}
-
-func (s *ProvidedToolServer) Tools() []agent.Tool {
-	return s.tools
-}
-
-var _ chat.ToolInstructer = (*ProvidedToolServerInstructed)(nil)
-
-type ProvidedToolServerInstructed struct {
-	ProvidedToolServer
-
+	tools      []agent.Tool
 	instuction string
 }
 
-func (s *ProvidedToolServerInstructed) Instruction() string {
-	return s.instuction
+func NewProivdedToolServers(
+	s *Stream,
+	providedToolServers []ProvidedToolServerRequest,
+	waiterRegister ResultWaiterRegister,
+) []agent.ToolServer {
+	toolServers := []agent.ToolServer{}
+
+	for _, tsReq := range providedToolServers {
+		providedTools := []agent.Tool{}
+		for _, toolReq := range tsReq.ProvidedTools {
+			t := NewProvidedTool(s, toolReq, waiterRegister)
+			providedTools = append(providedTools, t)
+		}
+
+		// produce ts
+		toolServers = append(toolServers, &ProvidedToolServer{
+			tools:      providedTools,
+			instuction: tsReq.Instruction,
+		})
+	}
+
+	return toolServers
 }
+
+func (s *ProvidedToolServer) Instruction() string { return s.instuction }
+func (s *ProvidedToolServer) Tools() []agent.Tool { return s.tools }
 
 var _ agent.Tool = (*ProvidedTool)(nil)
 
-type ProvidedTool struct {
-	name        string
-	description string
-	scheme      map[string]any
-	stream      *Stream
+type ResultWaiterRegister interface {
+	Register() (string, chan ProvidedToolResultRequest, func())
+}
 
-	// URL safe unique id
-	id       string
-	resultCh chan ProvidedToolResultRequest
+type ProvidedTool struct {
+	name           agent.ToolName
+	description    string
+	scheme         map[string]any
+	stream         *Stream
+	waiterRegister ResultWaiterRegister
 }
 
 func NewProvidedTool(
-	registredID string,
 	s *Stream,
 	req ProvidedToolRequest,
-	ch chan ProvidedToolResultRequest,
+	waiterRegister ResultWaiterRegister,
 ) *ProvidedTool {
 	return &ProvidedTool{
-		name:        req.Name,
-		description: req.Description,
-		scheme:      req.Schema,
-		id:          registredID,
-		stream:      s,
-		resultCh:    ch,
+		name:           agent.ToolName(req.Name),
+		description:    req.Description,
+		scheme:         req.Schema,
+		stream:         s,
+		waiterRegister: waiterRegister,
 	}
 }
-func (t *ProvidedTool) Name() agent.ToolName   { return agent.ToolName(t.name) }
+func (t *ProvidedTool) Name() agent.ToolName   { return t.name }
 func (t *ProvidedTool) Description() string    { return t.description }
 func (t *ProvidedTool) Schema() map[string]any { return t.scheme }
+
 func (t *ProvidedTool) Call(ctx context.Context, args agent.ToolArguments) ([]agent.ContentPart, error) {
 	var parsedArgs map[string]any
 
@@ -73,31 +88,34 @@ func (t *ProvidedTool) Call(ctx context.Context, args agent.ToolArguments) ([]ag
 	profileID, _ := chat.ProfileIDFromContext(ctx)
 	sessionID, _ := chat.SessionIDFromContext(ctx)
 
-	ctx, cancel := context.WithTimeout(ctx, providedToolResponseTimeout)
-	defer cancel()
+	// ID sended to gateway for await recive reponse
+	resultID, resultSink, releaseCh := t.waiterRegister.Register()
+	defer releaseCh()
 
 	t.stream.send(ProvidedToolCallResponse{
 		Type:      ProvidedCall,
+		ResultID:  resultID,
 		Name:      t.name,
 		Args:      parsedArgs,
-		ResultID:  t.id,
 		ProfileID: string(profileID),
 		SessionID: string(sessionID),
 	})
 
 	// await result
+	ctx, cancel := context.WithTimeout(ctx, providedToolResponseTimeout)
+	defer cancel()
 
+	var reponse ProvidedToolResultRequest
 	select {
 	case <-ctx.Done():
 		msg := "timeout exceed, if tool can work longer than 30s - system anyway drop this toolcall after 30s"
 		return nil, agent.NewAgentMistakeError(msg)
-	case res := <-t.resultCh:
-
-		var agentErrMsg error
-		if res.ErrMessage != "" {
-			agentErrMsg = agent.NewAgentMistakeError(res.ErrMessage)
-		}
-
-		return res.Result, agentErrMsg
+	case reponse = <-resultSink:
 	}
+
+	if reponse.ErrMessage != "" {
+		return nil, agent.NewAgentMistakeError(reponse.ErrMessage)
+	}
+
+	return reponse.Result, nil
 }
