@@ -2,7 +2,7 @@ openapi: "3.0.3"
 info:
   title: Agent Runtime Daemon API
   description: REST API for managing profiles, sessions, tasks, MCP servers, memory, activity, providers, and streaming chat completions.
-  version: "1.4.0"
+  version: "1.6.0"
 
 servers:
   - url: http://localhost:8080/
@@ -18,11 +18,11 @@ tags:
   - name: MCP
     description: Connect, disconnect, and list MCP servers.
   - name: Memory
-    description: List and retrieve memory records and manage consolidation config.
+    description: List and retrieve memory records.
   - name: Activity
     description: Retrieve activity logs and manage reporting config.
   - name: Profiles
-    description: Create, read, update, and delete profiles.
+    description: Manage profile patches and read assembled profiles.
   - name: Providers
     description: Configure API providers and model settings.
   - name: Health
@@ -40,8 +40,9 @@ paths:
         Initiates a chat completion in the given session and streams events via
         Server-Sent Events (SSE). Each event is a JSON object prefixed with `data: `.
         The stream ends with `data: [DONE]`.
-        On failure the server emits an SSE `error: <json>` frame; the status is `400`
-        when the failure happens before the first event, otherwise it stays `200`.
+        On failure the server emits an SSE `error: <json>` frame; if the failure
+        happens before the first event the HTTP status is `400` or `500`, otherwise
+        the stream stays `200` and the error arrives as a frame.
       operationId: chat
       parameters:
         - $ref: "#/components/parameters/Session"
@@ -62,9 +63,6 @@ paths:
                   type: boolean
                   description: Enable logging for this chat invocation.
                   default: false
-                additional_prompt:
-                  type: string
-                  description: Accepted for compatibility; not applied to the completion.
                 tool_servers:
                   type: array
                   description: |
@@ -85,6 +83,10 @@ paths:
           description: |
             Bad request delivered as an SSE `error: <json>` frame
             (for example, a malformed JSON body or a chat failure before the first event).
+        "500":
+          description: |
+            Internal failure delivered as an SSE `error: <json>` frame
+            (when it happens before the first event).
 
   /chat/{session}/interrupt:
     post:
@@ -150,8 +152,6 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/SessionHeader"
-        "400":
-          $ref: "#/components/responses/MessageError"
 
   /session/{session}:
     get:
@@ -215,7 +215,7 @@ paths:
       summary: Create a task
       description: |
         Creates a periodic autonomous task. Tasks are executed on a cron schedule
-        and send requests to one or more profile recipients. The task `name` is taken
+        and send requests to a single profile. The task `name` is taken
         from the request body, not the path.
       operationId: createTask
       parameters:
@@ -230,7 +230,7 @@ paths:
         "200":
           description: Task created.
         "400":
-          $ref: "#/components/responses/ValidationError"
+          $ref: "#/components/responses/BadRequest"
     delete:
       tags: [Tasks]
       summary: Delete a task
@@ -248,7 +248,8 @@ paths:
       summary: Patch a task
       description: |
         Partially updates a task. Only the supplied fields are updated.
-        To deactivate a task, set `active` to `false`.
+        A task exists only while it is scheduled: when its schedule stops the task
+        is removed, and a oneshot task is deleted after it has run once.
       operationId: patchTask
       parameters:
         - $ref: "#/components/parameters/TaskName"
@@ -262,7 +263,7 @@ paths:
         "200":
           description: Task patched.
         "400":
-          $ref: "#/components/responses/ValidationError"
+          $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/MessageError"
 
@@ -308,11 +309,11 @@ paths:
         "200":
           description: MCP server connected.
         "400":
-          description: Validation error or the server failed to start.
+          description: Invalid config or the server failed to start.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ValidationError"
+                $ref: "#/components/schemas/Error"
     delete:
       tags: [MCP]
       summary: Disconnect an MCP server
@@ -325,8 +326,6 @@ paths:
       responses:
         "200":
           description: MCP server disconnected.
-        "400":
-          $ref: "#/components/responses/MessageError"
 
   # ── Memory ────────────────────────────────────────────────────────────
   /memory:
@@ -335,8 +334,7 @@ paths:
       summary: List memory records
       description: |
         Returns the memory index — an object mapping memory record names
-        to their descriptions. The route is registered as `/memory/`;
-        a request to `/memory` is redirected to it.
+        to their descriptions.
       operationId: listMemories
       responses:
         "200":
@@ -348,8 +346,6 @@ paths:
                 additionalProperties:
                   type: string
                 description: Map of memory record name to its description.
-        "404":
-          $ref: "#/components/responses/MessageError"
 
   /memory/{memory_name}:
     get:
@@ -404,13 +400,7 @@ paths:
                 items:
                   $ref: "#/components/schemas/ActivityRecord"
         "400":
-          description: Validation error.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ValidationError"
-        "404":
-          $ref: "#/components/responses/MessageError"
+          $ref: "#/components/responses/BadRequest"
 
   /activity/config:
     get:
@@ -444,24 +434,30 @@ paths:
   /profile:
     get:
       tags: [Profiles]
-      summary: List all profiles
-      operationId: listProfiles
+      summary: List all profile patches
+      description: |
+        Returns the user-defined profile patches keyed by profile ID. An assembled
+        profile is produced by applying its patch on top of the base profile.
+      operationId: listProfilePatches
       responses:
         "200":
-          description: All configured profiles keyed by profile ID.
+          description: All configured profile patches keyed by profile ID.
           content:
             application/json:
               schema:
                 type: object
-                description: Map of profile ID to its configuration.
+                description: Map of profile ID to its patch.
                 additionalProperties:
-                  $ref: "#/components/schemas/Profile"
+                  $ref: "#/components/schemas/ProfilePatch"
 
   /profile/{id}:
     get:
       tags: [Profiles]
-      summary: Get a profile by ID
-      description: Returns the profile configuration including model, memory settings, prompt, and allowed tool servers.
+      summary: Get an assembled profile by ID
+      description: |
+        Returns the profile configuration assembled from the base profile plus the
+        patch for the given ID. The reserved IDs `default` and `base` both return
+        the base profile.
       operationId: getProfile
       parameters:
         - $ref: "#/components/parameters/ProfileID"
@@ -472,14 +468,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Profile"
-        "400":
+        "404":
           $ref: "#/components/responses/MessageError"
     post:
       tags: [Profiles]
-      summary: Create a profile
+      summary: Save a profile patch
       description: |
-        Creates a new profile with the ID given in the path. At minimum, a model must be specified.
-      operationId: createProfile
+        Creates or replaces the profile patch for the ID given in the path.
+        Only supplied fields change the resulting profile. The ID `default` is
+        reserved and cannot be saved; use `base` to customise the base profile
+        shared by all profiles.
+      operationId: saveProfilePatch
       parameters:
         - $ref: "#/components/parameters/ProfileID"
       requestBody:
@@ -487,43 +486,33 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Profile"
+              $ref: "#/components/schemas/ProfilePatch"
       responses:
         "200":
-          description: Profile created.
+          description: Profile patch saved.
         "400":
-          $ref: "#/components/responses/BadRequest"
-    put:
-      tags: [Profiles]
-      summary: Update a profile
-      description: |
-        Fully replaces the profile configuration. This is a PUT operation — all fields
-        must be provided.
-      operationId: updateProfile
-      parameters:
-        - $ref: "#/components/parameters/ProfileID"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/Profile"
-      responses:
-        "200":
-          description: Profile updated.
-        "400":
-          $ref: "#/components/responses/BadRequest"
+          description: |
+            Malformed JSON body, unknown model, or unknown tool server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
     delete:
       tags: [Profiles]
-      summary: Delete a profile
-      description: Deletes a profile and all its associated sessions and memory records.
-      operationId: deleteProfile
+      summary: Delete a profile patch
+      description: |
+        Deletes the profile patch for the ID and notifies all dependent services
+        (sessions, tasks, chat). The `default` profile cannot be deleted. Deleting
+        `base` is only possible when a user-defined base patch exists.
+      operationId: deleteProfilePatch
       parameters:
         - $ref: "#/components/parameters/ProfileID"
       responses:
         "200":
-          description: Profile deleted.
+          description: Profile patch deleted.
         "400":
+          $ref: "#/components/responses/MessageError"
+        "404":
           $ref: "#/components/responses/MessageError"
 
   # ── Providers ──────────────────────────────────────────────────────────
@@ -565,19 +554,16 @@ paths:
           content:
             application/json:
               schema:
-                oneOf:
-                  - $ref: "#/components/schemas/ValidationError"
-                  - $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/Error"
               examples:
                 duplicates:
                   summary: Provider already exists
                   value:
                     message: "provider already exist"
                 validation:
-                  summary: Validation problems
+                  summary: Validation error
                   value:
-                    problems:
-                      name: "must be not empty"
+                    message: "name must be not empty"
 
   /providers/{name}:
     get:
@@ -618,7 +604,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ValidationError"
+                $ref: "#/components/schemas/Error"
         "404":
           $ref: "#/components/responses/MessageError"
     delete:
@@ -660,9 +646,7 @@ paths:
           content:
             application/json:
               schema:
-                oneOf:
-                  - $ref: "#/components/schemas/Error"
-                  - $ref: "#/components/schemas/ValidationError"
+                $ref: "#/components/schemas/Error"
               examples:
                 badEncoding:
                   summary: Bad base64url encoding
@@ -671,7 +655,7 @@ paths:
                 brokenJSON:
                   summary: Malformed request body
                   value:
-                    problems: "broken json"
+                    message: "broken json"
                 emptyModel:
                   summary: Empty model name
                   value:
@@ -680,6 +664,8 @@ paths:
                   summary: Unsupported API type
                   value:
                     message: "api is not supported"
+        "404":
+          $ref: "#/components/responses/MessageError"
     delete:
       tags: [Providers]
       summary: Delete a model configuration
@@ -703,10 +689,8 @@ paths:
                   summary: Bad base64url encoding
                   value:
                     message: "model_name bad encoding"
-                providerNotExist:
-                  summary: Provider not found
-                  value:
-                    message: "provider is not exist"
+        "404":
+          $ref: "#/components/responses/MessageError"
 
   # ── Provided Tool Result ──────────────────────────────────────────────
   /toolresult/{id}:
@@ -729,6 +713,8 @@ paths:
         "200":
           description: Result accepted.
         "400":
+          $ref: "#/components/responses/MessageError"
+        "404":
           $ref: "#/components/responses/MessageError"
 
 # ── Components ──────────────────────────────────────────────────────────
@@ -802,22 +788,6 @@ components:
           description: Human-readable error message.
       example:
         message: "session is not exist"
-
-    ValidationError:
-      type: object
-      description: Validation error response with per-field problems.
-      properties:
-        problems:
-          oneOf:
-            - type: object
-              description: Map of field names to error messages.
-              additionalProperties:
-                type: string
-            - type: string
-              description: A single error message.
-      example:
-        problems:
-          schedule: "invalid cron"
 
     ContentPart:
       type: object
@@ -945,18 +915,16 @@ components:
       type: object
       description: |
         Configuration for a periodic autonomous task.
-        Tasks are executed on a cron schedule and send requests to profile recipients.
-      required: [name, description, recipients, schedule, request]
+        Tasks are executed on a cron schedule and send requests to a single profile.
+      required: [name, description, profile, schedule, request]
       properties:
         name:
           type: string
         description:
           type: string
-        recipients:
-          type: array
-          description: Profile IDs that receive the task.
-          items:
-            type: string
+        profile:
+          type: string
+          description: ID of the profile that receives the task.
         schedule:
           type: string
           description: "5-field cron expression (minute hour day-of-month month day-of-week), e.g. `0 9 * * 1`."
@@ -964,9 +932,6 @@ components:
         request:
           type: string
           description: The task request text.
-        active:
-          type: boolean
-          description: Whether the task is active.
         oneshot:
           type: boolean
           description: Whether the task runs only once.
@@ -981,19 +946,14 @@ components:
         description:
           type: string
           nullable: true
-        recipients:
-          type: array
+        profile:
+          type: string
           nullable: true
-          items:
-            type: string
         schedule:
           type: string
           nullable: true
         request:
           type: string
-          nullable: true
-        active:
-          type: boolean
           nullable: true
         oneshot:
           type: boolean
@@ -1173,25 +1133,6 @@ components:
         - $ref: "#/components/schemas/CompactionEvent"
         - $ref: "#/components/schemas/ProvidedToolCallEvent"
 
-    ConsolidationCompletionEvent:
-      type: object
-      description: |
-        A completion event emitted during memory consolidation.
-        Note: for this stream the `type` field is emitted as an empty string.
-      required: [type, done, completion, tool_calls]
-      properties:
-        type:
-          type: string
-          description: Always empty for consolidation events.
-        done:
-          type: boolean
-        completion:
-          type: string
-        tool_calls:
-          type: array
-          items:
-            $ref: "#/components/schemas/ToolCall"
-
     # ── MCP ─────────────────────────────────────────────────────────────
     ServerGatewayConfig:
       type: object
@@ -1248,25 +1189,6 @@ components:
         memory_name: "week_25"
         content: "The agent processed 15 tasks..."
 
-    ConsolidatorConfig:
-      type: object
-      description: Memory consolidation configuration.
-      required: [Model, Enabled, Instruction]
-      properties:
-        Model:
-          type: string
-          description: Model name used for consolidation.
-        Enabled:
-          type: boolean
-          description: Whether automatic consolidation is enabled.
-        Instruction:
-          type: string
-          description: Instruction passed to the consolidation agent.
-      example:
-        Model: "gpt-4"
-        Enabled: true
-        Instruction: "Summarize the day's activity"
-
     # ── Activity ────────────────────────────────────────────────────────
     ActivityRecord:
       type: object
@@ -1304,12 +1226,17 @@ components:
     # ── Profile ─────────────────────────────────────────────────────────
     Profile:
       type: object
-      description: Configuration for a profile. At minimum, a model must be specified.
+      description: |
+        An assembled profile: the default base profile with the user `base` patch
+        applied, and then the profile's own patch applied.
       properties:
+        id:
+          type: string
+          description: Profile identifier.
         model:
           type: string
-          description: Model identifier.
-        memory:
+          description: Model identifier. Empty string means any/default model.
+        has_memory:
           type: boolean
           description: Whether memory is enabled.
         description:
@@ -1321,10 +1248,41 @@ components:
             type: string
         system_prompt:
           type: string
-          description: Custom system prompt.
+          description: Assembled system prompt.
+      example:
+        id: "assistant"
+        model: "gpt-4"
+        has_memory: true
+        description: "General assistant"
+        tool_servers:
+          - "filesystem"
+
+    ProfilePatch:
+      type: object
+      description: |
+        A partial profile definition. Only supplied fields override the base
+        profile when the patch is applied. `system_prompt` is appended to the
+        base prompt and `tool_servers` are merged without duplicates.
+      properties:
+        model:
+          type: string
+          nullable: true
+        has_memory:
+          type: boolean
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        tool_servers:
+          type: array
+          items:
+            type: string
+        system_prompt:
+          type: string
+          nullable: true
       example:
         model: "gpt-4"
-        memory: true
+        has_memory: true
         description: "General assistant"
         tool_servers:
           - "filesystem"
@@ -1395,6 +1353,7 @@ components:
     ToolResultPayload:
       type: object
       description: Payload for resolving a client-provided tool call result.
+      required: [result]
       properties:
         result:
           type: array
@@ -1418,16 +1377,8 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     BadRequest:
-      description: Bad request. The body is either an error message or a validation error.
+      description: Bad request with a human-readable error message.
       content:
         application/json:
           schema:
-            oneOf:
-              - $ref: "#/components/schemas/Error"
-              - $ref: "#/components/schemas/ValidationError"
-    ValidationError:
-      description: Validation error with per-field problems.
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ValidationError"
+            $ref: "#/components/schemas/Error"
