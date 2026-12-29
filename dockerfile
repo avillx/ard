@@ -12,7 +12,7 @@ WORKDIR /ard
 COPY ./go.mod ./go.sum ./
 RUN go mod download
 
-COPY ./cmd ./internal ./skills ./docs ./
+COPY ./main.go ./internal ./skills ./docs ./
 
 
 # ---- Run build ----------------
