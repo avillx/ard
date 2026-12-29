@@ -31,7 +31,7 @@ convention = "google"
 [tool.ruff.lint]
 select = ["ALL"]
 ignore = [
-  "EXE002",  # shebang check
+  # "EXE002",  # shebang check
   "D100",    # pydocstyle - missing docstring in public module
   "D101",    # pydocstyle - missing docstring in public class
   "D102",    # pydocstyle - missing docstring in public method
@@ -46,15 +46,15 @@ ignore = [
   "RUF012",  # Ruff-specific rule - annotated with classvar
   "CPY001",  # ruff - copyright notice at the top of the file
   "PLW1641", # Object does not implement `__hash__` method
-  "SIM103",  # 'Return the condition directly': This is a bit overzealous
-  "UP007",   # Use `X | Y` for type annotations
-  "RET504",  # Unnecessary assignment before `return` statement
+  # "SIM103",  # 'Return the condition directly': This is a bit overzealous
+  # "UP007",   # Use `X | Y` for type annotations
+  # "RET504",  # Unnecessary assignment before `return` statement
   "INP001",  # Checks for packages that are missing an __init__.py file.
-  "EM101",   # Checks for the use of f-strings in exception constructors.
-  "EM102",   # Checks for the use of f-strings in exception constructors.
-  "TRY400",  # Checks for uses of logging.error instead of logging.exception when logging an exception.
-  "TRY003",  # Checks for long exception messages that are not defined in the exception class itself.
-  "COM812",  # Checks for the absence of trailing commas.
+  # "EM101",   # Checks for the use of f-strings in exception constructors.
+  # "EM102",   # Checks for the use of f-strings in exception constructors.
+  # "TRY400",  # Checks for uses of logging.error instead of logging.exception when logging an exception.
+  # "TRY003",  # Checks for long exception messages that are not defined in the exception class itself.
+  # "COM812",  # Checks for the absence of trailing commas.
 ]
 
 [tool.ty.environment]
