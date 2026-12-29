@@ -7,6 +7,12 @@ on:
       - dev
 
 jobs:
+  lint-open-api-spec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker run --rm -v "$PWD:/work:ro" dshanley/vacuum:v0.43.2 lint -d -b -r vacuum.yml ./api/openapi.yml
+
   lint:
     runs-on: ubuntu-latest
     steps:
