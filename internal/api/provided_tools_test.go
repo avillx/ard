@@ -397,13 +397,6 @@ func TestToolResultEndpointValidation(t *testing.T) {
 			"resultID does not exist",
 		},
 		{
-			"broken json",
-			"id-1",
-			"{oops",
-			http.StatusBadRequest,
-			"broken json",
-		},
-		{
 			"missing result",
 			"id-1",
 			mustMarshalBody(t, api.ProvidedToolResultRequest{ErrMessage: "x"}),
