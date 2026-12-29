@@ -20,7 +20,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 )
 
 var errSentinel = errors.New("sentinel-repo-failure")
@@ -77,7 +76,6 @@ func strPtr(s string) *string { return &s }
 func TestHandlersInternalErrorsReturn500(t *testing.T) {
 	handler := newFailingHandler(t)
 
-	from := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	cases := []struct {
 		method string
 		path   string
@@ -110,7 +108,7 @@ func TestHandlersInternalErrorsReturn500(t *testing.T) {
 		{http.MethodGet, "/memory", nil},
 		{http.MethodGet, "/memory/m1", nil},
 		{http.MethodPost, "/chat/s1", basicChatRequest()},
-		{http.MethodGet, "/activity", api.ActivityRequest{From: from, To: from.AddDate(0, 0, 1)}},
+		{http.MethodGet, "/activity?from=2024-01-01T00:00:00Z&to=2024-01-02T00:00:00Z", nil},
 		{http.MethodPost, "/activity/config", api.ActivityConfigRequest{Enabled: true, Interval: 60, ModelName: "gpt"}},
 		{http.MethodPost, "/profile/p2", api.ProfilePatchRequest{Model: strPtr("gpt")}},
 		{http.MethodDelete, "/profile/p1", nil},

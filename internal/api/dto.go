@@ -255,27 +255,6 @@ type MemoryResponse struct {
 	Content string `json:"content"`
 }
 
-// Activity.
-
-var _ Validator = ActivityRequest{}
-
-type ActivityRequest struct {
-	From time.Time `json:"from"`
-	To   time.Time `json:"to"`
-}
-
-func (r ActivityRequest) Validate(_ context.Context) error {
-	if r.From.IsZero() {
-		return errors.New("from is required")
-	}
-
-	if !r.To.IsZero() && r.To.Before(r.From) {
-		return errors.New("'to' must be after 'from'")
-	}
-
-	return nil
-}
-
 type ActivityResponse struct {
 	Date    string `json:"date"`
 	Content string `json:"content"`

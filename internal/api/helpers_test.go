@@ -500,6 +500,7 @@ type testEnv struct {
 	chatModel   *chatModelFake
 	mistakeHook *completionMistakeHook
 	actLog      *activityLoggerFake
+	actStore    *activityStoreFake
 }
 
 func newTestEnv(t *testing.T) *testEnv {
@@ -520,7 +521,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	providers := &providerRepoFake{prov: map[model.ProviderID]model.ProviderConfig{}}
 	mcps := &mcpRepoFake{cfgs: map[mcp.ServerID]mcp.ServerGatewayConfig{}, loaded: make(chan struct{})}
 	actCfg := &activityCfgRepoFake{}
-	actStore := &activityStoreFake{}
+	env.actStore = &activityStoreFake{}
 	memIdx := &memoryIndexerFake{}
 	memRepo := &memoryRepoFake{data: map[string]string{}}
 
@@ -534,7 +535,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	providerSvc := model.NewProviderService(model.NewService(factoryStub{}), providers, logger)
 
 	env.handler = api.NewHTTPHandler(logger, idGen, taskSvc, chat.NewDispatcher(chatSvc), sessSvc,
-		mcpSvc, providerSvc, activitySvc, profileSvc, memIdx, memRepo, actStore)
+		mcpSvc, providerSvc, activitySvc, profileSvc, memIdx, memRepo, env.actStore)
 	return env
 }
 

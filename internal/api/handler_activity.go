@@ -4,7 +4,9 @@ import (
 	"ard/internal/activity"
 	"ard/internal/model"
 	"errors"
+	"fmt"
 	"net/http"
+	"time"
 )
 
 type activityHandler struct {
@@ -13,12 +15,22 @@ type activityHandler struct {
 }
 
 func (h *activityHandler) getRange(_ http.ResponseWriter, r *http.Request) Response {
-	request, err := decodeValid[ActivityRequest](r)
+	q := r.URL.Query()
+
+	from, err := time.Parse(time.RFC3339, q.Get("from"))
 	if err != nil {
-		return NewBadRequest(err.Error())
+		return NewBadRequest(fmt.Sprintf("invalid from: %v", err))
 	}
 
-	logs, err := h.store.GetRange(request.From, request.To)
+	var to time.Time // zero value: без верхней границы
+	if raw := q.Get("to"); raw != "" {
+		to, err = time.Parse(time.RFC3339, raw)
+		if err != nil {
+			return NewBadRequest(fmt.Sprintf("invalid to: %v", err))
+		}
+	}
+
+	logs, err := h.store.GetRange(from, to)
 	if err != nil {
 		return NewInternalError(err)
 	}
