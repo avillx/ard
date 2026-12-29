@@ -12,7 +12,7 @@ type activityHandler struct {
 	activitySvc *activity.Service
 }
 
-func (h *activityHandler) Activity(_ http.ResponseWriter, r *http.Request) Response {
+func (h *activityHandler) getRange(_ http.ResponseWriter, r *http.Request) Response {
 	request, err := decodeValid[ActivityRequest](r)
 	if err != nil {
 		return NewBadRequest(err.Error())
@@ -34,14 +34,12 @@ func (h *activityHandler) Activity(_ http.ResponseWriter, r *http.Request) Respo
 	return NewJSONResponse(http.StatusOK, responses)
 }
 
-// GET /acivity/config.
-func (h *activityHandler) Config(_ http.ResponseWriter, _ *http.Request) Response {
+func (h *activityHandler) config(_ http.ResponseWriter, _ *http.Request) Response {
 	cfg := h.activitySvc.Config()
 	return NewJSONResponse(http.StatusOK, cfg)
 }
 
-// POST /activity/config.
-func (h *activityHandler) SetConfig(_ http.ResponseWriter, r *http.Request) Response {
+func (h *activityHandler) saveConfig(_ http.ResponseWriter, r *http.Request) Response {
 	configReq, err := decodeValid[ActivityConfigRequest](r)
 	if err != nil {
 		return NewBadRequest(err.Error())

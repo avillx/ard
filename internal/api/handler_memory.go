@@ -21,8 +21,7 @@ func NewMemoryHandler(
 	}
 }
 
-// GET /memory.
-func (h *memoryHandler) List(_ http.ResponseWriter, _ *http.Request) Response {
+func (h *memoryHandler) memoryIndex(_ http.ResponseWriter, _ *http.Request) Response {
 	idx, err := h.memoryIndexer.MemoryIndex()
 	if err != nil {
 		return NewInternalError(err)
@@ -31,8 +30,7 @@ func (h *memoryHandler) List(_ http.ResponseWriter, _ *http.Request) Response {
 	return NewJSONResponse(http.StatusOK, MemoryRecordResponse(idx))
 }
 
-// GET /memory/{memory_name}.
-func (h *memoryHandler) Get(_ http.ResponseWriter, r *http.Request) Response {
+func (h *memoryHandler) getMemory(_ http.ResponseWriter, r *http.Request) Response {
 	memoryName := r.PathValue("memory_name")
 
 	content, err := h.memoryRepo.GetMemory(memoryName)

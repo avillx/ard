@@ -5,13 +5,11 @@ import (
 	"net/http"
 )
 
-// handler.
 type mcpHandler struct {
 	mcpSvc *mcp.Service
 }
 
-// GET /mcp.
-func (h *mcpHandler) List(_ http.ResponseWriter, _ *http.Request) Response {
+func (h *mcpHandler) list(_ http.ResponseWriter, _ *http.Request) Response {
 	mcpServers := MCPServersResponse{}
 	for _, srv := range h.mcpSvc.List() {
 		tools := ToolReprResponse{}
@@ -28,8 +26,7 @@ func (h *mcpHandler) List(_ http.ResponseWriter, _ *http.Request) Response {
 	return NewJSONResponse(http.StatusOK, mcpServers)
 }
 
-// POST /mcp/{mcp}.
-func (h *mcpHandler) Connect(_ http.ResponseWriter, r *http.Request) Response {
+func (h *mcpHandler) setServer(_ http.ResponseWriter, r *http.Request) Response {
 	mcpID := mcp.ServerID(r.PathValue("mcp"))
 
 	connectReq, err := decodeValid[MCPConnectRequest](r)
@@ -46,8 +43,7 @@ func (h *mcpHandler) Connect(_ http.ResponseWriter, r *http.Request) Response {
 	return NewResponse(http.StatusOK)
 }
 
-// DELETE /mcp/{mcp}.
-func (h *mcpHandler) Disconnect(_ http.ResponseWriter, r *http.Request) Response {
+func (h *mcpHandler) deleteServer(_ http.ResponseWriter, r *http.Request) Response {
 	mcpID := mcp.ServerID(r.PathValue("mcp"))
 	if err := h.mcpSvc.DeleteServer(mcpID); err != nil {
 		return NewInternalError(err)

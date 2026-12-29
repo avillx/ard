@@ -12,7 +12,7 @@ type profileHandler struct {
 	svc *profile.Service
 }
 
-func (h *profileHandler) GetAllProfilePatches(_ http.ResponseWriter, _ *http.Request) Response {
+func (h *profileHandler) allPatches(_ http.ResponseWriter, _ *http.Request) Response {
 	profiles, err := h.svc.AllPatches()
 	if err != nil {
 		return NewInternalError(err)
@@ -26,7 +26,7 @@ func (h *profileHandler) GetAllProfilePatches(_ http.ResponseWriter, _ *http.Req
 	return NewJSONResponse(http.StatusOK, responses)
 }
 
-func (h *profileHandler) PostProfilePatch(_ http.ResponseWriter, r *http.Request) Response {
+func (h *profileHandler) save(_ http.ResponseWriter, r *http.Request) Response {
 	profileID := profile.ID(r.PathValue("id"))
 
 	patchReq, err := decode[ProfilePatchRequest](r)
@@ -46,7 +46,7 @@ func (h *profileHandler) PostProfilePatch(_ http.ResponseWriter, r *http.Request
 	return NewResponse(http.StatusOK)
 }
 
-func (h *profileHandler) DeleteProfilePatch(_ http.ResponseWriter, r *http.Request) Response {
+func (h *profileHandler) delete(_ http.ResponseWriter, r *http.Request) Response {
 	id := profile.ID(r.PathValue("id"))
 
 	if err := h.svc.Delete(id); err != nil {
@@ -56,7 +56,7 @@ func (h *profileHandler) DeleteProfilePatch(_ http.ResponseWriter, r *http.Reque
 	return NewResponse(http.StatusOK)
 }
 
-func (h *profileHandler) GetCurrentProfile(_ http.ResponseWriter, r *http.Request) Response {
+func (h *profileHandler) get(_ http.ResponseWriter, r *http.Request) Response {
 	id := profile.ID(r.PathValue("id"))
 
 	exist, err := h.svc.IsExist(id)

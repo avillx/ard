@@ -12,7 +12,7 @@ type sessionHandler struct {
 	sessSvc *session.Service
 }
 
-func (h *sessionHandler) Get(_ http.ResponseWriter, r *http.Request) Response {
+func (h *sessionHandler) session(_ http.ResponseWriter, r *http.Request) Response {
 	sessID := session.ID(r.PathValue("session"))
 
 	sess, err := h.sessSvc.Session(sessID)
@@ -31,7 +31,7 @@ func (h *sessionHandler) Get(_ http.ResponseWriter, r *http.Request) Response {
 	return NewJSONResponse(http.StatusOK, response)
 }
 
-func (h *sessionHandler) Sessions(_ http.ResponseWriter, _ *http.Request) Response {
+func (h *sessionHandler) headers(_ http.ResponseWriter, _ *http.Request) Response {
 	responses := []SessionHeaderResponse{}
 
 	sessions, err := h.sessSvc.Headers()
@@ -58,7 +58,7 @@ func (h *sessionHandler) Sessions(_ http.ResponseWriter, _ *http.Request) Respon
 	return NewJSONResponse(http.StatusOK, responses)
 }
 
-func (h *sessionHandler) Create(_ http.ResponseWriter, r *http.Request) Response {
+func (h *sessionHandler) create(_ http.ResponseWriter, r *http.Request) Response {
 	createReq, err := decode[SessionCreateRequest](r)
 	if err != nil {
 		return NewBadRequest(err.Error())
@@ -84,7 +84,7 @@ func (h *sessionHandler) Create(_ http.ResponseWriter, r *http.Request) Response
 	return NewJSONResponse(http.StatusOK, response)
 }
 
-func (h *sessionHandler) Delete(_ http.ResponseWriter, r *http.Request) Response {
+func (h *sessionHandler) delete(_ http.ResponseWriter, r *http.Request) Response {
 	sessID := session.ID(r.PathValue("session"))
 
 	if err := h.sessSvc.Delete(sessID); err != nil {

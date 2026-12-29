@@ -33,8 +33,7 @@ func NewProvidedToolsRouter(idGen IDGenerator) *providedToolsRouter {
 	}
 }
 
-// POST /toolresult/{id}.
-func (h *providedToolsRouter) ResolveCall(_ http.ResponseWriter, r *http.Request) Response {
+func (h *providedToolsRouter) resolveCall(_ http.ResponseWriter, r *http.Request) Response {
 	id := r.PathValue("id")
 
 	res, err := decodeValid[ProvidedToolResultRequest](r)

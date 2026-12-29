@@ -7,12 +7,11 @@ import (
 	"net/http"
 )
 
-// handler.
 type providerHandler struct {
 	providerSvc *model.ProviderService
 }
 
-func (h *providerHandler) AddProvider(_ http.ResponseWriter, r *http.Request) Response {
+func (h *providerHandler) addProvider(_ http.ResponseWriter, r *http.Request) Response {
 	createReq, err := decodeValid[ProviderCreateRequest](r)
 	if err != nil {
 		return NewBadRequest(err.Error())
@@ -28,7 +27,7 @@ func (h *providerHandler) AddProvider(_ http.ResponseWriter, r *http.Request) Re
 	return NewResponse(http.StatusOK)
 }
 
-func (h *providerHandler) DeleteProvider(_ http.ResponseWriter, r *http.Request) Response {
+func (h *providerHandler) deleteProvider(_ http.ResponseWriter, r *http.Request) Response {
 	providerID := model.ProviderID(r.PathValue("name"))
 
 	if err := h.providerSvc.DeleteProvider(providerID); err != nil {
@@ -40,7 +39,7 @@ func (h *providerHandler) DeleteProvider(_ http.ResponseWriter, r *http.Request)
 	return NewResponse(http.StatusOK)
 }
 
-func (h *providerHandler) GetProvider(_ http.ResponseWriter, r *http.Request) Response {
+func (h *providerHandler) getProvider(_ http.ResponseWriter, r *http.Request) Response {
 	providerID := model.ProviderID(r.PathValue("name"))
 
 	cfg, err := h.providerSvc.GetProvider(providerID)
@@ -54,7 +53,7 @@ func (h *providerHandler) GetProvider(_ http.ResponseWriter, r *http.Request) Re
 	return NewJSONResponse(http.StatusOK, cfg)
 }
 
-func (h *providerHandler) UpdateProvider(_ http.ResponseWriter, r *http.Request) Response {
+func (h *providerHandler) updateProvider(_ http.ResponseWriter, r *http.Request) Response {
 	providerID := model.ProviderID(r.PathValue("name"))
 
 	patchReq, err := decodeValid[ProviderPatchRequest](r)
@@ -72,7 +71,7 @@ func (h *providerHandler) UpdateProvider(_ http.ResponseWriter, r *http.Request)
 	return NewResponse(http.StatusOK)
 }
 
-func (h *providerHandler) GetAll(_ http.ResponseWriter, _ *http.Request) Response {
+func (h *providerHandler) getAll(_ http.ResponseWriter, _ *http.Request) Response {
 	all, err := h.providerSvc.GetAll()
 	if err != nil {
 		return NewInternalError(err)
@@ -81,7 +80,7 @@ func (h *providerHandler) GetAll(_ http.ResponseWriter, _ *http.Request) Respons
 	return NewJSONResponse(http.StatusOK, all)
 }
 
-func (h *providerHandler) SetModel(_ http.ResponseWriter, r *http.Request) Response {
+func (h *providerHandler) setModel(_ http.ResponseWriter, r *http.Request) Response {
 	providerID := model.ProviderID(r.PathValue("name"))
 	encodedModelName := r.PathValue("model")
 
@@ -111,7 +110,7 @@ func (h *providerHandler) SetModel(_ http.ResponseWriter, r *http.Request) Respo
 	return NewResponse(http.StatusOK)
 }
 
-func (h *providerHandler) DeleteModel(_ http.ResponseWriter, r *http.Request) Response {
+func (h *providerHandler) deleteModel(_ http.ResponseWriter, r *http.Request) Response {
 	providerID := model.ProviderID(r.PathValue("name"))
 	encodedModelName := r.PathValue("model")
 

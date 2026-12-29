@@ -28,14 +28,13 @@ func NewChatHandler(
 	}
 }
 
-func (h *chatHandler) Interrupt(_ http.ResponseWriter, r *http.Request) Response {
+func (h *chatHandler) interrupt(_ http.ResponseWriter, r *http.Request) Response {
 	sessionID := session.ID(r.PathValue("session"))
 	h.chatDispatcher.Interrupt(sessionID)
 	return NewResponse(http.StatusAccepted)
 }
 
-// POST /chat/{session}.
-func (h *chatHandler) Chat(w http.ResponseWriter, r *http.Request) Response {
+func (h *chatHandler) chat(w http.ResponseWriter, r *http.Request) Response {
 	sessionID := session.ID(r.PathValue("session"))
 
 	stream := newStream(w)
