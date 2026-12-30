@@ -127,7 +127,7 @@ func TestMCPToolCallContent(t *testing.T) {
 					Blob: []byte("blob"),
 				}}},
 			},
-			want: []agent.ContentPart{{Text: "data body"}, {Text: "File saved to: tmp/data.bin"}},
+			want: []agent.ContentPart{{Text: "File saved to: tmp/data.bin"}},
 		},
 		{
 			name: "audio",

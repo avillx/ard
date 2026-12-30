@@ -95,7 +95,9 @@ func resolveEmbeddedResource(
 	if er.Resource == nil {
 		return append(result, agent.NewContent(NullResource)...), nil
 	}
-	result = append(result, agent.NewContent(er.Resource.Text)...)
+	if er.Resource.Text != "" {
+		result = append(result, agent.NewContent(er.Resource.Text)...)
+	}
 	if len(er.Resource.Blob) == 0 {
 		return result, nil
 	}
