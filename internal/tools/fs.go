@@ -6,40 +6,40 @@ import (
 	"ard/internal/prompt"
 	"bytes"
 	"errors"
-	"fmt"
 	"io/fs"
+	"log/slog"
+)
 
-	"github.com/bmatcuk/doublestar/v4"
+const (
+	FileSystemToolServerName = "filesystem"
+	EditToolServerName       = "edit"
 )
 
 type FileSystemToolServer struct {
 	*BuildInToolServer
-
-	storage files.FileStorage
 }
 
-func NewFileSystemToolServer(storage files.FileStorage, skipPatterns []string) *FileSystemToolServer {
-	// validate skip patterns
-	for _, p := range skipPatterns {
-		if !doublestar.ValidatePattern(p) {
-			panic(fmt.Errorf("invalid pattern '%s'", p))
-		}
-	}
-
-	findTool := NewFindTool(storage, skipPatterns)
-	readTool := NewReadTool(storage, skipPatterns)
-
-	ts := NewBuildInToolServer(
-		readTool,
-		findTool,
-		&EditTool{storage: storage},
-		&MoveTool{storage: storage},
-		&WriteTool{storage: storage},
-	)
-
+func NewFileSystemToolServer(storage *files.Storage, logger *slog.Logger) *FileSystemToolServer {
 	return &FileSystemToolServer{
-		storage:           storage,
-		BuildInToolServer: ts,
+		BuildInToolServer: NewBuildInToolServer(
+			NewReadTool(storage, logger),
+			NewFindTool(storage, logger),
+			NewEditTool(storage, logger),
+			NewMoveTool(storage, logger),
+			NewWriteTool(storage, logger),
+		),
+	}
+}
+
+// NewFileEditToolServer provides FileSystemToolServer with only edit tool.
+// The reason of existence this tool server is the smarter models rely on
+// a shell more than on an atomic tool. Better to give them shell + edit tool
+// over full fs access, in any case they just use shell.
+func NewFileEditToolServer(storage *files.Storage, logger *slog.Logger) *FileSystemToolServer {
+	return &FileSystemToolServer{
+		BuildInToolServer: NewBuildInToolServer(
+			NewEditTool(storage, logger),
+		),
 	}
 }
 
@@ -47,9 +47,9 @@ func (r *FileSystemToolServer) Instruction() string {
 	return prompt.FileSystemInstruction()
 }
 
-func mapErrs(err error) error {
+func mapFSErrs(err error) error {
 	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
-		// PathError has aleady path and explanation
+		// PathError has already path and explanation
 		return agent.NewAgentMistakeError(pathErr.Error())
 	}
 	return err

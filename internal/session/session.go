@@ -12,7 +12,7 @@ import (
 
 const TokenLimit = 20000
 
-var ErrSessionNotExist = errors.New("session is not exist")
+var ErrSessionNotExist = errors.New("session does not exist")
 
 var _ error = (*BrokenHeadersError)(nil)
 
@@ -27,7 +27,7 @@ func NewBrokenHeadersError(errs ...*BrokenHeaderError) *BrokenHeadersError {
 }
 
 func (e *BrokenHeadersError) Error() string {
-	return fmt.Sprintf("occured %d broken session headers", len(e.Errors))
+	return fmt.Sprintf("occurred %d broken session headers", len(e.Errors))
 }
 
 var _ error = (*BrokenHeaderError)(nil)
@@ -52,7 +52,7 @@ func (e *BrokenHeaderError) Unwrap() error {
 }
 
 func (e *BrokenHeaderError) Error() string {
-	return fmt.Sprintf("session header is borken. session: %s", e.SessID)
+	return fmt.Sprintf("session header is broken. session: %s", e.SessID)
 }
 
 type ID string
@@ -110,6 +110,9 @@ func NewHeader(
 	profileID profile.ID,
 	extras map[string]any,
 ) *sessionHeader {
+	if extras == nil {
+		extras = map[string]any{}
+	}
 	return &sessionHeader{
 		id:           id,
 		inputTokens:  inputTokens,
@@ -178,9 +181,9 @@ type session struct {
 	messages []agent.Message
 }
 
-func NewSession(id ID, profileID profile.ID) *session {
+func NewSession(id ID, profileID profile.ID, extras map[string]any) *session {
 	return &session{
-		sessionHeader: NewHeader(id, 0, 0, time.Now(), time.Now(), profileID, map[string]any{}),
+		sessionHeader: NewHeader(id, 0, 0, time.Now(), time.Now(), profileID, extras),
 		messages:      []agent.Message{},
 	}
 }

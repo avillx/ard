@@ -6,10 +6,7 @@ import (
 	"log/slog"
 )
 
-var (
-	_ SessionsRepo = (*Service)(nil)
-	_ profile.Sync = (*Service)(nil)
-)
+var _ SessionsRepo = (*Service)(nil)
 
 type SessionsRepo interface {
 	Session(SessionID ID) (Session, error)
@@ -22,14 +19,10 @@ type UUIDGenerator interface {
 	New() string
 }
 
-type ProfileExistChecker interface {
-	IsExist(profile.ID) (bool, error)
-}
-
 type Service struct {
 	repo                SessionsRepo
 	uuid                UUIDGenerator
-	profileExistChecker ProfileExistChecker
+	profileExistChecker profile.ExistChecker
 
 	logger *slog.Logger
 }
@@ -37,18 +30,21 @@ type Service struct {
 func NewService(
 	repo SessionsRepo,
 	uuid UUIDGenerator,
-	profileExistChecker ProfileExistChecker,
+	profileExistChecker profile.ExistChecker,
+	profileSourceOfTruth profile.SourceOfTruth,
 	logger *slog.Logger,
 ) *Service {
-	return &Service{
+	svc := &Service{
 		repo:                repo,
 		uuid:                uuid,
 		profileExistChecker: profileExistChecker,
 		logger:              logger.WithGroup("sessions"),
 	}
+	profileSourceOfTruth.AttachSyncer(svc)
+	return svc
 }
 
-func (s *Service) Create(profileID profile.ID, instruction string) (ID, error) {
+func (s *Service) Create(profileID profile.ID, extras map[string]any) (ID, error) {
 	ok, err := s.profileExistChecker.IsExist(profileID)
 	if err != nil {
 		return "", err
@@ -57,15 +53,7 @@ func (s *Service) Create(profileID profile.ID, instruction string) (ID, error) {
 		return "", profile.ErrProfileIsNotExist
 	}
 
-	newSessionID := ID(s.uuid.New())
-	newSession := NewSession(newSessionID, profileID)
-
-	if instruction != "" {
-		newExtras := map[string]any{
-			"instruction": instruction,
-		}
-		newSession.SetExtras(newExtras)
-	}
+	newSession := NewSession(ID(s.uuid.New()), profileID, extras)
 
 	if err := s.repo.Save(newSession); err != nil {
 		return "", err
@@ -92,6 +80,31 @@ func (s *Service) Headers() ([]Header, error) {
 	return s.repo.Headers()
 }
 
+func (s *Service) Header(sessID ID) (Header, error) {
+	headers, err := s.repo.Headers()
+	if err != nil {
+		brokenHeaders, ok := errors.AsType[*BrokenHeadersError](err)
+		if !ok {
+			return nil, err
+		}
+		for _, bh := range brokenHeaders.Errors {
+			s.logger.Error("found broken session header", "sessionID", bh.SessID, "error", bh.cause)
+			if bh.SessID == sessID {
+				return nil, bh
+			}
+		}
+	}
+	for _, h := range headers {
+		if h.ID() == sessID {
+			return h, nil
+		}
+	}
+	return nil, ErrSessionNotExist
+}
+
+var _ profile.Syncer = (*Service)(nil)
+
+// DeleteProfile implements profile.Syncer.
 func (s *Service) DeleteProfile(profileID profile.ID) error {
 	headers, err := s.repo.Headers()
 	if err != nil {

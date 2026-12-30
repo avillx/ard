@@ -1,0 +1,78 @@
+package agent
+
+import (
+	"ard/internal/prompt"
+	"context"
+	"errors"
+	"slices"
+)
+
+const (
+	compactionRatio = 0.7
+	threshold       = 0.9
+)
+
+// ErrNothingToCompact is returned when compaction receives empty messages.
+var ErrNothingToCompact = errors.New("nothing to compact")
+
+func DoCompact(
+	ctx context.Context,
+	model Model,
+	msgs []Message,
+	evCh chan Event,
+) ([]Message, error) {
+	if len(msgs) <= 1 {
+		return nil, ErrNothingToCompact
+	}
+
+	var (
+		preContextMsgs          []Message
+		onCompactionContextMsgs []Message
+		tailContextMsgs         []Message
+	)
+
+	// keep system prompt message
+	preContextMsgs = []Message{}
+	if systemMsg, ok := msgs[0].(*SystemMessage); ok {
+		preContextMsgs = append(preContextMsgs, systemMsg)
+		msgs = msgs[1:]
+	}
+
+	// separate tail and compaction candidates
+	divide := int(float32(len(msgs)) * compactionRatio)
+	onCompactionContextMsgs = msgs[:divide]
+	tailContextMsgs = msgs[divide:]
+
+	compactionRequest := StringifyConversation(onCompactionContextMsgs)
+	compactionContext := []Message{
+		NewSystemMessage(prompt.Compaction()),
+		NewUserMessage(compactionRequest),
+	}
+
+	// call llm
+	_, completion, err := resolveCompletionWithModelErrHandling(ctx, model, nil, compactionContext, nil, evCh)
+	if err != nil {
+		return nil, err
+	}
+
+	// assemble new context
+	summary := prompt.SummaryExplanation(completion.Content)
+	tailContextMsgs = RoleSafePushback(tailContextMsgs, NewUserMessage(summary))
+	compactedContext := slices.Concat(preContextMsgs, tailContextMsgs)
+
+	evCh <- NewCompactionEvent(
+		completion.Content,
+		compactedContext,
+	)
+
+	return compactedContext, nil
+}
+
+func shouldCompact(
+	inputTokens,
+	outputTokens int64,
+	m Model,
+) bool {
+	contextLimit := m.Settings().ContextLimit()
+	return (inputTokens + outputTokens) >= int64(float64(contextLimit)*threshold)
+}

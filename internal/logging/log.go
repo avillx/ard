@@ -1,11 +1,11 @@
 package logging
 
 import (
-	"ard/internal/agent"
+	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
-	"strconv"
 )
 
 func NewHandler(
@@ -14,9 +14,8 @@ func NewHandler(
 	addSource bool,
 ) slog.Handler {
 	opts := &slog.HandlerOptions{
-		ReplaceAttr: replaceAttrs,
-		AddSource:   addSource,
-		Level:       level,
+		AddSource: addSource,
+		Level:     level,
 	}
 
 	if logJSON {
@@ -26,43 +25,59 @@ func NewHandler(
 	return slog.NewTextHandler(os.Stdout, opts)
 }
 
-func WithAgentLog(h slog.Handler, w io.Writer) slog.Handler {
-	simpleHandler := NewSimpleHandler(
+func WrapForAgentLogHandler(h slog.Handler, w io.Writer) slog.Handler {
+	secondHandler := slog.NewTextHandler(
 		w,
-		slog.LevelInfo,
+		&slog.HandlerOptions{
+			AddSource: false,
+			Level:     slog.LevelInfo,
+		},
 	)
 
-	return newMultiHandler([]slog.Handler{h, simpleHandler})
+	return newMultiHandler([]slog.Handler{h, secondHandler})
 }
 
-func replaceAttrs(_ []string, a slog.Attr) slog.Attr {
-	switch v := a.Value.Any().(type) {
-	// message
-	case []agent.Message:
-		attrs := []slog.Attr{}
-		for i, m := range v {
-			attrs = append(attrs, contentPartsToAtts(strconv.Itoa(i), m.Content()))
-		}
-		return slog.GroupAttrs(a.Key, attrs...)
+var _ slog.Handler = (*multiHandler)(nil)
 
-	// contentPart
-	case []agent.ContentPart:
-		return contentPartsToAtts(a.Key, v)
-	default:
-		return a
-	}
+type multiHandler struct {
+	handlers []slog.Handler
 }
 
-func contentPartsToAtts(key string, parts []agent.ContentPart) slog.Attr {
-	items := make([]any, len(parts))
-	for i, p := range parts {
-		items[i] = map[string]any{
-			"Text":         p.Text,
-			"ContainImage": p.ImageURL != "",
+func newMultiHandler(handlers []slog.Handler) *multiHandler {
+	return &multiHandler{handlers: handlers}
+}
+
+func (m *multiHandler) Enabled(ctx context.Context, lvl slog.Level) bool {
+	for _, h := range m.handlers {
+		if h.Enabled(ctx, lvl) {
+			return true
 		}
 	}
-	return slog.Attr{
-		Key:   key,
-		Value: slog.AnyValue(items),
+	return false
+}
+
+func (m *multiHandler) Handle(ctx context.Context, r slog.Record) error {
+	var errs []error
+	for _, h := range m.handlers {
+		if h.Enabled(ctx, r.Level) {
+			errs = append(errs, h.Handle(ctx, r.Clone()))
+		}
 	}
+	return errors.Join(errs...)
+}
+
+func (m *multiHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	hs := make([]slog.Handler, len(m.handlers))
+	for i, h := range m.handlers {
+		hs[i] = h.WithAttrs(attrs)
+	}
+	return &multiHandler{handlers: hs}
+}
+
+func (m *multiHandler) WithGroup(name string) slog.Handler {
+	hs := make([]slog.Handler, len(m.handlers))
+	for i, h := range m.handlers {
+		hs[i] = h.WithGroup(name)
+	}
+	return &multiHandler{handlers: hs}
 }

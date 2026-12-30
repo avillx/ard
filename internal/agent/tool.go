@@ -7,12 +7,13 @@ import (
 	"fmt"
 )
 
-var ErrToolServerIsNotExist = errors.New("tool server is not exist")
+var ErrToolServerIsNotExist = errors.New("tool server does not exist")
 
 type ToolName string
 
 type ToolRegistry interface {
 	ToolServers(...string) ([]ToolServer, error)
+	AllToolServers() map[string]ToolServer
 	Connect(string, ToolServer) error
 	Disconnect(serverName string)
 }
@@ -35,7 +36,7 @@ func (r ToolArguments) MarshalJSON() ([]byte, error) {
 }
 
 type ToolCall struct {
-	// tool call id that is assinged by provider
+	// tool call id that is assigned by provider
 	ID        string
 	ToolName  ToolName
 	Arguments ToolArguments

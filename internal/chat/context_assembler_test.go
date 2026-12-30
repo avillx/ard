@@ -37,7 +37,7 @@ type plainToolServer struct{}
 
 func (p *plainToolServer) Tools() []agent.Tool { return nil }
 
-// instructedToolServer implements chat.ToolInstructer.
+// instructedToolServer implements chat.ToolInstructor.
 type instructedToolServer struct {
 	instruction string
 }

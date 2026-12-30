@@ -1,7 +1,6 @@
 package prompt
 
 import (
-	"ard/internal/agent"
 	"bytes"
 	_ "embed"
 	"fmt"
@@ -45,11 +44,6 @@ var defaultAgentProfileRaw string
 
 func DefaultAgentProfile() string { return defaultAgentProfileRaw }
 
-//go:embed templates/sub_agent_callstack_overflow.md
-var subAgentCallStackOverflowRaw string
-
-func SubAgentCallStackOverflowCaution() string { return subAgentCallStackOverflowRaw }
-
 //go:embed templates/subagent_call.md
 var subagentCallRaw string
 
@@ -58,7 +52,7 @@ func SubAgentGuidance() string { return subagentCallRaw }
 //go:embed templates/autonomous_request.md
 var autonomousRequestRaw string
 
-func GetAutonomusGuidance() string { return autonomousRequestRaw }
+func GetAutonomousGuidance() string { return autonomousRequestRaw }
 
 //go:embed templates/interruption_explanation.md
 var interruptionExplanationRaw string
@@ -117,7 +111,7 @@ var excludedModalityTmpl = template.Must(
 	template.New("excluded_unsupported_modality").Parse(excludedModalityRaw),
 )
 
-func ExcludedUnsupportedModality(modality agent.Modality) string {
+func ExcludedUnsupportedModality(modality string) string {
 	vars := map[string]any{
 		"Modality": modality,
 	}

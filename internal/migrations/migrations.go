@@ -28,9 +28,10 @@
 //     folder names and permission bits. If the real application later renames a folder, changes a config
 //     format or drops an interface, migrations must keep working against the names they were written for.
 //
-//  5. All migrations run from a single entry point: Apply. It is the only function the application calls.
-//     Migrations themselves are unexported and are never invoked directly, so the sequence lives in
-//     exactly one place and cannot be split, reordered or bypassed by accident.
+//  5. The built-in sequence runs from a single entry point: Apply, the only function the application calls.
+//     ApplyAll runs an explicit list and exists so tests can drive the engine without the shipped sequence;
+//     the built-in list itself stays unexported, so the shipped sequence lives in exactly one place and
+//     cannot be split, reordered or bypassed by accident.
 //
 // # Layout
 //
@@ -65,25 +66,44 @@ import (
 
 const lockfile = "ard.lock"
 
-type migration struct {
-	name string
-	run  func(root Storage, logger *slog.Logger) error
+var (
+	// ErrGetLockMigrationFailed is returned when the migration lock file cannot be read.
+	ErrGetLockMigrationFailed = errors.New("get migration lock failed")
+
+	// ErrTooNewSchema is returned when the data folder was migrated by a newer build than the current one.
+	ErrTooNewSchema = errors.New("schema is too new for this build")
+
+	// ErrBrokenLockfile is returned when the migration lock file holds an invalid migration number.
+	ErrBrokenLockfile = errors.New("broken lock file")
+
+	// ErrMigrationFailed is returned when a migration step fails to run.
+	ErrMigrationFailed = errors.New("migration failed")
+
+	// ErrLockMigrationFailed is returned when the migration lock file cannot be updated after a successful step.
+	ErrLockMigrationFailed = errors.New("lock migration failed")
+)
+
+// Migration is a single step in the migration sequence.
+type Migration struct {
+	Name string
+	Run  func(root Storage, logger *slog.Logger) error
 }
 
-var migrations = []migration{
-	{name: "rename shared folder to repos", run: migration1},
-	{name: "rename agent log to sys log", run: migration2},
-	{name: "move configs into conf folder", run: migration3},
-	{name: "move activity into root folder", run: migration4},
-	{name: "move memory into root folder", run: migration5},
-	{name: "move sessions into root folder", run: migration6},
-	{name: "convert agent markdown into agent toml", run: migration7},
-	{name: "clean agent folders", run: migration8},
-	{name: "convert agent toml into profiles", run: migration9},
-	{name: "clean root folder", run: migration10},
-	{name: "drop task active flag", run: migration11},
-	{name: "drop memory consolidation config", run: migration12},
-	{name: "move activity config out of memory config", run: migration13},
+var Migrations = []Migration{
+	{Name: "rename shared folder to repos", Run: migration1},
+	{Name: "rename agent log to sys log", Run: migration2},
+	{Name: "move configs into conf folder", Run: migration3},
+	{Name: "move activity into root folder", Run: migration4},
+	{Name: "move memory into root folder", Run: migration5},
+	{Name: "move sessions into root folder", Run: migration6},
+	{Name: "convert agent markdown into agent toml", Run: migration7},
+	{Name: "clean agent folders", Run: migration8},
+	{Name: "convert agent toml into profiles", Run: migration9},
+	{Name: "clean root folder", Run: migration10},
+	{Name: "drop task active flag", Run: migration11},
+	{Name: "drop memory consolidation config", Run: migration12},
+	{Name: "move activity config out of memory config", Run: migration13},
+	{Name: "rename system profiles and collapse task recipients", Run: migration14},
 }
 
 // Storage is the frozen subset of the file storage used by migrations.
@@ -99,30 +119,43 @@ type Storage interface {
 	Chmod(name string, mode fs.FileMode) error
 }
 
-// Apply runs every migration in sequence and stops at the first structural failure.
+// Apply runs the built-in migration sequence and stops at the first structural failure.
 func Apply(root Storage, logger *slog.Logger) error {
+	return ApplyAll(root, logger, Migrations)
+}
+
+// ApplyAll runs the given migrations in sequence and stops at the first structural failure.
+func ApplyAll(root Storage, logger *slog.Logger, ms []Migration) error {
 	logger = logger.WithGroup("migrations")
 	num, err := getMigrationNum(root)
 	if err != nil {
-		return fmt.Errorf("get migragion lock failed: %w", err)
+		if !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%w: %w", ErrGetLockMigrationFailed, err)
+		}
+		// No lockfile yet: the data folder is at schema version 0.
+		num = 0
 	}
 
 	// already actual
-	if num == len(migrations) {
+	if num == len(ms) {
 		return nil
 	}
 
-	if num > len(migrations) || num < 0 {
-		return fmt.Errorf("broken lock file, allowed migrations: 0-%d, got: %d", len(migrations), num)
+	if num > len(ms) {
+		return fmt.Errorf("%w: has schema version: %d, last supported: %d", ErrTooNewSchema, num, len(ms))
 	}
 
-	for i, m := range migrations[num:] {
-		if err := m.run(root, logger); err != nil {
-			return fmt.Errorf("%d, %s: %w", num+i, m.name, err)
+	if num < 0 {
+		return fmt.Errorf("%w: allowed migrations: 0-%d, got: %d", ErrBrokenLockfile, len(ms), num)
+	}
+
+	for i, m := range ms[num:] {
+		if err := m.Run(root, logger); err != nil {
+			return fmt.Errorf("%w: %d, %s: %w", ErrMigrationFailed, num+i, m.Name, err)
 		}
-		logger.Info("applied", "num", num+i, "migration", m.name)
-		if err := lockMigtation(root, num+i+1); err != nil {
-			return fmt.Errorf("lock migragion failed: %w", err)
+		logger.Info("applied", "num", num+i, "migration", m.Name)
+		if err := lockMigration(root, num+i+1); err != nil {
+			return fmt.Errorf("%w: %w", ErrLockMigrationFailed, err)
 		}
 	}
 
@@ -132,15 +165,12 @@ func Apply(root Storage, logger *slog.Logger) error {
 func getMigrationNum(root Storage) (int, error) {
 	data, err := root.ReadFile(lockfile)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return 0, nil
-		}
 		return 0, err
 	}
 	return strconv.Atoi(string(data))
 }
 
-func lockMigtation(root Storage, num int) error {
+func lockMigration(root Storage, num int) error {
 	if err := root.Chmod(lockfile, 0o644); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}

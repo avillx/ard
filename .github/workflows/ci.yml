@@ -7,6 +7,31 @@ on:
       - dev
 
 jobs:
+  lint-open-api-spec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker run --rm -v "$PWD:/work:ro" dshanley/vacuum:v0.43.2 lint -d -b -r vacuum.yml ./api/openapi.yml
+
+  lint-skills-scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set Up python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: pip install -e "./skills[dev]"
+
+      - name: Ruff
+        run: ruff check ./skills
+
+      - name: Ty
+        run: ty check ./skills
+
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -23,7 +48,6 @@ jobs:
           version: v2.15.0
 
   test:
-    needs: lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +61,7 @@ jobs:
         run: go test ./...
 
   build-push:
-    needs: [test, lint]
+    needs: [test, lint, lint-skills-scripts, lint-open-api-spec]
     runs-on: ubuntu-latest
     permissions:
       contents: read

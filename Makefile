@@ -14,6 +14,13 @@ lint: ## Run all golangci-lint linters
 fix: ## Run golangci-lint formatters
 	@golangci-lint run --fix ./...
 
+.PHONY: skill-lint
+skill-lint: ## Format with ruff and lint with ty
+	@echo "=> Running format and lint"
+	@ruff format
+	@ruff check ./skills
+	@ty check ./skills
+	@echo "=> Format and lints complete"
 
 .PHONY: test
 test: ## Run tests

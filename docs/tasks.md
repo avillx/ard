@@ -1,25 +1,20 @@
 # Tasks
 
-A **task** is an autonomous request that the system sends to one or more agents
-on a cron schedule — for example, a daily digest, a periodic health check, or a
-nightly report. Tasks run without any user interaction: when the schedule fires,
-the request is delivered to every recipient agent, and each agent works on it on
-its own.
+A **task** is an autonomous request that the system sends to one profile on a cron schedule — for example, a daily digest, a periodic health check, or a nightly report. Tasks run without any user interaction: when the schedule fires, the request is delivered to the profile, and it works on it autonomously.
 
-Tasks are declared in `tasks.toml` ([configuration.md](configuration.md)):
+Tasks are declared in `conf/tasks.toml` ([configuration.md](configuration.md)):
 
 ```toml
 [weekly-report]
 description = 'Send a weekly summary of project activity'
-recipients = ['analyst', 'default']
+profile = 'analyst'
 schedule = '0 9 * * 1'
-active = true
-once = false
 request = """
 Look at the memory and activity of the last week and prepare a short report.
 Save the report to ./shared/reports/weekly.md and confirm the result.
 """
 ```
+
 
 ## Task settings
 
@@ -27,33 +22,41 @@ Save the report to ./shared/reports/weekly.md and confirm the result.
 |---------|---------|
 | task name | Table name — unique task id |
 | `description` | Short one-line description |
-| `recipients` | Agent ids that receive the request; at least one is required and each must exist |
-| `schedule` | Cron expression defining when the task fires |
-| `active` | `true` — scheduled and running; `false` — defined but idle |
-| `once` | One-shot task: after the first run it is switched off automatically |
-| `request` | The request text the recipients work on; prefer the multiline `"""..."""` form |
+| `profile` | The profile that receives the request; it must exist (see [profiles.md](profiles.md)) |
+| `schedule` | Cron expression defining when the task fires — 5 fields: minute, hour, day-of-month, month, day-of-week |
+| `request` | The request text the profile works on; prefer the multiline `"""..."""` form |
+| `oneshot` | One-shot task: after the first run, scheduling stops automatically (the entry remains in the config) |
+
+There is no `active` flag — a defined task is scheduled. To pause work, delete the task or set `oneshot = true` if it should run exactly once more.
+
 
 ## Validation
 
 A task is validated when added through the API and when the file is loaded:
 
-- `name`, `description`, `request` must be non-empty;
-- at least one `recipients` entry is required, and every recipient must be an
-  existing agent;
-- `schedule` must be a valid cron expression — an invalid expression is
-  rejected.
+| Rule | Detail |
+|------|--------|
+| Non-empty fields | `name`, `description`, `profile`, `request` must be non-empty |
+| Existing profile | The referenced profile must exist |
+| Valid cron | `schedule` must be a valid cron expression — an invalid expression is rejected |
+
 
 ## Behaviour
 
-- Each run creates a **fresh session per recipient** and sends the request
-  there. Recipients work independently, in parallel.
-- The agent works autonomously: it gets the request as its only message and uses
-  its tools to complete it. The run is logged like a normal conversation.
-- One-shot tasks (`once = true`) are switched off after their first execution.
-- Task state is loaded on start and hot-reloaded: new tasks are scheduled,
-  changed tasks are restarted with the new settings, removed tasks are stopped.
+| Fact | Detail |
+|------|--------|
+| Fresh session per run | Each run creates a fresh session for the profile and sends the request there |
+| Autonomy | The profile gets the request as its only message and uses its tools to complete it; the run is logged like a normal conversation |
+| Hot reload | Task state is loaded on start and hot-reloaded: new tasks are scheduled, changed tasks are restarted with the new settings, removed tasks are stopped |
+
 
 ## Managing tasks via the API
 
-The HTTP API allows listing, adding, updating (partial patch) and deleting
-tasks. See [api.md](api.md).
+| Method & path | Description |
+|---------------|-------------|
+| `GET /task` | List tasks |
+| `POST /task/{name}` | Create a task; body is the task config (`name`, `description`, `profile`, `schedule`, `request`, `oneshot`) |
+| `PATCH /task/{name}` | Partial update of a task |
+| `DELETE /task/{name}` | Delete a task |
+
+See [api.md](api.md). Agents can also manage tasks themselves through the bundled task-management skill ([skills.md](skills.md)).

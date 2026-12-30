@@ -17,26 +17,29 @@ import (
 )
 
 const (
-	SessionsDir              = "sessions"
-	SessionsDirMode FileMode = 0o755
+	SessionsDir = "sessions"
 )
 
 var _ session.SessionsRepo = (*SessionFiles)(nil)
 
 type SessionFiles struct {
-	storage FileStorage
+	storage *Storage
 }
 
-func NewSessionFiles(storage FileStorage) *SessionFiles {
+func NewSessionFiles(storage *Storage) *SessionFiles {
 	return &SessionFiles{
 		storage: storage,
 	}
 }
 
 func (r *SessionFiles) Session(sessionID session.ID) (session.Session, error) {
+	// To prevent access by agent
+	tryChmod(r.storage.Root(), SessionsDir, ModeARWX)
+	defer tryChmod(r.storage.Root(), SessionsDir, ModeNoAccess)
+
 	sessionFilePath := resolveSessionPath(sessionID)
 
-	data, err := r.storage.ReadFile(sessionFilePath)
+	data, err := r.storage.Root().ReadFile(sessionFilePath)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, session.ErrSessionNotExist
@@ -48,23 +51,33 @@ func (r *SessionFiles) Session(sessionID session.ID) (session.Session, error) {
 }
 
 func (r *SessionFiles) Save(s session.Session) error {
+	// To prevent access by agent
+	tryChmod(r.storage.Root(), SessionsDir, ModeARWX)
+	defer tryChmod(r.storage.Root(), SessionsDir, ModeNoAccess)
+
 	data, err := marshalSession(s)
 	if err != nil {
 		return err
 	}
 
-	if err := r.storage.MkdirAll(SessionsDir, ModeDirPerm); err != nil {
+	if err := r.storage.Root().MkdirAll(SessionsDir, ModeARWX); err != nil {
 		return err
 	}
 
 	sessionFilePath := resolveSessionPath(s.ID())
-	return r.storage.WriteFile(sessionFilePath, data, ModeFilePerm)
+	// the sessions dir is the access gate, the file itself stays owner-accessible
+	return r.storage.Root().WriteFile(sessionFilePath, data, ModeARW)
 }
 
 func (r *SessionFiles) Delete(sessionID session.ID) error {
+	// To prevent access by agent
+	// Remove needs w and x on the dir, ModeARW has no x
+	tryChmod(r.storage.Root(), SessionsDir, ModeARWX)
+	defer tryChmod(r.storage.Root(), SessionsDir, ModeNoAccess)
+
 	sessionFilePath := resolveSessionPath(sessionID)
 
-	err := r.storage.Remove(sessionFilePath)
+	err := r.storage.Root().Remove(sessionFilePath)
 	if errors.Is(err, fs.ErrNotExist) {
 		return session.ErrSessionNotExist
 	}
@@ -73,9 +86,13 @@ func (r *SessionFiles) Delete(sessionID session.ID) error {
 }
 
 func (r *SessionFiles) Headers() ([]session.Header, error) {
-	files, err := fs.ReadDir(r.storage.FS(), SessionsDir)
+	// To prevent access by agent
+	tryChmod(r.storage.Root(), SessionsDir, ModeARX)
+	defer tryChmod(r.storage.Root(), SessionsDir, ModeNoAccess)
+
+	files, err := fs.ReadDir(r.storage.Root().FS(), SessionsDir)
 	if err != nil {
-		// if session folder is not exist well it nil count of headers
+		// if session folder does not exist, we return nil count of headers
 		if errors.Is(err, fs.ErrNotExist) {
 			return []session.Header{}, nil
 		}
@@ -90,7 +107,7 @@ func (r *SessionFiles) Headers() ([]session.Header, error) {
 		sessID := session.ID(rawID)
 
 		pathToFile := filepath.Join(SessionsDir, fileName)
-		f, err := r.storage.OpenFile(pathToFile, os.O_RDONLY, 0)
+		f, err := r.storage.Root().OpenFile(pathToFile, os.O_RDONLY, 0)
 		if err != nil {
 			brokenHeader := session.NewBrokenHeaderError(sessID, err)
 			brokenHeaders = append(brokenHeaders, brokenHeader)
@@ -158,7 +175,7 @@ func marshalSession(s session.Session) ([]byte, error) {
 		return nil, err
 	}
 
-	for _, m := range MessagesToDTO(s.Messages()) {
+	for _, m := range messagesToDTO(s.Messages()) {
 		if err := enc.Encode(m); err != nil {
 			return nil, err
 		}
@@ -192,7 +209,7 @@ func unmarshalSession(sessionID session.ID, data []byte) (session.Session, error
 }
 
 func dtoToSession(sessionID session.ID, headerDTO HeaderDTO, messagesDTO []MessageDTO) (session.Session, error) {
-	msgs, err := DtoToMessages(messagesDTO)
+	msgs, err := messagesFromDTO(messagesDTO)
 	if err != nil {
 		return nil, err
 	}

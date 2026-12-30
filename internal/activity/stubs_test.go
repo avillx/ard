@@ -60,14 +60,6 @@ func (m *stubModel) Complete(_ context.Context, _ []agent.Tool, msgs []agent.Mes
 	}, nil
 }
 
-func (m *stubModel) ContextLimit() int64 {
-	return 0
-}
-
-func (m *stubModel) SupportedModalities() []agent.Modality {
-	return nil
-}
-
 func (m *stubModel) Requests() [][]agent.Message {
 	m.mu.Lock()
 	defer m.mu.Unlock()

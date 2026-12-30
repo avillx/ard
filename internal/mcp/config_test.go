@@ -1,6 +1,7 @@
-package mcp
+package mcp_test
 
 import (
+	"ard/internal/mcp"
 	"context"
 	"errors"
 	"testing"
@@ -9,39 +10,39 @@ import (
 func TestServerGatewayConfigValidate(t *testing.T) {
 	tests := []struct {
 		name    string
-		cfg     ServerGatewayConfig
+		cfg     mcp.ServerGatewayConfig
 		wantErr error
 	}{
 		{
 			name:    "empty config",
-			cfg:     ServerGatewayConfig{},
-			wantErr: ErrEmptyConfig,
+			cfg:     mcp.ServerGatewayConfig{},
+			wantErr: mcp.ErrEmptyConfig,
 		},
 		{
 			name: "both gateways",
-			cfg: ServerGatewayConfig{
-				HTTPGateway:    &HTTPGatewayConfig{URL: "http://example.com"},
-				CommandGateway: &CommandGatewayConfig{Command: "npm"},
+			cfg: mcp.ServerGatewayConfig{
+				HTTPGateway:    &mcp.HTTPGatewayConfig{URL: "http://example.com"},
+				CommandGateway: &mcp.CommandGatewayConfig{Command: "npm"},
 			},
-			wantErr: ErrTwoGateways,
+			wantErr: mcp.ErrTwoGateways,
 		},
 		{
 			name:    "http url empty",
-			cfg:     ServerGatewayConfig{HTTPGateway: &HTTPGatewayConfig{}},
-			wantErr: ErrHTTPGatewayRequreURL,
+			cfg:     mcp.ServerGatewayConfig{HTTPGateway: &mcp.HTTPGatewayConfig{}},
+			wantErr: mcp.ErrHTTPGatewayRequireURL,
 		},
 		{
 			name:    "command empty",
-			cfg:     ServerGatewayConfig{CommandGateway: &CommandGatewayConfig{}},
-			wantErr: ErrCommandGatewayRequireCommand,
+			cfg:     mcp.ServerGatewayConfig{CommandGateway: &mcp.CommandGatewayConfig{}},
+			wantErr: mcp.ErrCommandGatewayRequireCommand,
 		},
 		{
 			name: "http valid",
-			cfg:  ServerGatewayConfig{HTTPGateway: &HTTPGatewayConfig{URL: "http://example.com"}},
+			cfg:  mcp.ServerGatewayConfig{HTTPGateway: &mcp.HTTPGatewayConfig{URL: "http://example.com"}},
 		},
 		{
 			name: "command valid",
-			cfg:  ServerGatewayConfig{CommandGateway: &CommandGatewayConfig{Command: "npm"}},
+			cfg:  mcp.ServerGatewayConfig{CommandGateway: &mcp.CommandGatewayConfig{Command: "npm"}},
 		},
 	}
 
@@ -56,90 +57,106 @@ func TestServerGatewayConfigValidate(t *testing.T) {
 }
 
 func TestServerGatewayConfigEquals(t *testing.T) {
-	http := &HTTPGatewayConfig{URL: "http://example.com", Token: "token"}
-	httpSame := &HTTPGatewayConfig{URL: "http://example.com", Token: "token"}
-	httpOtherToken := &HTTPGatewayConfig{URL: "http://example.com", Token: "other"}
-	httpEmptyToken := &HTTPGatewayConfig{URL: "http://example.com"}
+	http := &mcp.HTTPGatewayConfig{URL: "http://example.com", Token: "token"}
+	httpSame := &mcp.HTTPGatewayConfig{URL: "http://example.com", Token: "token"}
+	httpOtherToken := &mcp.HTTPGatewayConfig{URL: "http://example.com", Token: "other"}
+	httpOtherURL := &mcp.HTTPGatewayConfig{URL: "http://other.com", Token: "token"}
+	httpEmptyToken := &mcp.HTTPGatewayConfig{URL: "http://example.com"}
 
-	command := &CommandGatewayConfig{
+	command := &mcp.CommandGatewayConfig{
 		Command: "npm",
 		Args:    []string{"run", "stdio"},
 		Env:     map[string]string{"KEY": "value"},
 	}
-	commandSame := &CommandGatewayConfig{
+	commandSame := &mcp.CommandGatewayConfig{
 		Command: "npm",
 		Args:    []string{"run", "stdio"},
 		Env:     map[string]string{"KEY": "value"},
 	}
-	commandOtherArgs := &CommandGatewayConfig{
+	commandOtherArgs := &mcp.CommandGatewayConfig{
 		Command: "npm",
 		Args:    []string{"run"},
 		Env:     map[string]string{"KEY": "value"},
 	}
-	commandOtherEnv := &CommandGatewayConfig{
+	commandOtherEnv := &mcp.CommandGatewayConfig{
 		Command: "npm",
 		Args:    []string{"run", "stdio"},
 		Env:     map[string]string{"KEY": "other"},
 	}
+	commandOtherName := &mcp.CommandGatewayConfig{
+		Command: "other",
+		Args:    []string{"run", "stdio"},
+		Env:     map[string]string{"KEY": "value"},
+	}
 
 	tests := []struct {
 		name string
-		a    ServerGatewayConfig
-		b    ServerGatewayConfig
+		a    mcp.ServerGatewayConfig
+		b    mcp.ServerGatewayConfig
 		want bool
 	}{
 		{
 			name: "empty",
-			a:    ServerGatewayConfig{},
-			b:    ServerGatewayConfig{},
+			a:    mcp.ServerGatewayConfig{},
+			b:    mcp.ServerGatewayConfig{},
 			want: true,
 		},
 		{
 			name: "same http",
-			a:    ServerGatewayConfig{HTTPGateway: http},
-			b:    ServerGatewayConfig{HTTPGateway: httpSame},
+			a:    mcp.ServerGatewayConfig{HTTPGateway: http},
+			b:    mcp.ServerGatewayConfig{HTTPGateway: httpSame},
 			want: true,
 		},
 		{
 			name: "different http token",
-			a:    ServerGatewayConfig{HTTPGateway: http},
-			b:    ServerGatewayConfig{HTTPGateway: httpOtherToken},
+			a:    mcp.ServerGatewayConfig{HTTPGateway: http},
+			b:    mcp.ServerGatewayConfig{HTTPGateway: httpOtherToken},
+		},
+		{
+			name: "different http url",
+			a:    mcp.ServerGatewayConfig{HTTPGateway: http},
+			b:    mcp.ServerGatewayConfig{HTTPGateway: httpOtherURL},
 		},
 		{
 			name: "set token vs empty token",
-			a:    ServerGatewayConfig{HTTPGateway: http},
-			b:    ServerGatewayConfig{HTTPGateway: httpEmptyToken},
+			a:    mcp.ServerGatewayConfig{HTTPGateway: http},
+			b:    mcp.ServerGatewayConfig{HTTPGateway: httpEmptyToken},
 		},
 		{
 			name: "same command",
-			a:    ServerGatewayConfig{CommandGateway: command},
-			b:    ServerGatewayConfig{CommandGateway: commandSame},
+			a:    mcp.ServerGatewayConfig{CommandGateway: command},
+			b:    mcp.ServerGatewayConfig{CommandGateway: commandSame},
 			want: true,
 		},
 		{
 			name: "different command args",
-			a:    ServerGatewayConfig{CommandGateway: command},
-			b:    ServerGatewayConfig{CommandGateway: commandOtherArgs},
+			a:    mcp.ServerGatewayConfig{CommandGateway: command},
+			b:    mcp.ServerGatewayConfig{CommandGateway: commandOtherArgs},
 		},
 		{
 			name: "different command env",
-			a:    ServerGatewayConfig{CommandGateway: command},
-			b:    ServerGatewayConfig{CommandGateway: commandOtherEnv},
+			a:    mcp.ServerGatewayConfig{CommandGateway: command},
+			b:    mcp.ServerGatewayConfig{CommandGateway: commandOtherEnv},
+		},
+		{
+			name: "different command name",
+			a:    mcp.ServerGatewayConfig{CommandGateway: command},
+			b:    mcp.ServerGatewayConfig{CommandGateway: commandOtherName},
 		},
 		{
 			name: "http vs command",
-			a:    ServerGatewayConfig{HTTPGateway: http},
-			b:    ServerGatewayConfig{CommandGateway: command},
+			a:    mcp.ServerGatewayConfig{HTTPGateway: http},
+			b:    mcp.ServerGatewayConfig{CommandGateway: command},
 		},
 		{
 			name: "nil http vs set http",
-			a:    ServerGatewayConfig{},
-			b:    ServerGatewayConfig{HTTPGateway: http},
+			a:    mcp.ServerGatewayConfig{},
+			b:    mcp.ServerGatewayConfig{HTTPGateway: http},
 		},
 		{
 			name: "nil command vs set command",
-			a:    ServerGatewayConfig{},
-			b:    ServerGatewayConfig{CommandGateway: command},
+			a:    mcp.ServerGatewayConfig{},
+			b:    mcp.ServerGatewayConfig{CommandGateway: command},
 		},
 	}
 
@@ -149,81 +166,5 @@ func TestServerGatewayConfigEquals(t *testing.T) {
 				t.Fatalf("Equals() = %v, want %v", got, tt.want)
 			}
 		})
-	}
-}
-
-func TestHTTPGatewayConfigEquals(t *testing.T) {
-	a := &HTTPGatewayConfig{URL: "http://example.com", Token: "token"}
-	b := &HTTPGatewayConfig{URL: "http://example.com", Token: "token"}
-	c := &HTTPGatewayConfig{URL: "http://example.com", Token: "other"}
-	d := &HTTPGatewayConfig{URL: "http://other.com", Token: "token"}
-
-	checks := []struct {
-		name string
-		a    *HTTPGatewayConfig
-		b    *HTTPGatewayConfig
-		want bool
-	}{
-		{"nil and nil", nil, nil, true},
-		{"nil and set", nil, a, false},
-		{"set and nil", a, nil, false},
-		{"equal", a, b, true},
-		{"different token", a, c, false},
-		{"different url", a, d, false},
-	}
-
-	for _, tt := range checks {
-		if got := tt.a.Equals(tt.b); got != tt.want {
-			t.Fatalf("%s: Equals() = %v, want %v", tt.name, got, tt.want)
-		}
-	}
-}
-
-func TestCommandGatewayConfigEquals(t *testing.T) {
-	a := &CommandGatewayConfig{
-		Command: "npm",
-		Args:    []string{"run", "stdio"},
-		Env:     map[string]string{"KEY": "value"},
-	}
-	b := &CommandGatewayConfig{
-		Command: "npm",
-		Args:    []string{"run", "stdio"},
-		Env:     map[string]string{"KEY": "value"},
-	}
-	c := &CommandGatewayConfig{
-		Command: "npm",
-		Args:    []string{"run"},
-		Env:     map[string]string{"KEY": "value"},
-	}
-	d := &CommandGatewayConfig{
-		Command: "npm",
-		Args:    []string{"run", "stdio"},
-		Env:     map[string]string{"KEY": "other"},
-	}
-	e := &CommandGatewayConfig{
-		Command: "other",
-		Args:    []string{"run", "stdio"},
-		Env:     map[string]string{"KEY": "value"},
-	}
-
-	checks := []struct {
-		name string
-		a    *CommandGatewayConfig
-		b    *CommandGatewayConfig
-		want bool
-	}{
-		{"nil and nil", nil, nil, true},
-		{"nil and set", nil, a, false},
-		{"set and nil", a, nil, false},
-		{"equal", a, b, true},
-		{"different args", a, c, false},
-		{"different env", a, d, false},
-		{"different command", a, e, false},
-	}
-
-	for _, tt := range checks {
-		if got := tt.a.Equals(tt.b); got != tt.want {
-			t.Fatalf("%s: Equals() = %v, want %v", tt.name, got, tt.want)
-		}
 	}
 }

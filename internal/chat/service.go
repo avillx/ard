@@ -8,6 +8,18 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+)
+
+const (
+	// ExtrasExitErrorKey is used for save in session last loopExitError.
+	ExtrasExitErrorKey = "exit_err"
+
+	// ExtrasExcludedToolsKey is used to save array of string names of a excluded tool servers.
+	ExtrasExcludedToolsKey = "excluded_tools"
+
+	// ExtrasInstructionKey is used to save additional instruction for system prompt.
+	ExtrasInstructionKey = "instruction"
 )
 
 type ActivityLogger interface {
@@ -15,11 +27,11 @@ type ActivityLogger interface {
 }
 
 type Request struct {
-	SessionID           session.ID
-	UserMessage         *agent.UserMessage
-	ProvidedToolServers []agent.ToolServer
-	Logging             bool
-	Handler             EventHandler
+	SessionID             session.ID
+	UserMessage           *agent.UserMessage
+	AdditionalToolServers []agent.ToolServer
+	Logging               bool
+	Handler               EventHandler
 }
 
 func (r Request) validate() error {
@@ -67,7 +79,7 @@ type SystemMessageBuilder interface {
 }
 
 type Service struct {
-	profileSvc           *profile.Service
+	profileOrigin        profile.Origin
 	sessionRepo          session.SessionsRepo
 	modelRepo            agent.ModelRegistry
 	toolRegistry         agent.ToolRegistry
@@ -79,7 +91,7 @@ type Service struct {
 }
 
 func NewService(
-	profileSvc *profile.Service,
+	profileOrigin profile.Origin,
 	sessionRepo session.SessionsRepo,
 	modelRepo agent.ModelRegistry,
 	toolRegistry agent.ToolRegistry,
@@ -89,7 +101,7 @@ func NewService(
 	logger *slog.Logger,
 ) *Service {
 	return &Service{
-		profileSvc:           profileSvc,
+		profileOrigin:        profileOrigin,
 		sessionRepo:          sessionRepo,
 		modelRepo:            modelRepo,
 		toolRegistry:         toolRegistry,
@@ -118,7 +130,7 @@ func (s *Service) buildChat(
 		return nil, err
 	}
 
-	p, err := s.profileSvc.Get(sess.ProfileID())
+	p, err := s.profileOrigin.Get(sess.ProfileID())
 	if err != nil {
 		return nil, err
 	}
@@ -128,9 +140,21 @@ func (s *Service) buildChat(
 		return nil, err
 	}
 
-	toolServers, err := resolveToolServers(s.toolRegistry, p, s.logger)
+	// distill excluded tools
+	toolServerNames := []string{}
+	for _, ts := range p.ToolServers() {
+		if !slices.Contains(resolveExcludedTools(sess), ts) {
+			toolServerNames = append(toolServerNames, ts)
+		}
+	}
+
+	// receive tool servers by names
+	toolServers, err := s.toolRegistry.ToolServers(toolServerNames...)
 	if err != nil {
-		return nil, err
+		loggerWithProfile := s.logger.With("profile", p.ID())
+		if err := distillErrToolNotExist(err, loggerWithProfile); err != nil {
+			return nil, err
+		}
 	}
 
 	systemMessage, err := s.systemMessageBuilder.BuildSystemMessage(
@@ -158,12 +182,12 @@ func (s *Service) Chat(
 	ctx context.Context,
 	r Request,
 ) error {
+	// TODO: Mention it in docs. Excluded chat stores
+	// in cache and can be updated after cache expires or new chat run
 	c, err := s.buildChat(ctx, r)
 	if err != nil {
 		return err
 	}
-
-	// rotate provided tools
 
 	if r.Logging {
 		s.activityLogger.Commit(c.Session().ID(), []agent.Message{r.UserMessage})
@@ -176,26 +200,11 @@ func (s *Service) Chat(
 		r.UserMessage,
 		[]EventHandler{r.Handler, h},
 		s.hooks,
-		extractTools(r.ProvidedToolServers),
+		extractTools(r.AdditionalToolServers),
 		s.logger,
 	)
 
 	return nil
-}
-
-func resolveToolServers(
-	reg agent.ToolRegistry,
-	p profile.Profile,
-	logger *slog.Logger,
-) ([]agent.ToolServer, error) {
-	toolServers, err := reg.ToolServers(p.ToolServers()...)
-	if err != nil {
-		loggerWithProfile := logger.With("profile", p.ID())
-		if err := distillErrToolNotExist(err, loggerWithProfile); err != nil {
-			return nil, err
-		}
-	}
-	return toolServers, nil
 }
 
 func extractTools(toolServers []agent.ToolServer) []agent.Tool {
@@ -210,7 +219,7 @@ func distillErrToolNotExist(err error, logger *slog.Logger) error {
 	errWrapper, ok := err.(interface{ Unwrap() []error })
 	if !ok {
 		if errors.Is(err, agent.ErrToolServerIsNotExist) {
-			logger.Warn("profile contain unexisted tools", "error", err)
+			logger.Warn("profile contain nonexistent tools", "error", err)
 			return nil
 		}
 		return err
@@ -219,11 +228,33 @@ func distillErrToolNotExist(err error, logger *slog.Logger) error {
 	var unExpectedErrs []error
 	for _, werr := range errWrapper.Unwrap() {
 		if errors.Is(werr, agent.ErrToolServerIsNotExist) {
-			logger.Warn("profile contain unexisted tools", "error", werr)
+			logger.Warn("profile contain nonexistent tools", "error", werr)
 			continue
 		}
 
 		unExpectedErrs = append(unExpectedErrs, werr)
 	}
 	return errors.Join(unExpectedErrs...)
+}
+
+func resolveExcludedTools(sess session.Header) []string {
+	e := sess.Extras()
+	excludedToolsRaw, ok := e[ExtrasExcludedToolsKey]
+	if !ok {
+		return []string{}
+	}
+
+	excludedToolsAny, ok := excludedToolsRaw.([]any)
+	if !ok {
+		return []string{}
+	}
+
+	excludedTools := []string{}
+	for v := range slices.Values(excludedToolsAny) {
+		if s, ok := v.(string); ok {
+			excludedTools = append(excludedTools, s)
+		}
+	}
+
+	return excludedTools
 }

@@ -7,26 +7,27 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
-
-	"github.com/bmatcuk/doublestar/v4"
 )
 
-const DirectoryReadDepthLimit = 2
+const (
+	DirectoryReadDepthLimit = 2
+	bytesPerKilobyte        = 1024
+	bytesPerMegabyte        = bytesPerKilobyte * 1024
+)
+
+var _ rawTool[ReadToolArgs] = (*ReadTool)(nil)
 
 type ReadTool struct {
-	storage      files.FileStorage
-	skipPatterns []string
+	storage *files.Storage
 }
 
-func NewReadTool(storage files.FileStorage, skipPatterns []string) *ReadTool {
-	return &ReadTool{
-		storage:      storage,
-		skipPatterns: skipPatterns,
-	}
+func NewReadTool(storage *files.Storage, logger *slog.Logger) *typedTool[ReadToolArgs] {
+	return NewTypedTool(&ReadTool{storage: storage}, logger)
 }
 
 func (t *ReadTool) Name() agent.ToolName { return "read" }
@@ -36,53 +37,29 @@ func (t *ReadTool) Description() string {
 limited to a line range, reads dir structure in 2 levels depth`
 }
 
-func (t *ReadTool) Schema() map[string]any {
-	return map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"path": map[string]any{
-				"type":        "string",
-				"description": "Path to file or directory, e.g. `shared` 'shared/project-x/README.md', 'shared/img.png'",
-			},
-			"start_line": map[string]any{
-				"type":        "number",
-				"description": "First line of text file to read (default: 1)",
-			},
-			"end_line": map[string]any{
-				"type":        "number",
-				"description": "Last line of text file to read (default: end of file)",
-			},
-		},
-		"required": []string{"path"},
-	}
+type ReadToolArgs struct {
+	Path      string `json:"path"                 jsonschema:"Path to file or directory, e.g. 'shared' 'shared/project-x/README.md', 'shared/img.png'"`
+	StartLine *int   `json:"start_line,omitempty" jsonschema:"First line of text file to read (default: 1)"`
+	EndLine   *int   `json:"end_line,omitempty"   jsonschema:"Last line of text file to read (default: end of file)"`
 }
 
-func (t *ReadTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := UnwrapArgs[struct {
-		Path      string `json:"path"`
-		StartLine *int   `json:"start_line,omitempty"`
-		EndLine   *int   `json:"end_line,omitempty"`
-	}](rawArgs)
-	if err != nil {
-		return nil, err
-	}
-
+func (t *ReadTool) CallWith(_ context.Context, args ReadToolArgs) ([]agent.ContentPart, error) {
 	// read directory
-	info, err := t.storage.Stat(args.Path)
+	info, err := t.storage.Root().Stat(args.Path)
 	if err != nil {
-		return nil, mapErrs(err)
+		return nil, mapFSErrs(err)
 	}
 	if info.IsDir() {
 		repr, err := t.ReadDir(args.Path)
 		if err != nil {
-			return nil, mapErrs(err)
+			return nil, mapFSErrs(err)
 		}
 		return Result(repr), nil
 	}
 
 	// if is image
 	if imageType := detectImageType(args.Path); imageType != "" {
-		data, err := t.storage.ReadFile(args.Path)
+		data, err := t.storage.Root().ReadFile(args.Path)
 		if err != nil {
 			return nil, err
 		}
@@ -97,15 +74,15 @@ func (t *ReadTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 
 	text, err := t.ReadTextFile(args.Path, args.StartLine, args.EndLine)
 	if err != nil {
-		return nil, mapErrs(err)
+		return nil, mapFSErrs(err)
 	}
 	return Result(text), nil
 }
 
 func (t *ReadTool) ReadTextFile(p string, start, end *int) (string, error) {
-	data, err := t.storage.ReadFile(p)
+	data, err := t.storage.Root().ReadFile(p)
 	if err != nil {
-		return "", mapErrs(err)
+		return "", mapFSErrs(err)
 	}
 
 	if isBinary(data) {
@@ -123,14 +100,7 @@ func (t *ReadTool) ReadTextFile(p string, start, end *int) (string, error) {
 func (t *ReadTool) ReadDir(p string) (string, error) {
 	var sb strings.Builder
 	rootParts := strings.Split(p, string(os.PathSeparator))
-	err := fs.WalkDir(t.storage.FS(), filepath.ToSlash(p), func(path string, d fs.DirEntry, err error) error {
-		// Should skip by pattern
-		for _, pattern := range t.skipPatterns {
-			if doublestar.PathMatchUnvalidated(pattern, path) {
-				return fs.SkipDir
-			}
-		}
-
+	err := fs.WalkDir(t.storage.Root().FS(), filepath.ToSlash(p), func(path string, d fs.DirEntry, err error) error {
 		// Represent path
 		labels := t.defineLabels(path, d, err)
 		fmt.Fprintf(&sb, "%s %s\n", path, strings.Join(labels, " "))
@@ -177,10 +147,10 @@ func (t *ReadTool) defineLabels(path string, d fs.DirEntry, err error) []string 
 	info, err := d.Info()
 	if err == nil {
 		size := int(info.Size())
-		labels = append(labels, files.FormatSize(size))
+		labels = append(labels, formatSize(size))
 	}
 
-	data, err := t.storage.ReadFile(path)
+	data, err := t.storage.Root().ReadFile(path)
 	if err == nil {
 		if isBinary(data) {
 			// Binary file add binary label
@@ -231,4 +201,15 @@ func extractLines(data []byte, from, to *int) string {
 	endLine = max(startLine, min(endLine, total))
 
 	return strings.Join(lines[startLine-1:endLine], "\n")
+}
+
+func formatSize(n int) string {
+	switch {
+	case n >= bytesPerMegabyte:
+		return fmt.Sprintf("%.1fmb", float64(n)/bytesPerMegabyte)
+	case n >= bytesPerKilobyte:
+		return fmt.Sprintf("%.1fkb", float64(n)/bytesPerKilobyte)
+	default:
+		return fmt.Sprintf("%db", n)
+	}
 }

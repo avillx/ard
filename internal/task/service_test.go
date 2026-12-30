@@ -15,14 +15,11 @@ import (
 	"time"
 )
 
-//go:fix inline
-func strPtr(s string) *string { return new(s) }
-
 func validTask(name string) task.Config {
 	return task.Config{
 		Name:        name,
 		Description: "description",
-		Recipients:  []profile.ID{"agent-a"},
+		Profile:     "agent-a",
 		Reglament:   "* * * * *",
 		Request:     "do something",
 	}
@@ -142,27 +139,27 @@ func (r *taskRepoStub) deleted() []string {
 
 type profileRepoStub struct {
 	mu       sync.Mutex
-	profiles map[profile.ID]profile.Profile
+	profiles map[profile.ID]profile.Patch
 }
 
 func newProfileRepoStub(ids ...profile.ID) *profileRepoStub {
-	repo := &profileRepoStub{profiles: map[profile.ID]profile.Profile{}}
+	repo := &profileRepoStub{profiles: map[profile.ID]profile.Patch{}}
 	for _, id := range ids {
-		repo.profiles[id] = profile.NewProfile(id, "description", "system prompt", "model", nil, false)
+		repo.profiles[id] = profile.Patch{ID: id}
 	}
 	return repo
 }
 
-func (r *profileRepoStub) Load() (map[profile.ID]profile.Profile, error) {
+func (r *profileRepoStub) Load() (map[profile.ID]profile.Patch, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	out := make(map[profile.ID]profile.Profile, len(r.profiles))
+	out := make(map[profile.ID]profile.Patch, len(r.profiles))
 	maps.Copy(out, r.profiles)
 	return out, nil
 }
 
-func (r *profileRepoStub) Save(map[profile.ID]profile.Profile) error { return nil }
+func (r *profileRepoStub) Save(map[profile.ID]profile.Patch) error { return nil }
 
 type executorStub struct {
 	mu      sync.Mutex
@@ -216,14 +213,18 @@ func waitExecution(t *testing.T, exec *executorStub) task.Config {
 func newService(
 	t *testing.T,
 	repo task.Repo,
-	profiles profile.Repo,
+	profiles profile.PatchRepo,
 	exec task.Executor,
 	cronFactory func(string) (agent.Cron, error),
 ) *task.Service {
 	t.Helper()
 
-	profileSvc := profile.NewService(nil, nil, profiles)
-	return task.NewService(repo, exec, cronFactory, profileSvc, slog.New(slog.DiscardHandler))
+	profileSvc := profile.NewService(nil, nil, profiles, slog.New(slog.DiscardHandler))
+	if err := profileSvc.Reload(context.Background()); err != nil {
+		t.Fatalf("profile service reload error = %v", err)
+	}
+
+	return task.NewService(repo, exec, cronFactory, profileSvc, profileSvc, slog.New(slog.DiscardHandler))
 }
 
 // runService keeps the service running until the test ends, since tasks are executed by Run.
@@ -256,29 +257,29 @@ func requireErrorIs(t *testing.T, err, target error, contains string) {
 	}
 }
 
-func TestValidate_NilRecipients(t *testing.T) {
+func TestValidate_EmptyProfile(t *testing.T) {
 	repo := newRepoStub()
 	svc := newService(t, repo, newProfileRepoStub("agent-a"), newExecutorStub(), okCronFactory(time.Second))
 
 	cfg := validTask("task")
-	cfg.Recipients = nil
+	cfg.Profile = ""
 
 	err := svc.Add(cfg)
-	requireErrorIs(t, err, task.ErrInvalidConfig, "recipient")
+	requireErrorIs(t, err, task.ErrInvalidConfig, "profile required")
 	if got := len(repo.saved()); got != 0 {
 		t.Fatalf("expected no saves, got %d", got)
 	}
 }
 
-func TestValidate_UnknownRecipient(t *testing.T) {
+func TestValidate_UnknownProfile(t *testing.T) {
 	repo := newRepoStub()
 	svc := newService(t, repo, newProfileRepoStub("agent-a"), newExecutorStub(), okCronFactory(time.Second))
 
 	cfg := validTask("task")
-	cfg.Recipients = []profile.ID{"missing"}
+	cfg.Profile = "missing"
 
 	err := svc.Add(cfg)
-	requireErrorIs(t, err, task.ErrRecipientNotExist, "missing")
+	requireErrorIs(t, err, task.ErrProfileNotFound, "missing")
 	if got := len(repo.saved()); got != 0 {
 		t.Fatalf("expected no saves, got %d", got)
 	}
@@ -361,6 +362,28 @@ func TestPatch_NewNameDeletesPreviousName(t *testing.T) {
 	}
 	if got := repo.deleted(); !slices.Equal(got, []string{"old"}) {
 		t.Fatalf("deleted names = %v, want [old]", got)
+	}
+}
+
+func TestDeleteProfile_RemovesTasksUsingProfile(t *testing.T) {
+	repo := newRepoStub()
+	repo.seed(validTask("using"))
+
+	other := validTask("other")
+	other.Profile = "agent-b"
+	repo.seed(other)
+
+	svc := newService(t, repo, newProfileRepoStub("agent-a", "agent-b"), newExecutorStub(), okCronFactory(time.Second))
+
+	if err := svc.DeleteProfile("agent-a"); err != nil {
+		t.Fatalf("DeleteProfile() error = %v", err)
+	}
+
+	if _, err := repo.Get("using"); !errors.Is(err, task.ErrTaskNotExist) {
+		t.Fatalf("Get(using) error = %v, want ErrTaskNotExist", err)
+	}
+	if _, err := repo.Get("other"); err != nil {
+		t.Fatalf("Get(other) error = %v", err)
 	}
 }
 

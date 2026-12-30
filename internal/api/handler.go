@@ -69,56 +69,55 @@ func NewHTTPHandler(
 
 func (s *HTTPHandler) registerRoutes() {
 	taskHandler := &taskHandler{taskSvc: s.taskSvc}
-	s.HandleFunc("GET /task", taskHandler.List)
-	s.HandleFunc("POST /task/{name}", taskHandler.Create)
-	s.HandleFunc("DELETE /task/{name}", taskHandler.Delete)
-	s.HandleFunc("PATCH /task/{name}", taskHandler.Patch)
+	s.HandleFunc("GET /task", taskHandler.list)
+	s.HandleFunc("POST /task/{name}", taskHandler.add)
+	s.HandleFunc("DELETE /task/{name}", taskHandler.delete)
+	s.HandleFunc("PATCH /task/{name}", taskHandler.patch)
 
 	sessHandler := &sessionHandler{sessSvc: s.sessSvc}
-	s.HandleFunc("GET /session", sessHandler.Sessions)
-	s.HandleFunc("POST /session", sessHandler.Create)
-	s.HandleFunc("GET /session/{session}", sessHandler.Get)
-	s.HandleFunc("DELETE /session/{session}", sessHandler.Delete)
+	s.HandleFunc("GET /session", sessHandler.headers)
+	s.HandleFunc("POST /session", sessHandler.create)
+	s.HandleFunc("GET /session/{session}", sessHandler.session)
+	s.HandleFunc("DELETE /session/{session}", sessHandler.delete)
 
 	mcpHandler := &mcpHandler{mcpSvc: s.mcpSvc}
-	s.HandleFunc("GET /mcp", mcpHandler.List)
-	s.HandleFunc("POST /mcp/{mcp}", mcpHandler.Connect)
-	s.HandleFunc("DELETE /mcp/{mcp}", mcpHandler.Disconnect)
+	s.HandleFunc("GET /mcp", mcpHandler.list)
+	s.HandleFunc("POST /mcp/{mcp}", mcpHandler.setServer)
+	s.HandleFunc("DELETE /mcp/{mcp}", mcpHandler.deleteServer)
 
 	memoryHandler := NewMemoryHandler(s.memoryIndexer, s.memoryRepo)
-	s.HandleFunc("GET /memory/{memory_name}", memoryHandler.Get)
-	s.HandleFunc("GET /memory", memoryHandler.List)
+	s.HandleFunc("GET /memory/{memory_name}", memoryHandler.getMemory)
+	s.HandleFunc("GET /memory", memoryHandler.memoryIndex)
 
 	healthHandler := &healthHandler{}
-	s.HandleFuncNoLog("GET /health", healthHandler.Health)
+	s.HandleFuncNoLog("GET /health", healthHandler.health)
 
 	provToolHandler := NewProvidedToolsRouter(s.idGen)
-	s.HandleFunc("POST /toolresult/{id}", provToolHandler.ResolveCall)
+	s.HandleFunc("POST /toolresult/{id}", provToolHandler.resolveCall)
 
 	chatHandler := NewChatHandler(s.chatSvc, provToolHandler, s.logger)
-	s.HandleFunc("POST /chat/{session}", chatHandler.Chat)
-	s.HandleFunc("POST /chat/{session}/interrupt", chatHandler.Interrupt)
+	s.HandleFunc("POST /chat/{session}", chatHandler.chat)
+	s.HandleFunc("POST /chat/{session}/interrupt", chatHandler.interrupt)
 
 	activityHandler := &activityHandler{store: s.activityStore, activitySvc: s.activitySvc}
-	s.HandleFunc("GET /activity", activityHandler.Activity)
-	s.HandleFunc("GET /activity/config", activityHandler.Config)
-	s.HandleFunc("POST /activity/config", activityHandler.SetConfig)
+	s.HandleFunc("GET /activity", activityHandler.getRange)
+	s.HandleFunc("GET /activity/config", activityHandler.config)
+	s.HandleFunc("POST /activity/config", activityHandler.saveConfig)
 
 	profHandler := &profileHandler{svc: s.profileSvc}
-	s.HandleFunc("GET /profile", profHandler.List)
-	s.HandleFunc("GET /profile/{id}", profHandler.Read)
-	s.HandleFunc("POST /profile/{id}", profHandler.Create)
-	s.HandleFunc("PUT /profile/{id}", profHandler.Update)
-	s.HandleFunc("DELETE /profile/{id}", profHandler.Delete)
+	s.HandleFunc("GET /profile", profHandler.allPatches)
+	s.HandleFunc("GET /profile/{id}", profHandler.get)
+	s.HandleFunc("POST /profile/{id}", profHandler.save)
+	s.HandleFunc("DELETE /profile/{id}", profHandler.delete)
 
 	providerHandler := &providerHandler{providerSvc: s.providerSvc}
-	s.HandleFunc("GET /providers", providerHandler.GetAll)
-	s.HandleFunc("GET /providers/{name}", providerHandler.GetProvider)
-	s.HandleFunc("POST /providers", providerHandler.AddProvider)
-	s.HandleFunc("PATCH /providers/{name}", providerHandler.UpdateProvider)
-	s.HandleFunc("DELETE /providers/{name}", providerHandler.DeleteProvider)
-	s.HandleFunc("POST /providers/{name}/models/{model}", providerHandler.SetModel)
-	s.HandleFunc("DELETE /providers/{name}/models/{model}", providerHandler.DeleteModel)
+	s.HandleFunc("GET /providers", providerHandler.getAll)
+	s.HandleFunc("GET /providers/{name}", providerHandler.getProvider)
+	s.HandleFunc("POST /providers", providerHandler.addProvider)
+	s.HandleFunc("PATCH /providers/{name}", providerHandler.updateProvider)
+	s.HandleFunc("DELETE /providers/{name}", providerHandler.deleteProvider)
+	s.HandleFunc("POST /providers/{name}/models/{model}", providerHandler.setModel)
+	s.HandleFunc("DELETE /providers/{name}/models/{model}", providerHandler.deleteModel)
 }
 
 func (s *HTTPHandler) HandleFunc(pattern string, h EndpointHandler) {
@@ -149,7 +148,7 @@ func (s *HTTPHandler) wrapResponse(h EndpointHandler, log bool) http.HandlerFunc
 			logger.ErrorContext(ctx, "internal", "error", cause.Err())
 		}
 
-		// log result. if log enbaled. Errors logs any way but success optinally can be not loged
+		// log result. if log enabled. Errors logged anyway but success optionally can be not logged
 		if log {
 			logger.InfoContext(ctx, "respond", "status", response.StatusCode())
 		}
@@ -174,7 +173,7 @@ func respondPanicSafe(
 	w http.ResponseWriter,
 	r *http.Request,
 	h EndpointHandler,
-) (resp Response) { //nolint: nonamedreturns // is a require for recover
+) (resp Response) { //nolint: nonamedreturns // is a requirement for recover
 	defer func() {
 		if p := recover(); p != nil {
 			resp = NewInternalError(fmt.Errorf("endpoint panic: %v", p))

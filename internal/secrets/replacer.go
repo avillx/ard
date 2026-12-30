@@ -2,6 +2,8 @@ package secrets
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -29,12 +31,9 @@ func (r *Replacer) UpdateSecrets(secrets map[string]string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	keys := make([]string, 0, len(secrets))
-	for k := range secrets {
-		keys = append(keys, k)
-	}
+	keys := slices.Collect(maps.Keys(secrets))
 
-	// sort is necceccary cause sorter secret can hide a part of longer
+	// sort is necessary because a shorter secret can hide part of a longer one
 	sort.Slice(keys, func(a, b int) bool {
 		firstKey := keys[a]
 		secondKey := keys[b]

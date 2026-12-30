@@ -4,7 +4,6 @@ import (
 	"ard/internal/agent"
 	"ard/internal/chat"
 	"ard/internal/profile"
-	"ard/internal/runtime"
 	"ard/internal/session"
 	"context"
 	"errors"
@@ -18,32 +17,32 @@ import (
 
 var errProfileRepoNotConfigured = errors.New("profile repo is not configured")
 
-// mockProfileRepo implements profile.Repo.
-type mockProfileRepo struct {
-	profiles map[profile.ID]profile.Profile
-	loadErr  error
-	saveErr  error
+// mockProfilePatchRepo implements profile.PatchRepo.
+type mockProfilePatchRepo struct {
+	patches map[profile.ID]profile.Patch
+	loadErr error
+	saveErr error
 }
 
-func newMockProfileRepo(profiles ...profile.Profile) *mockProfileRepo {
-	repo := &mockProfileRepo{profiles: map[profile.ID]profile.Profile{}}
-	for _, p := range profiles {
-		repo.profiles[p.ID()] = p
+func newMockProfilePatchRepo(patches ...profile.Patch) *mockProfilePatchRepo {
+	repo := &mockProfilePatchRepo{patches: map[profile.ID]profile.Patch{}}
+	for _, p := range patches {
+		repo.patches[p.ID] = p
 	}
 	return repo
 }
 
-func (m *mockProfileRepo) Load() (map[profile.ID]profile.Profile, error) {
+func (m *mockProfilePatchRepo) Load() (map[profile.ID]profile.Patch, error) {
 	if m == nil {
 		return nil, errProfileRepoNotConfigured
 	}
 	if m.loadErr != nil {
 		return nil, m.loadErr
 	}
-	return m.profiles, nil
+	return m.patches, nil
 }
 
-func (m *mockProfileRepo) Save(map[profile.ID]profile.Profile) error {
+func (m *mockProfilePatchRepo) Save(map[profile.ID]profile.Patch) error {
 	if m == nil {
 		return nil
 	}
@@ -98,8 +97,9 @@ func (m *mockToolRegistry) ToolServers(names ...string) ([]agent.ToolServer, err
 	return m.toolServersFn(names...)
 }
 
-func (m *mockToolRegistry) Connect(string, agent.ToolServer) error { return nil }
-func (m *mockToolRegistry) Disconnect(string)                      {}
+func (m *mockToolRegistry) AllToolServers() map[string]agent.ToolServer { return nil }
+func (m *mockToolRegistry) Connect(string, agent.ToolServer) error      { return nil }
+func (m *mockToolRegistry) Disconnect(string)                           {}
 
 // mockSystemMessageBuilder implements chat.SystemMessageBuilder.
 type mockSystemMessageBuilder struct {
@@ -144,7 +144,6 @@ type chatMockCompletion struct {
 
 type chatMockModel struct {
 	settings   agent.ModelSettings
-	ctxLimit   int64
 	responses  []chatMockCompletion
 	idx        int
 	completeFn func(context.Context, []agent.Tool, []agent.Message) (*agent.Completion, error)
@@ -154,10 +153,6 @@ type chatMockModel struct {
 }
 
 func (m *chatMockModel) Settings() agent.ModelSettings { return m.settings }
-func (m *chatMockModel) ContextLimit() int64           { return m.ctxLimit }
-func (m *chatMockModel) SupportedModalities() []agent.Modality {
-	return []agent.Modality{agent.TextModality}
-}
 
 func (m *chatMockModel) Complete(
 	ctx context.Context,
@@ -187,10 +182,6 @@ type dispatcherModel struct {
 }
 
 func (m *dispatcherModel) Settings() agent.ModelSettings { return agent.ModelSettings{} }
-func (m *dispatcherModel) ContextLimit() int64           { return 100_000 }
-func (m *dispatcherModel) SupportedModalities() []agent.Modality {
-	return []agent.Modality{agent.TextModality}
-}
 
 func (m *dispatcherModel) Complete(
 	ctx context.Context,
@@ -232,13 +223,20 @@ func newTestSession(id session.ID, profileID profile.ID) session.Session {
 	)
 }
 
-func newMockProfile(id profile.ID, toolServers ...string) profile.Profile {
-	return profile.NewProfile(id, "desc", "system", "model-1", toolServers, false)
+func newMockProfilePatch(id profile.ID, toolServers ...string) profile.Patch {
+	return profile.Patch{
+		ID:           id,
+		Description:  new("desc"),
+		SystemPrompt: new("system"),
+		Model:        new("model-1"),
+		ToolServers:  toolServers,
+		HasMemory:    new(false),
+	}
 }
 
 func newTestService(
 	t *testing.T,
-	storage profile.Repo,
+	storage profile.PatchRepo,
 	sessionRepo session.SessionsRepo,
 	modelRepo agent.ModelRegistry,
 	toolRegistry agent.ToolRegistry,
@@ -257,10 +255,36 @@ func newTestService(
 		activity = &mockActivityLogger{}
 	}
 
-	profileSvc := profile.NewService(toolRegistry, modelRepo, storage)
+	profileSvc := newTestProfileService(t, toolRegistry, modelRepo, storage)
 
 	logger := slog.New(slog.DiscardHandler)
 	return chat.NewService(profileSvc, sessionRepo, modelRepo, toolRegistry, builder, activity, nil, logger)
+}
+
+func newTestProfileService(
+	t *testing.T,
+	toolRegistry agent.ToolRegistry,
+	modelRepo agent.ModelRegistry,
+	storage profile.PatchRepo,
+) *profile.Service {
+	t.Helper()
+
+	if toolRegistry == nil {
+		toolRegistry = &mockToolRegistry{}
+	}
+	if modelRepo == nil {
+		modelRepo = &mockModelRegistry{}
+	}
+	if storage == nil {
+		storage = newMockProfilePatchRepo()
+	}
+
+	profileSvc := profile.NewService(toolRegistry, modelRepo, storage, slog.New(slog.DiscardHandler))
+	if err := profileSvc.Reload(context.Background()); err != nil {
+		t.Fatalf("profile service reload error = %v", err)
+	}
+
+	return profileSvc
 }
 
 func newChatRequest() chat.Request {
@@ -271,7 +295,7 @@ func newChatRequest() chat.Request {
 	}
 }
 
-func runChat(t *testing.T, svc *chat.Service, ctx context.Context, req chat.Request) (error, []runtime.Event) {
+func runChat(t *testing.T, svc *chat.Service, ctx context.Context, req chat.Request) (error, []agent.Event) {
 	t.Helper()
 
 	recorder, ok := req.Handler.(*recordEventHandler)
@@ -297,39 +321,39 @@ func runChat(t *testing.T, svc *chat.Service, ctx context.Context, req chat.Requ
 
 // recordEventHandler keeps every event the chat service dispatches.
 type recordEventHandler struct {
-	events []runtime.Event
+	events []agent.Event
 }
 
-func (h *recordEventHandler) record(ev runtime.Event) error {
+func (h *recordEventHandler) record(ev agent.Event) error {
 	h.events = append(h.events, ev)
 	return nil
 }
 
-func (h *recordEventHandler) HandleCompleteEvent(_ context.Context, ev *runtime.CompleteEvent) error {
+func (h *recordEventHandler) HandleCompleteEvent(_ context.Context, ev *agent.CompleteEvent) error {
 	return h.record(ev)
 }
 
-func (h *recordEventHandler) HandleLoopExitEvent(_ context.Context, ev *runtime.LoopExitEvent) error {
+func (h *recordEventHandler) HandleLoopExitEvent(_ context.Context, ev *agent.LoopExitEvent) error {
 	return h.record(ev)
 }
 
-func (h *recordEventHandler) HandleCompactionEvent(_ context.Context, ev *runtime.CompactionEvent) error {
+func (h *recordEventHandler) HandleCompactionEvent(_ context.Context, ev *agent.CompactionEvent) error {
 	return h.record(ev)
 }
 
-func (h *recordEventHandler) HandleCompletionMistakeEvent(_ context.Context, ev *runtime.CompletionMistakeEvent) error {
+func (h *recordEventHandler) HandleCompletionMistakeEvent(_ context.Context, ev *agent.CompletionMistakeEvent) error {
 	return h.record(ev)
 }
 
-func (h *recordEventHandler) HandleToolCallErrEvent(_ context.Context, ev *runtime.ToolCallErrEvent) error {
+func (h *recordEventHandler) HandleToolCallErrEvent(_ context.Context, ev *agent.ToolCallErrEvent) error {
 	return h.record(ev)
 }
 
-func (h *recordEventHandler) HandleToolResultEvent(_ context.Context, ev *runtime.ToolResultEvent) error {
+func (h *recordEventHandler) HandleToolResultEvent(_ context.Context, ev *agent.ToolResultEvent) error {
 	return h.record(ev)
 }
 
-func findEvent[T any](events []runtime.Event) (T, bool) {
+func findEvent[T any](events []agent.Event) (T, bool) {
 	for _, ev := range events {
 		if typed, ok := ev.(T); ok {
 			return typed, true
@@ -339,7 +363,7 @@ func findEvent[T any](events []runtime.Event) (T, bool) {
 	return zero, false
 }
 
-func requireEvent[T any](t *testing.T, ev runtime.Event) T {
+func requireEvent[T any](t *testing.T, ev agent.Event) T {
 	t.Helper()
 
 	var zero T
@@ -360,7 +384,6 @@ func captureContextIDs(t *testing.T, profileID profile.ID, sessionID session.ID)
 
 	model := &chatMockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		completeFn: func(ctx context.Context, tools []agent.Tool, msgs []agent.Message) (*agent.Completion, error) {
 			gotProfileID, okProfile = chat.ProfileIDFromContext(ctx)
 			gotSessionID, okSession = chat.SessionIDFromContext(ctx)
@@ -370,7 +393,7 @@ func captureContextIDs(t *testing.T, profileID profile.ID, sessionID session.ID)
 
 	svc := newTestService(
 		t,
-		newMockProfileRepo(newMockProfile(profileID)),
+		newMockProfilePatchRepo(newMockProfilePatch(profileID)),
 		&mockSessionsRepo{sess: newTestSession(sessionID, profileID)},
 		&mockModelRegistry{model: model},
 		&mockToolRegistry{},
@@ -420,7 +443,6 @@ func TestChat_IgnoresMissingToolServers(t *testing.T) {
 
 	model := &chatMockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []chatMockCompletion{
 			{completion: &agent.Completion{Done: true, Content: "final"}},
 		},
@@ -428,7 +450,7 @@ func TestChat_IgnoresMissingToolServers(t *testing.T) {
 
 	svc := newTestService(
 		t,
-		newMockProfileRepo(newMockProfile("agent-1", "missing")),
+		newMockProfilePatchRepo(newMockProfilePatch("agent-1", "missing")),
 		&mockSessionsRepo{sess: newTestSession("sess-1", "agent-1")},
 		&mockModelRegistry{model: model},
 		registry,
@@ -441,7 +463,7 @@ func TestChat_IgnoresMissingToolServers(t *testing.T) {
 		t.Fatalf("expected no error on missing tool servers, got %v", err)
 	}
 
-	if _, ok := findEvent[*runtime.LoopExitEvent](events); !ok {
+	if _, ok := findEvent[*agent.LoopExitEvent](events); !ok {
 		t.Fatalf("expected loop exit event, got %#v", events)
 	}
 }
@@ -462,7 +484,6 @@ func TestChat_SavesSessionMessages(t *testing.T) {
 
 	model := &chatMockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []chatMockCompletion{
 			{completion: &agent.Completion{
 				Done: false,
@@ -478,7 +499,7 @@ func TestChat_SavesSessionMessages(t *testing.T) {
 
 	svc := newTestService(
 		t,
-		newMockProfileRepo(newMockProfile("agent-1", "echoserver")),
+		newMockProfilePatchRepo(newMockProfilePatch("agent-1", "echoserver")),
 		sessionsRepo,
 		&mockModelRegistry{model: model},
 		registry,
@@ -595,23 +616,27 @@ func TestRequest_ValidationErrors(t *testing.T) {
 }
 
 func TestRequest_ValidationHappyPath(t *testing.T) {
-	sentinel := errors.New("profile storage broken")
+	sentinel := errors.New("model registry broken")
 
-	storage := newMockProfileRepo()
-	storage.loadErr = sentinel
-
-	svc := newTestService(t, storage, nil, nil, nil, nil, nil)
+	svc := newTestService(
+		t,
+		newMockProfilePatchRepo(newMockProfilePatch("agent-1")),
+		nil,
+		&mockModelRegistry{err: sentinel},
+		nil,
+		nil,
+		nil,
+	)
 
 	err := svc.Chat(context.Background(), newChatRequest())
 	if !errors.Is(err, sentinel) {
-		t.Fatalf("expected profile storage error to propagate, got %v", err)
+		t.Fatalf("expected model registry error to propagate, got %v", err)
 	}
 }
 
 func TestChat_LogsUserAndAgentMessages(t *testing.T) {
 	model := &chatMockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []chatMockCompletion{
 			{completion: &agent.Completion{Done: true, Content: "final"}},
 		},
@@ -621,7 +646,7 @@ func TestChat_LogsUserAndAgentMessages(t *testing.T) {
 
 	svc := newTestService(
 		t,
-		newMockProfileRepo(newMockProfile("agent-1")),
+		newMockProfilePatchRepo(newMockProfilePatch("agent-1")),
 		&mockSessionsRepo{sess: newTestSession("sess-1", "agent-1")},
 		&mockModelRegistry{model: model},
 		&mockToolRegistry{},
@@ -669,7 +694,6 @@ func TestChat_LogsUserAndAgentMessages(t *testing.T) {
 func TestChat_HappyPath(t *testing.T) {
 	model := &chatMockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []chatMockCompletion{
 			{completion: &agent.Completion{Done: true, Content: "final"}},
 		},
@@ -679,7 +703,7 @@ func TestChat_HappyPath(t *testing.T) {
 
 	svc := newTestService(
 		t,
-		newMockProfileRepo(newMockProfile("agent-1")),
+		newMockProfilePatchRepo(newMockProfilePatch("agent-1")),
 		sessionsRepo,
 		&mockModelRegistry{model: model},
 		&mockToolRegistry{},
@@ -692,7 +716,7 @@ func TestChat_HappyPath(t *testing.T) {
 		t.Fatalf("unexpected chat error: %v", err)
 	}
 
-	complete, ok := findEvent[*runtime.CompleteEvent](events)
+	complete, ok := findEvent[*agent.CompleteEvent](events)
 	if !ok {
 		t.Fatalf("expected complete event, got %#v", events)
 	}
@@ -700,7 +724,7 @@ func TestChat_HappyPath(t *testing.T) {
 		t.Fatalf("unexpected completion content %q", got)
 	}
 
-	loopExit, ok := findEvent[*runtime.LoopExitEvent](events)
+	loopExit, ok := findEvent[*agent.LoopExitEvent](events)
 	if !ok {
 		t.Fatalf("expected loop exit event, got %#v", events)
 	}
@@ -729,7 +753,6 @@ func TestChat_ForwardsAllEvents(t *testing.T) {
 
 	model := &chatMockModel{
 		settings: agent.ModelSettings{},
-		ctxLimit: 100_000,
 		responses: []chatMockCompletion{
 			{completion: &agent.Completion{
 				Done: false,
@@ -743,7 +766,7 @@ func TestChat_ForwardsAllEvents(t *testing.T) {
 
 	svc := newTestService(
 		t,
-		newMockProfileRepo(newMockProfile("agent-1", "echoserver")),
+		newMockProfilePatchRepo(newMockProfilePatch("agent-1", "echoserver")),
 		&mockSessionsRepo{sess: newTestSession("sess-1", "agent-1")},
 		&mockModelRegistry{model: model},
 		registry,
@@ -760,19 +783,19 @@ func TestChat_ForwardsAllEvents(t *testing.T) {
 		t.Fatalf("expected 4 events, got %d: %#v", len(events), events)
 	}
 
-	first := requireEvent[*runtime.CompleteEvent](t, events[0])
+	first := requireEvent[*agent.CompleteEvent](t, events[0])
 	if got := len(first.Complete().ToolCalls); got != 1 {
 		t.Fatalf("expected first completion to have 1 tool call, got %d", got)
 	}
 
-	requireEvent[*runtime.ToolResultEvent](t, events[1])
+	requireEvent[*agent.ToolResultEvent](t, events[1])
 
-	second := requireEvent[*runtime.CompleteEvent](t, events[2])
+	second := requireEvent[*agent.CompleteEvent](t, events[2])
 	if !second.Complete().Done {
 		t.Fatal("expected second completion to be done")
 	}
 
-	loopExit := requireEvent[*runtime.LoopExitEvent](t, events[3])
+	loopExit := requireEvent[*agent.LoopExitEvent](t, events[3])
 	if loopExit.Err() != nil {
 		t.Fatalf("expected clean loop exit, got %v", loopExit.Err())
 	}
@@ -797,7 +820,7 @@ func TestDispatcher_NewRequestCancelsPrevious(t *testing.T) {
 
 	svc := newTestService(
 		t,
-		newMockProfileRepo(newMockProfile("agent-1")),
+		newMockProfilePatchRepo(newMockProfilePatch("agent-1")),
 		&mockSessionsRepo{sess: newTestSession("sess-1", "agent-1")},
 		&mockModelRegistry{model: model},
 		&mockToolRegistry{},

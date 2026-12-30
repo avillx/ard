@@ -22,36 +22,36 @@ type taskRuntime struct {
 	config  Config
 }
 
-var _ profile.Sync = (*Service)(nil)
-
 type Service struct {
-	mu          sync.Mutex
-	repo        Repo
-	runtimes    map[string]*taskRuntime
-	executor    Executor
-	cronFactory agent.CronFactory
-	profilesSvc *profile.Service
-	logger      *slog.Logger
+	runtimes map[string]*taskRuntime
+
+	repo                Repo
+	executor            Executor
+	cronFactory         agent.CronFactory
+	profileExistChecker profile.ExistChecker
+
+	logger *slog.Logger
+
+	mu sync.Mutex
 }
 
 func NewService(
 	repo Repo,
 	executor Executor,
 	cronFactory agent.CronFactory,
-	profilesSvc *profile.Service,
+	profileExistChecker profile.ExistChecker,
+	profileSourceOfTruth profile.SourceOfTruth,
 	logger *slog.Logger,
 ) *Service {
 	svc := &Service{
-		repo:        repo,
-		runtimes:    map[string]*taskRuntime{},
-		cronFactory: cronFactory,
-		executor:    executor,
-		profilesSvc: profilesSvc,
-		logger:      logger.WithGroup("tasks"),
+		repo:                repo,
+		runtimes:            map[string]*taskRuntime{},
+		cronFactory:         cronFactory,
+		executor:            executor,
+		profileExistChecker: profileExistChecker,
+		logger:              logger.WithGroup("tasks"),
 	}
-
-	profilesSvc.AttachSyncer(svc)
-
+	profileSourceOfTruth.AttachSyncer(svc)
 	return svc
 }
 
@@ -149,7 +149,7 @@ func (s *Service) startTask(cfg Config) error {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 
-		// if task was stoped external (stop invoked not by task itself) then
+		// if task was stopped external (stop invoked not by task itself) then
 		// in runtimes, rt pointer not the same.
 		// external stopper must:
 		// - take lock
@@ -161,11 +161,11 @@ func (s *Service) startTask(cfg Config) error {
 		s.logger.Info("disabling", "task", cfg.Name)
 
 		// no need to delete runtime pointer from s.runtimes.
-		// Because Reload() any way do this.
+		// Because Reload() does this anyway.
 		if err := s.repo.Delete(cfg.Name); err != nil {
 			s.logger.Error("disabling", "task", cfg.Name, "error", err)
-			// to prevent died task leak on failed delete task.
-			// this point delete it form runtimes
+			// to prevent dead task leak on failed delete task.
+			// at this point delete it from runtimes
 			delete(s.runtimes, cfg.Name)
 		}
 	}()
@@ -190,11 +190,11 @@ func (s *Service) List() ([]Config, error) {
 }
 
 func (s *Service) Add(cfg Config) error {
-	if err := validateConfig(cfg, s.cronFactory); err != nil {
+	if err := cfg.validate(s.cronFactory); err != nil {
 		return err
 	}
 
-	if err := s.validateRecipients(cfg.Recipients); err != nil {
+	if err := s.validateProfile(cfg.Profile); err != nil {
 		return err
 	}
 
@@ -209,8 +209,8 @@ func (s *Service) Add(cfg Config) error {
 }
 
 func (s *Service) Patch(name string, patch Patch) error {
-	if patch.Recipients != nil {
-		if err := s.validateRecipients(*patch.Recipients); err != nil {
+	if patch.Profile != nil {
+		if err := s.validateProfile(*patch.Profile); err != nil {
 			return err
 		}
 	}
@@ -230,7 +230,7 @@ func (s *Service) Patch(name string, patch Patch) error {
 		return nil
 	}
 
-	if err := validateConfig(next, s.cronFactory); err != nil {
+	if err := next.validate(s.cronFactory); err != nil {
 		return err
 	}
 
@@ -239,7 +239,7 @@ func (s *Service) Patch(name string, patch Patch) error {
 			return err
 		}
 
-		// delete depricated task from repo
+		// delete deprecated task from repo
 		if err := s.repo.Delete(cfg.Name); err != nil {
 			return err
 		}
@@ -255,45 +255,15 @@ func (s *Service) Delete(name string) error {
 	return s.repo.Delete(name)
 }
 
-func (s *Service) DeleteProfile(id profile.ID) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	tasks, err := s.repo.All()
+func (s *Service) validateProfile(profileID profile.ID) error {
+	exist, err := s.profileExistChecker.IsExist(profileID)
 	if err != nil {
 		return err
 	}
 
-	var errs []error
-	for taskName, task := range tasks {
-		task.Recipients = slices.DeleteFunc(task.Recipients, func(recipientID profile.ID) bool {
-			return recipientID == id
-		})
-		if len(task.Recipients) == 0 {
-			if err := s.repo.Delete(taskName); err != nil {
-				errs = append(errs, err)
-			}
-			continue
-		}
-		if err := s.repo.Save(task); err != nil {
-			errs = append(errs, err)
-		}
+	if !exist {
+		return fmt.Errorf("profile %s: %w", profileID, ErrProfileNotFound)
 	}
-	return errors.Join(errs...)
-}
-
-func (s *Service) validateRecipients(recipients []profile.ID) error {
-	for _, profileID := range recipients {
-		exist, err := s.profilesSvc.IsExist(profileID)
-		if err != nil {
-			return err
-		}
-
-		if !exist {
-			return fmt.Errorf("%s: %w", profileID, ErrRecipientNotExist)
-		}
-	}
-
 	return nil
 }
 
@@ -305,4 +275,28 @@ func (s *Service) validateIdentity(id string) error {
 		return err
 	}
 	return fmt.Errorf("task %s: %w", id, ErrTaskExist)
+}
+
+var _ profile.Syncer = (*Service)(nil)
+
+// DeleteProfile implements profile.Syncer to delete tasks that use an already deleted profile.
+func (s *Service) DeleteProfile(deletedProfileID profile.ID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tasks, err := s.repo.All()
+	if err != nil {
+		return err
+	}
+
+	var errs []error
+	for taskName, task := range tasks {
+		if task.Profile != deletedProfileID {
+			continue
+		}
+		if err := s.repo.Delete(taskName); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }

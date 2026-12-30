@@ -2,18 +2,21 @@ package hooks
 
 import (
 	"ard/internal/agent"
-	"ard/internal/runtime"
 	"context"
 )
 
-type Replcaer interface {
+type Replacer interface {
 	Replace(text string) string
 }
 
-var _ runtime.CompletionHook = (*NeverTypeSecretsHook)(nil)
+var _ agent.CompletionHook = (*NeverTypeSecretsHook)(nil)
 
 type NeverTypeSecretsHook struct {
-	r Replcaer
+	r Replacer
+}
+
+func NewNeverTypeSecretsHook(r Replacer) *NeverTypeSecretsHook {
+	return &NeverTypeSecretsHook{r: r}
 }
 
 func (h *NeverTypeSecretsHook) Apply(
@@ -24,16 +27,20 @@ func (h *NeverTypeSecretsHook) Apply(
 	return c, nil
 }
 
-var _ runtime.ToolCallHook = (*NeverToolCallSecretsHook)(nil)
+var _ agent.ToolCallHook = (*NeverToolCallSecretsHook)(nil)
 
 type NeverToolCallSecretsHook struct {
-	r Replcaer
+	r Replacer
+}
+
+func NewNeverToolCallSecretsHook(r Replacer) *NeverToolCallSecretsHook {
+	return &NeverToolCallSecretsHook{r: r}
 }
 
 func (h *NeverToolCallSecretsHook) Apply(
 	_ context.Context,
-	c *runtime.PreToolCall,
-) (*runtime.PreToolCall, error) {
+	c *agent.PreToolCall,
+) (*agent.PreToolCall, error) {
 	stringArgs := string(c.Arguments)
 	safeString := h.r.Replace(stringArgs)
 	c.Arguments = []byte(safeString)
@@ -41,16 +48,20 @@ func (h *NeverToolCallSecretsHook) Apply(
 	return c, nil
 }
 
-var _ runtime.ToolResultHook = (*NeverReadSecretsHook)(nil)
+var _ agent.ToolResultHook = (*NeverReadSecretsHook)(nil)
 
 type NeverReadSecretsHook struct {
-	r Replcaer
+	r Replacer
+}
+
+func NewNeverReadSecretsHook(r Replacer) *NeverReadSecretsHook {
+	return &NeverReadSecretsHook{r: r}
 }
 
 func (h *NeverReadSecretsHook) Apply(
 	_ context.Context,
-	c *runtime.PostToolCall,
-) (*runtime.PostToolCall, error) {
+	c *agent.PostToolCall,
+) (*agent.PostToolCall, error) {
 	safeCps := []agent.ContentPart{}
 	for _, cp := range c.Result {
 		safe := h.r.Replace(cp.Text)

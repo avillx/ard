@@ -1,7 +1,6 @@
 package files
 
 import (
-	"ard/internal/sentinel"
 	"context"
 	"errors"
 	"io/fs"
@@ -15,20 +14,19 @@ import (
 )
 
 const (
-	TMPEntryTTL          = 10 * time.Minute
-	TMPDir               = "tmp"
-	TMPDirMode  FileMode = 0o777
+	TMPEntryTTL = 10 * time.Minute
+	TMPDir      = "tmp"
 )
 
 type TemporaryFiles struct {
 	timers  map[string]*time.Timer
-	storage FileStorage
+	storage *Storage
 
 	logger *slog.Logger
 	mu     sync.Mutex
 }
 
-func NewTemporaryFiles(storage FileStorage, logger *slog.Logger) *TemporaryFiles {
+func NewTemporaryFiles(storage *Storage, logger *slog.Logger) *TemporaryFiles {
 	return &TemporaryFiles{
 		timers:  map[string]*time.Timer{},
 		storage: storage,
@@ -37,10 +35,10 @@ func NewTemporaryFiles(storage FileStorage, logger *slog.Logger) *TemporaryFiles
 }
 
 func (f *TemporaryFiles) Reload(_ context.Context) error {
-	entry, err := fs.ReadDir(f.storage.FS(), TMPDir)
+	entry, err := fs.ReadDir(f.storage.Root().FS(), TMPDir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return f.storage.MkdirAll(TMPDir, TMPDirMode)
+			return f.storage.Root().MkdirAll(TMPDir, ModeARWX)
 		}
 		return err
 	}
@@ -48,7 +46,7 @@ func (f *TemporaryFiles) Reload(_ context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	f.releaseUnexisted(entry)
+	f.releaseMissing(entry)
 	f.stageNew(entry)
 
 	return nil
@@ -57,7 +55,7 @@ func (f *TemporaryFiles) Reload(_ context.Context) error {
 func (f *TemporaryFiles) Run(ctx context.Context) error {
 	if err := f.Reload(ctx); err != nil {
 		f.logger.ErrorContext(ctx, "temporary files not staged", "error", err)
-		// this case is not return cause service can be reloaded
+		// this case does not return because the service can be reloaded
 	}
 
 	<-ctx.Done()
@@ -87,7 +85,7 @@ func (f *TemporaryFiles) watchFor(p string) {
 
 		logger := f.logger.With("path", p)
 		logger.Info("deletion")
-		if err := f.storage.RemoveAll(p); err != nil {
+		if err := f.storage.Root().RemoveAll(p); err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
 				logger.Error("deletion", "error", err)
 			}
@@ -102,7 +100,7 @@ func (f *TemporaryFiles) watchFor(p string) {
 	f.logger.Info("element deletion planned", "element", p, "TTL (minutes)", (TMPEntryTTL / time.Minute))
 }
 
-func (f *TemporaryFiles) releaseUnexisted(existed []os.DirEntry) {
+func (f *TemporaryFiles) releaseMissing(existed []os.DirEntry) {
 	existMap := make(map[string]struct{}, len(existed))
 	for _, e := range existed {
 		existMap[resolveTmpEntryPath(e.Name())] = struct{}{}
@@ -116,12 +114,12 @@ func (f *TemporaryFiles) releaseUnexisted(existed []os.DirEntry) {
 	}
 }
 
-func resolveTmpEntryPath(e string) string {
-	return filepath.Join(TMPDir, e)
+func (f *TemporaryFiles) ReloadMe() OnNotifyAction {
+	return func(ctx context.Context, _ fsnotify.Event) error {
+		return f.Reload(ctx)
+	}
 }
 
-func NewTMPDetector(tmpFiles *TemporaryFiles) sentinel.Action {
-	return func(ctx context.Context, _ fsnotify.Event) error {
-		return tmpFiles.Reload(ctx)
-	}
+func resolveTmpEntryPath(e string) string {
+	return filepath.Join(TMPDir, e)
 }

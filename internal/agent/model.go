@@ -5,7 +5,58 @@ import (
 	"time"
 )
 
+const (
+	ContextLimitKey          = "context_limit"
+	MaxTurnsKey              = "max_turns"
+	DefaultModelContextLimit = 100_000
+	DefaultModelTurnsLimit   = 100
+)
+
 type ModelSettings map[string]any
+
+func (s ModelSettings) MaxTurns() int {
+	if len(s) == 0 {
+		return DefaultModelTurnsLimit
+	}
+
+	v, ok := s[MaxTurnsKey]
+	if !ok {
+		return DefaultModelTurnsLimit
+	}
+
+	maxTurns, ok := v.(int)
+	if !ok {
+		return DefaultModelTurnsLimit
+	}
+
+	if maxTurns <= 0 {
+		return DefaultModelTurnsLimit
+	}
+
+	return maxTurns
+}
+
+func (s ModelSettings) ContextLimit() int64 {
+	if len(s) == 0 {
+		return DefaultModelContextLimit
+	}
+
+	contextLimitRaw, ok := s[ContextLimitKey]
+	if !ok {
+		return DefaultModelContextLimit
+	}
+
+	contextLimitInt64, ok := contextLimitRaw.(int64)
+	if !ok {
+		return DefaultModelContextLimit
+	}
+
+	if contextLimitInt64 <= 0 {
+		return DefaultModelContextLimit
+	}
+
+	return contextLimitInt64
+}
 
 type Modality string
 
@@ -24,8 +75,6 @@ type RetryableModelError interface {
 type Model interface {
 	Settings() ModelSettings
 	Complete(context.Context, []Tool, []Message) (*Completion, error)
-	ContextLimit() int64
-	SupportedModalities() []Modality
 }
 
 type ModelRegistry interface {

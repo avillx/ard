@@ -49,7 +49,7 @@ type Config struct {
 
 func (c Config) Validate(_ context.Context) error {
 	if c.Interval <= 0 {
-		return fmt.Errorf("interval must be greather than zero")
+		return fmt.Errorf("interval must be greater than zero")
 	}
 	return nil
 }

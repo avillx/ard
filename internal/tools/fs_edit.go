@@ -5,11 +5,19 @@ import (
 	"ard/internal/files"
 	"context"
 	"fmt"
+	"io/fs"
+	"log/slog"
 	"strings"
 )
 
+var _ rawTool[EditToolArgs] = (*EditTool)(nil)
+
 type EditTool struct {
-	storage files.FileStorage
+	storage *files.Storage
+}
+
+func NewEditTool(storage *files.Storage, logger *slog.Logger) *typedTool[EditToolArgs] {
+	return NewTypedTool(&EditTool{storage: storage}, logger)
 }
 
 func (t *EditTool) Name() agent.ToolName { return "edit" }
@@ -17,55 +25,44 @@ func (t *EditTool) Description() string {
 	return "Replace a unique string in a file; 'old' string must match exactly once"
 }
 
-func (t *EditTool) Schema() map[string]any {
-	return map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"path": map[string]any{
-				"type":        "string",
-				"description": "File path e.g 'shared/project-x/README.md'",
-			},
-			"old": map[string]any{
-				"type":        "string",
-				"description": "Unique string to replace",
-			},
-			"new": map[string]any{
-				"type":        "string",
-				"description": "Replacement string; empty string to delete",
-			},
-		},
-		"required": []string{"path", "old", "new"},
-	}
+type Edits struct {
+	Old string `json:"old" jsonschema:"Unique string to replace"`
+	New string `json:"new" jsonschema:"Replacement string; empty string to delete"`
 }
 
-func (t *EditTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := UnwrapArgs[struct {
-		Path string `json:"path"`
-		Old  string `json:"old"`
-		New  string `json:"new"`
-	}](rawArgs)
+type EditToolArgs struct {
+	Path  string  `json:"path"  jsonschema:"File path e.g 'shared/project-x/README.md'"`
+	Edits []Edits `json:"edits" jsonschema:"List of edits applied for file"`
+}
+
+func (t *EditTool) CallWith(_ context.Context, args EditToolArgs) ([]agent.ContentPart, error) {
+	data, err := t.storage.Root().ReadFile(args.Path)
 	if err != nil {
-		return nil, err
+		return nil, mapFSErrs(err)
 	}
 
-	data, err := t.storage.ReadFile(args.Path)
-	if err != nil {
-		return nil, mapErrs(err)
+	if len(args.Edits) == 0 {
+		return nil, agent.NewAgentMistakeErrorf("for edit at least one edit required. got: 0")
 	}
 
 	content := string(data)
-	count := strings.Count(content, args.Old)
+	pairs := []string{}
+	for _, e := range args.Edits {
+		count := strings.Count(content, e.Old)
 
-	switch {
-	case count == 0:
-		return nil, agent.NewAgentMistakeErrorf("%s: 'old' not found", args.Path)
-	case count > 1:
-		return nil, agent.NewAgentMistakeErrorf("%s: 'old' found %d times, must be unique", args.Path, count)
+		switch {
+		case count == 0:
+			return nil, agent.NewAgentMistakeErrorf("%s: 'old' not found", args.Path)
+		case count > 1:
+			return nil, agent.NewAgentMistakeErrorf("%s: 'old' found %d times, must be unique", args.Path, count)
+		}
+
+		pairs = append(pairs, e.Old, e.New)
 	}
 
-	updated := strings.Replace(content, args.Old, args.New, 1)
-	if err := t.storage.WriteFile(args.Path, []byte(updated), files.ModeFilePerm); err != nil {
-		return nil, mapErrs(err)
+	replaced := strings.NewReplacer(pairs...).Replace(content)
+	if err := t.storage.Root().WriteFile(args.Path, []byte(replaced), fs.ModePerm); err != nil {
+		return nil, mapFSErrs(err)
 	}
 
 	return Result(fmt.Sprintf("edited %s", args.Path)), nil

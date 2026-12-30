@@ -2,29 +2,24 @@ package openai
 
 import (
 	"ard/internal/agent"
-	"ard/internal/runtime"
 	"errors"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/shared"
 )
 
-type SecretsRepo interface {
-	Get(string) (string, bool)
-}
-
-func messagesToOpenAI(internalFromatMessages []agent.Message) []openai.ChatCompletionMessageParamUnion {
-	messages := make([]openai.ChatCompletionMessageParamUnion, 0, len(internalFromatMessages))
-	for _, msg := range internalFromatMessages {
+func messagesToOpenAI(internalFormatMessages []agent.Message) []openai.ChatCompletionMessageParamUnion {
+	messages := make([]openai.ChatCompletionMessageParamUnion, 0, len(internalFormatMessages))
+	for _, msg := range internalFormatMessages {
 		messages = append(messages, messageToOpenAI(msg)...)
 	}
 	return messages
 }
 
-func messageToOpenAI(internalFromatMessage agent.Message) []openai.ChatCompletionMessageParamUnion {
+func messageToOpenAI(internalFormatMessage agent.Message) []openai.ChatCompletionMessageParamUnion {
 	var result openai.ChatCompletionMessageParamUnion
 
-	switch msg := internalFromatMessage.(type) {
+	switch msg := internalFormatMessage.(type) {
 	case *agent.AgentMessage:
 		result = agentMessageToOpenAI(msg)
 	case *agent.SystemMessage:
@@ -178,41 +173,11 @@ func toolToOpenAI(t agent.Tool) openai.ChatCompletionToolUnionParam {
 	}
 }
 
-// func openAIResponseFormat[T any](strict bool) openai.ChatCompletionNewParamsResponseFormatUnion {
-// 	return openai.ChatCompletionNewParamsResponseFormatUnion{
-// 		OfJSONSchema: &shared.ResponseFormatJSONSchemaParam{
-// 			JSONSchema: shared.ResponseFormatJSONSchemaJSONSchemaParam{
-// 				Name:   "Response",
-// 				Strict: openai.Bool(strict),
-// 				Schema: generateScheme[T](),
-// 			},
-// 		},
-// 	}
-// }
-
-// func generateScheme[T any]() *jsonschema.Schema {
-// 	reflector := jsonschema.Reflector{
-// 		AllowAdditionalProperties:  false,
-// 		RequiredFromJSONSchemaTags: true,
-// 	}
-// 	var v T
-// 	typeName := reflect.TypeOf(v).Name()
-//
-// 	scheme := reflector.Reflect(v).Definitions[typeName]
-// 	return scheme
-// }
-
 func ToolChoice(tc string) openai.ChatCompletionToolChoiceOptionUnionParam {
 	return openai.ChatCompletionToolChoiceOptionUnionParam{
 		OfAuto: openai.String(tc),
 	}
 }
-
-// func builtMessages(conversation []agent.Message, prompt string) []openai.ChatCompletionMessageParamUnion {
-// 	return append(
-// 		[]openai.ChatCompletionMessageParamUnion{openai.SystemMessage(prompt)},
-// 		messagesToOpenAI(conversation)...)
-// }
 
 func CompletionToContent(completion *openai.ChatCompletion) (string, error) {
 	if len(completion.Choices) == 0 {
@@ -243,7 +208,7 @@ func CompletionToReasonResult(completion *openai.ChatCompletion) (*agent.Complet
 	}
 
 	if IsContextLimit(finishReason) {
-		return result, runtime.ErrContextOverflow
+		return result, agent.ErrContextOverflow
 	}
 
 	return result, nil

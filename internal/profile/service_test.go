@@ -2,348 +2,392 @@ package profile_test
 
 import (
 	"ard/internal/agent"
-	"ard/internal/model"
 	"ard/internal/profile"
-	"ard/internal/prompt"
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 )
 
-type mockModel struct{}
+var (
+	errModelNotRegistered         = errors.New("model is not registered")
+	errRepoLoad                   = errors.New("repo load failed")
+	errRepoSave                   = errors.New("repo save failed")
+	errToolServerAlreadyConnected = errors.New("tool server already connected")
+)
 
-func (mockModel) Settings() agent.ModelSettings { return nil }
-func (mockModel) Complete(context.Context, []agent.Tool, []agent.Message) (*agent.Completion, error) {
+type stubModel struct{}
+
+func (stubModel) Settings() agent.ModelSettings { return nil }
+func (stubModel) Complete(context.Context, []agent.Tool, []agent.Message) (*agent.Completion, error) {
 	return &agent.Completion{Done: true}, nil
 }
-func (mockModel) ContextLimit() int64                   { return 0 }
-func (mockModel) SupportedModalities() []agent.Modality { return nil }
 
-type mockModelRegistry struct {
-	models map[string]agent.Model
+type stubModelRegistry struct {
+	models map[string]struct{}
 }
 
-func newMockModelRegistry(names ...string) *mockModelRegistry {
-	registry := &mockModelRegistry{models: map[string]agent.Model{}}
+func newStubModelRegistry(names ...string) *stubModelRegistry {
+	registry := &stubModelRegistry{models: map[string]struct{}{}}
 	for _, name := range names {
-		registry.models[name] = mockModel{}
+		registry.models[name] = struct{}{}
 	}
 	return registry
 }
 
-func (r *mockModelRegistry) Get(name string) (agent.Model, error) {
-	registeredModel, ok := r.models[name]
-	if !ok {
-		return nil, model.ErrModelNotExist
+func (r *stubModelRegistry) Get(name string) (agent.Model, error) {
+	if _, ok := r.models[name]; !ok {
+		return nil, fmt.Errorf("%s: %w", name, errModelNotRegistered)
 	}
-	return registeredModel, nil
+	return stubModel{}, nil
 }
 
-type mockToolServer struct{}
+type stubToolServer struct{}
 
-func (mockToolServer) Tools() []agent.Tool { return nil }
+func (stubToolServer) Tools() []agent.Tool { return nil }
 
-type mockToolRegistry struct {
-	servers map[string]agent.ToolServer
+type stubToolRegistry struct {
+	servers map[string]struct{}
 }
 
-func newMockToolRegistry(names ...string) *mockToolRegistry {
-	registry := &mockToolRegistry{servers: map[string]agent.ToolServer{}}
+func newStubToolRegistry(names ...string) *stubToolRegistry {
+	registry := &stubToolRegistry{servers: map[string]struct{}{}}
 	for _, name := range names {
-		registry.servers[name] = mockToolServer{}
+		registry.servers[name] = struct{}{}
 	}
 	return registry
 }
 
-func (r *mockToolRegistry) ToolServers(names ...string) ([]agent.ToolServer, error) {
+func (m *stubToolRegistry) AllToolServers() map[string]agent.ToolServer { return nil }
+
+func (r *stubToolRegistry) ToolServers(names ...string) ([]agent.ToolServer, error) {
 	servers := make([]agent.ToolServer, 0, len(names))
+	var errs []error
 	for _, name := range names {
-		server, ok := r.servers[name]
-		if !ok {
-			return nil, agent.ErrToolServerIsNotExist
+		if _, ok := r.servers[name]; !ok {
+			errs = append(errs, fmt.Errorf("tool server %s: %w", name, agent.ErrToolServerIsNotExist))
+			continue
 		}
-		servers = append(servers, server)
+		servers = append(servers, stubToolServer{})
 	}
-	return servers, nil
+	return servers, errors.Join(errs...)
 }
 
-func (r *mockToolRegistry) Connect(name string, server agent.ToolServer) error {
+func (r *stubToolRegistry) Connect(name string, _ agent.ToolServer) error {
 	if _, ok := r.servers[name]; ok {
-		return errors.New("tool server already connected")
+		return fmt.Errorf("tool server %s: %w", name, errToolServerAlreadyConnected)
 	}
-	r.servers[name] = server
+	r.servers[name] = struct{}{}
 	return nil
 }
 
-func (r *mockToolRegistry) Disconnect(name string) {
+func (r *stubToolRegistry) Disconnect(name string) {
 	delete(r.servers, name)
 }
 
-type mockRepo struct {
-	mu       sync.Mutex
-	profiles map[profile.ID]profile.Profile
-	saves    []map[profile.ID]profile.Profile
+type mockPatchRepo struct {
+	mu      sync.Mutex
+	patches map[profile.ID]profile.Patch
+	saves   []map[profile.ID]profile.Patch
+	loads   int
 
 	loadErr error
 	saveErr error
 }
 
-func newMockRepo() *mockRepo {
-	return &mockRepo{profiles: map[profile.ID]profile.Profile{}}
+func newMockPatchRepo(patches ...profile.Patch) *mockPatchRepo {
+	repo := &mockPatchRepo{patches: map[profile.ID]profile.Patch{}}
+	for _, patch := range patches {
+		repo.patches[patch.ID] = patch
+	}
+	return repo
 }
 
-func (r *mockRepo) seed(p profile.Profile) {
+func (r *mockPatchRepo) seed(patch profile.Patch) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.profiles[p.ID()] = p
+	r.patches[patch.ID] = patch
 }
 
-func (r *mockRepo) Load() (map[profile.ID]profile.Profile, error) {
+func (r *mockPatchRepo) Load() (map[profile.ID]profile.Patch, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
+	r.loads++
 	if r.loadErr != nil {
 		return nil, r.loadErr
 	}
 
-	profiles := make(map[profile.ID]profile.Profile, len(r.profiles))
-	for id, p := range r.profiles {
-		profiles[id] = p
-	}
-	return profiles, nil
+	return maps.Clone(r.patches), nil
 }
 
-func (r *mockRepo) Save(profiles map[profile.ID]profile.Profile) error {
+func (r *mockPatchRepo) Save(patches map[profile.ID]profile.Patch) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.saves = append(r.saves, profiles)
+	r.saves = append(r.saves, maps.Clone(patches))
 	if r.saveErr != nil {
 		return r.saveErr
 	}
 
-	r.profiles = profiles
+	r.patches = maps.Clone(patches)
 	return nil
 }
 
-func (r *mockRepo) savedCount() int {
+func (r *mockPatchRepo) patch(id profile.ID) (profile.Patch, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	patch, ok := r.patches[id]
+	return patch, ok
+}
+
+func (r *mockPatchRepo) saveCount() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	return len(r.saves)
 }
 
-func (r *mockRepo) storedIDs() []profile.ID {
+func (r *mockPatchRepo) loadCount() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	ids := make([]profile.ID, 0, len(r.profiles))
-	for id := range r.profiles {
-		ids = append(ids, id)
-	}
-	return ids
+	return r.loads
 }
 
-type mockSync struct {
-	mu    sync.Mutex
-	err   error
-	calls []profile.ID
+type mockSyncer struct {
+	err error
+
+	mu     sync.Mutex
+	called []profile.ID
 }
 
-func (s *mockSync) DeleteProfile(id profile.ID) error {
+func (s *mockSyncer) DeleteProfile(id profile.ID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.calls = append(s.calls, id)
+	s.called = append(s.called, id)
 	return s.err
 }
 
-func (s *mockSync) calledWith() []profile.ID {
+func (s *mockSyncer) calledWith() []profile.ID {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return append([]profile.ID(nil), s.calls...)
+	return slices.Clone(s.called)
 }
 
 func newTestService(
 	t *testing.T,
-	storage *mockRepo,
-	models *mockModelRegistry,
-	tools *mockToolRegistry,
+	repo profile.PatchRepo,
+	models *stubModelRegistry,
+	tools *stubToolRegistry,
 ) *profile.Service {
 	t.Helper()
 
-	return profile.NewService(tools, models, storage)
+	if models == nil {
+		models = newStubModelRegistry()
+	}
+	if tools == nil {
+		tools = newStubToolRegistry()
+	}
+
+	return profile.NewService(tools, models, repo, slog.New(slog.DiscardHandler))
 }
 
-func newTestStorage(t *testing.T, profiles ...profile.Profile) *mockRepo {
+func reload(t *testing.T, svc *profile.Service) {
 	t.Helper()
 
-	storage := newMockRepo()
-	for _, p := range profiles {
-		storage.seed(p)
+	if err := svc.Reload(context.Background()); err != nil {
+		t.Fatalf("Reload() error = %v", err)
 	}
-	return storage
 }
 
-func newProfile(id profile.ID) profile.Profile {
-	return profile.NewProfile(id, "description", "system prompt", "model-a", []string{"filesystem"}, true)
+func mergedPrompt(parts ...string) string {
+	return strings.TrimSpace(strings.Join(parts, "\n\n"))
+}
+
+func defaultBasePrompt() string {
+	return profile.NewDefaultBaseProfile().SystemPrompt()
 }
 
 func assertProfile(t *testing.T, got, want profile.Profile) {
 	t.Helper()
 
 	if got.ID() != want.ID() {
-		t.Fatalf("expected id %q, got %q", want.ID(), got.ID())
+		t.Fatalf("ID() = %q, want %q", got.ID(), want.ID())
 	}
 	if got.Description() != want.Description() {
-		t.Fatalf("expected description %q, got %q", want.Description(), got.Description())
+		t.Fatalf("Description() = %q, want %q", got.Description(), want.Description())
 	}
 	if got.SystemPrompt() != want.SystemPrompt() {
-		t.Fatalf("expected system prompt %q, got %q", want.SystemPrompt(), got.SystemPrompt())
+		t.Fatalf("SystemPrompt() = %q, want %q", got.SystemPrompt(), want.SystemPrompt())
 	}
 	if got.Model() != want.Model() {
-		t.Fatalf("expected model %q, got %q", want.Model(), got.Model())
+		t.Fatalf("Model() = %q, want %q", got.Model(), want.Model())
 	}
 	if !slices.Equal(got.ToolServers(), want.ToolServers()) {
-		t.Fatalf("expected tool servers %v, got %v", want.ToolServers(), got.ToolServers())
+		t.Fatalf("ToolServers() = %v, want %v", got.ToolServers(), want.ToolServers())
 	}
 	if got.HasMemory() != want.HasMemory() {
-		t.Fatalf("expected memory %v, got %v", want.HasMemory(), got.HasMemory())
+		t.Fatalf("HasMemory() = %v, want %v", got.HasMemory(), want.HasMemory())
 	}
 }
 
-func TestNewService_DoesNotPersistDefaultProfile(t *testing.T) {
-	storage := newMockRepo()
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
+func TestSave_RejectsDefaultProfile(t *testing.T) {
+	repo := newMockPatchRepo()
+	svc := newTestService(t, repo, newStubModelRegistry("model-a"), newStubToolRegistry("shell"))
 
-	if got := storage.savedCount(); got != 0 {
-		t.Fatalf("expected no profile saves, got %d", got)
+	err := svc.Save(profile.Patch{
+		ID:          profile.DefaultProfileID,
+		Description: new("default override"),
+		Model:       new("model-a"),
+		ToolServers: []string{"shell"},
+	})
+	if !errors.Is(err, profile.ErrDefaultReserved) {
+		t.Fatalf("Save() error = %v, want %v", err, profile.ErrDefaultReserved)
 	}
 
-	profiles, err := svc.All()
+	if got := repo.saveCount(); got != 0 {
+		t.Fatalf("expected no repo saves, got %d", got)
+	}
+	patches, err := svc.AllPatches()
 	if err != nil {
-		t.Fatalf("All() error = %v", err)
+		t.Fatalf("AllPatches() error = %v", err)
 	}
-	if len(profiles) != 0 {
-		t.Fatalf("expected no stored profiles, got %v", profiles)
-	}
-}
-
-func TestNewService_DoesNotTouchStorage(t *testing.T) {
-	storage := newMockRepo()
-	storage.loadErr = errors.New("load failed")
-	storage.saveErr = errors.New("save failed")
-
-	svc := profile.NewService(
-		newMockToolRegistry("filesystem"),
-		newMockModelRegistry("model-a"),
-		storage,
-	)
-	if svc == nil {
-		t.Fatal("expected service, got nil")
+	if len(patches) != 0 {
+		t.Fatalf("expected no patches, got %v", patches)
 	}
 }
 
-func TestAll_ReturnsStoredProfiles(t *testing.T) {
-	storage := newTestStorage(t, newProfile("writer"))
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
+func TestDelete_RejectsDefaultProfile(t *testing.T) {
+	repo := newMockPatchRepo()
+	svc := newTestService(t, repo, nil, nil)
+	syncer := &mockSyncer{}
+	svc.AttachSyncer(syncer)
 
-	profiles, err := svc.All()
+	err := svc.Delete(profile.DefaultProfileID)
+	if !errors.Is(err, profile.ErrDeleteDefault) {
+		t.Fatalf("Delete() error = %v, want %v", err, profile.ErrDeleteDefault)
+	}
+
+	if got := repo.saveCount(); got != 0 {
+		t.Fatalf("expected no repo saves, got %d", got)
+	}
+	if got := syncer.calledWith(); len(got) != 0 {
+		t.Fatalf("expected no sync calls, got %v", got)
+	}
+}
+
+func TestReload_RejectsDefaultProfilePatch(t *testing.T) {
+	repo := newMockPatchRepo(profile.Patch{
+		ID:          profile.DefaultProfileID,
+		Description: new("default"),
+	})
+	svc := newTestService(t, repo, nil, nil)
+
+	err := svc.Reload(context.Background())
+	if !errors.Is(err, profile.ErrDefaultReserved) {
+		t.Fatalf("Reload() error = %v, want %v", err, profile.ErrDefaultReserved)
+	}
+}
+
+func TestReload_RejectsEmptyProfilePatchID(t *testing.T) {
+	repo := newMockPatchRepo(profile.Patch{
+		ID:          "",
+		Description: new("empty id"),
+	})
+	svc := newTestService(t, repo, nil, nil)
+
+	err := svc.Reload(context.Background())
+	if !errors.Is(err, profile.ErrProfileIDRequired) {
+		t.Fatalf("Reload() error = %v, want %v", err, profile.ErrProfileIDRequired)
+	}
+}
+
+func TestReload_RepoErrorKeepsExistingPatches(t *testing.T) {
+	writer := profile.Patch{ID: "writer", Description: new("writer")}
+	repo := newMockPatchRepo(writer)
+	svc := newTestService(t, repo, nil, nil)
+	reload(t, svc)
+
+	repo.loadErr = errRepoLoad
+
+	err := svc.Reload(context.Background())
+	if !errors.Is(err, errRepoLoad) {
+		t.Fatalf("Reload() error = %v, want %v", err, errRepoLoad)
+	}
+
+	patches, err := svc.AllPatches()
 	if err != nil {
-		t.Fatalf("All() error = %v", err)
+		t.Fatalf("AllPatches() error = %v", err)
 	}
-	if len(profiles) != 1 || profiles[0].ID() != profile.ID("writer") {
-		t.Fatalf("expected only stored writer profile, got %v", profiles)
+	if _, ok := patches["writer"]; !ok {
+		t.Fatalf("expected writer patch to be kept, got %v", patches)
 	}
-}
-
-func TestAll_PropagatesStorageError(t *testing.T) {
-	wantErr := errors.New("load failed")
-	storage := newMockRepo()
-	storage.loadErr = wantErr
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
-
-	if _, err := svc.All(); !errors.Is(err, wantErr) {
-		t.Fatalf("All() error = %v, want %v", err, wantErr)
-	}
-}
-
-func TestGet_ReturnsDefaultProfile(t *testing.T) {
-	storage := newTestStorage(t)
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
-
-	want := profile.NewProfile(
-		profile.DefaultProfileID,
-		profile.DefaultProfileDescription,
-		prompt.DefaultAgentProfile(),
-		profile.AnyModel,
-		[]string{profile.FileSystem},
-		profile.DefaultMemoryState,
-	)
-
-	for _, id := range []profile.ID{"", profile.DefaultProfileID} {
-		got, err := svc.Get(id)
-		if err != nil {
-			t.Fatalf("Get(%q) error = %v", id, err)
-		}
-		assertProfile(t, got, want)
-	}
-}
-
-func TestGet_PatchesStoredProfileOverDefault(t *testing.T) {
-	storage := newTestStorage(t, profile.NewProfile(
-		"writer",
-		"writer description",
-		"writer prompt",
-		"model-b",
-		[]string{"filesystem", "shell"},
-		true,
-	))
-	svc := newTestService(
-		t,
-		storage,
-		newMockModelRegistry("model-a", "model-b"),
-		newMockToolRegistry("filesystem", "shell"),
-	)
 
 	got, err := svc.Get("writer")
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)
 	}
-
-	assertProfile(t, got, profile.NewProfile(
-		"writer",
-		"writer description",
-		"writer prompt",
-		"model-b",
-		[]string{"filesystem", "shell"},
-		true,
-	))
+	if got.Description() != "writer" {
+		t.Fatalf("Description() = %q, want %q", got.Description(), "writer")
+	}
 }
 
-func TestGet_UserDefaultPatchesSystemDefault(t *testing.T) {
-	want := profile.NewProfile(
-		profile.DefaultProfileID,
-		"user default description",
-		"user default prompt",
-		"model-b",
-		[]string{"filesystem", "shell"},
-		true,
-	)
+func TestService_ReadOperationsDoNotLoadRepo(t *testing.T) {
+	repo := newMockPatchRepo(profile.Patch{ID: "writer", Description: new("writer")})
+	svc := newTestService(t, repo, nil, nil)
+	reload(t, svc)
 
-	storage := newTestStorage(t, want)
-	svc := newTestService(
-		t,
-		storage,
-		newMockModelRegistry("model-a", "model-b"),
-		newMockToolRegistry("filesystem", "shell"),
-	)
+	loads := repo.loadCount()
+	repo.loadErr = errRepoLoad
 
-	for _, id := range []profile.ID{"", profile.DefaultProfileID} {
+	if _, err := svc.Get("writer"); err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if _, err := svc.Get("missing"); !errors.Is(err, profile.ErrProfileIsNotExist) {
+		t.Fatalf("Get(missing) error = %v, want %v", err, profile.ErrProfileIsNotExist)
+	}
+	if _, err := svc.GetPatch("writer"); err != nil {
+		t.Fatalf("GetPatch() error = %v", err)
+	}
+	if _, err := svc.GetPatch("missing"); !errors.Is(err, profile.ErrProfileIsNotExist) {
+		t.Fatalf("GetPatch(missing) error = %v, want %v", err, profile.ErrProfileIsNotExist)
+	}
+	if _, err := svc.All(); err != nil {
+		t.Fatalf("All() error = %v", err)
+	}
+	if _, err := svc.AllPatches(); err != nil {
+		t.Fatalf("AllPatches() error = %v", err)
+	}
+	if exists, err := svc.IsExist("writer"); err != nil || !exists {
+		t.Fatalf("IsExist(writer) = %v, %v, want true, nil", exists, err)
+	}
+	if exists, err := svc.IsExist("missing"); err != nil || exists {
+		t.Fatalf("IsExist(missing) = %v, %v, want false, nil", exists, err)
+	}
+	if got := repo.loadCount(); got != loads {
+		t.Fatalf("expected no repo loads after Reload, got %d extra", got-loads)
+	}
+}
+
+func TestGet_WithoutBasePatchUsesDefaultBaseProfile(t *testing.T) {
+	repo := newMockPatchRepo()
+	svc := newTestService(t, repo, nil, nil)
+	reload(t, svc)
+
+	want := profile.NewDefaultBaseProfile()
+
+	for _, id := range []profile.ID{profile.BaseProfileID, profile.DefaultProfileID} {
 		got, err := svc.Get(id)
 		if err != nil {
 			t.Fatalf("Get(%q) error = %v", id, err)
@@ -352,340 +396,526 @@ func TestGet_UserDefaultPatchesSystemDefault(t *testing.T) {
 	}
 }
 
-func TestGet_UserDefaultKeepsSystemDefaultsForOmittedFields(t *testing.T) {
-	storage := newTestStorage(t,
-		profile.NewProfile(profile.DefaultProfileID, "user default description", "", "", nil, false))
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
+func TestGet_DefaultProfileIncludesUserBaseOverride(t *testing.T) {
+	const basePrompt = "user base prompt"
+
+	repo := newMockPatchRepo(profile.Patch{
+		ID:           profile.BaseProfileID,
+		Description:  new("user base description"),
+		SystemPrompt: new(basePrompt),
+		Model:        new("model-a"),
+		ToolServers:  []string{"shell"},
+		HasMemory:    new(true),
+	})
+	svc := newTestService(t, repo, newStubModelRegistry("model-a"), newStubToolRegistry("shell"))
+	reload(t, svc)
+
+	want := profile.NewProfile(
+		profile.BaseProfileID,
+		"user base description",
+		mergedPrompt(defaultBasePrompt(), basePrompt),
+		"model-a",
+		[]string{"shell"},
+		true,
+	)
 
 	got, err := svc.Get(profile.DefaultProfileID)
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)
 	}
-
-	assertProfile(t, got, profile.NewProfile(
-		profile.DefaultProfileID,
-		"user default description",
-		prompt.DefaultAgentProfile(),
-		profile.AnyModel,
-		[]string{profile.FileSystem},
-		profile.DefaultMemoryState,
-	))
+	assertProfile(t, got, want)
 }
 
-func TestGet_SelectedProfilePatchesUserDefault(t *testing.T) {
-	storage := newTestStorage(t,
-		profile.NewProfile(
-			profile.DefaultProfileID,
-			"user default description",
-			"user default prompt",
-			"model-b",
-			[]string{"filesystem", "shell"},
-			false,
-		),
-		profile.NewProfile("writer", "writer description", "", "", nil, false),
-	)
+func TestBasePatch_CRUD(t *testing.T) {
+	repo := newMockPatchRepo()
 	svc := newTestService(
 		t,
-		storage,
-		newMockModelRegistry("model-a", "model-b"),
-		newMockToolRegistry("filesystem", "shell"),
+		repo,
+		newStubModelRegistry("model-a", "model-b"),
+		newStubToolRegistry("shell", "filesystem"),
 	)
+	reload(t, svc)
+
+	created := profile.Patch{
+		ID:           profile.BaseProfileID,
+		Description:  new("base description"),
+		SystemPrompt: new("base prompt"),
+		Model:        new("model-a"),
+		ToolServers:  []string{"shell"},
+		HasMemory:    new(true),
+	}
+	if err := svc.Save(created); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	stored, ok := repo.patch(profile.BaseProfileID)
+	if !ok {
+		t.Fatal("expected base patch to be persisted")
+	}
+	if !reflect.DeepEqual(stored, created) {
+		t.Fatalf("stored patch = %+v, want %+v", stored, created)
+	}
+
+	gotPatch, err := svc.GetPatch(profile.BaseProfileID)
+	if err != nil {
+		t.Fatalf("GetPatch() error = %v", err)
+	}
+	if !reflect.DeepEqual(gotPatch, created) {
+		t.Fatalf("GetPatch() = %+v, want %+v", gotPatch, created)
+	}
+
+	gotProfile, err := svc.Get(profile.DefaultProfileID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	assertProfile(t, gotProfile, profile.NewProfile(
+		profile.BaseProfileID,
+		"base description",
+		mergedPrompt(defaultBasePrompt(), "base prompt"),
+		"model-a",
+		[]string{"shell"},
+		true,
+	))
+
+	updated := profile.Patch{
+		ID:           profile.BaseProfileID,
+		Description:  new("updated base description"),
+		SystemPrompt: new("updated base prompt"),
+		Model:        new("model-b"),
+		ToolServers:  []string{"filesystem"},
+		HasMemory:    new(false),
+	}
+	if err := svc.Save(updated); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	gotProfile, err = svc.Get(profile.DefaultProfileID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	assertProfile(t, gotProfile, profile.NewProfile(
+		profile.BaseProfileID,
+		"updated base description",
+		mergedPrompt(defaultBasePrompt(), "updated base prompt"),
+		"model-b",
+		[]string{"filesystem"},
+		false,
+	))
+
+	if err := svc.Delete(profile.BaseProfileID); err != nil {
+		t.Fatalf("Delete() error = %v", err)
+	}
+	if _, ok := repo.patch(profile.BaseProfileID); ok {
+		t.Fatal("expected base patch to be deleted from repo")
+	}
+
+	gotProfile, err = svc.Get(profile.DefaultProfileID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	assertProfile(t, gotProfile, profile.NewDefaultBaseProfile())
+
+	err = svc.Delete(profile.BaseProfileID)
+	if !errors.Is(err, profile.ErrBaseProfilePersistent) {
+		t.Fatalf("Delete() error = %v, want %v", err, profile.ErrBaseProfilePersistent)
+	}
+}
+
+func TestDelete_BaseWithoutUserPatchReturnsPersistent(t *testing.T) {
+	repo := newMockPatchRepo()
+	svc := newTestService(t, repo, nil, nil)
+	reload(t, svc)
+
+	err := svc.Delete(profile.BaseProfileID)
+	if !errors.Is(err, profile.ErrBaseProfilePersistent) {
+		t.Fatalf("Delete() error = %v, want %v", err, profile.ErrBaseProfilePersistent)
+	}
+	if got := repo.saveCount(); got != 0 {
+		t.Fatalf("expected no repo saves, got %d", got)
+	}
+}
+
+func TestGet_SelectedProfileWithoutBasePatch(t *testing.T) {
+	repo := newMockPatchRepo(profile.Patch{
+		ID:           "writer",
+		Description:  new("writer description"),
+		SystemPrompt: new("writer prompt"),
+		Model:        new("model-b"),
+		ToolServers:  []string{"filesystem"},
+		HasMemory:    new(true),
+	})
+	svc := newTestService(
+		t,
+		repo,
+		newStubModelRegistry("model-b"),
+		newStubToolRegistry("filesystem"),
+	)
+	reload(t, svc)
 
 	got, err := svc.Get("writer")
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)
 	}
-
 	assertProfile(t, got, profile.NewProfile(
 		"writer",
 		"writer description",
-		"user default prompt",
+		mergedPrompt(defaultBasePrompt(), "writer prompt"),
 		"model-b",
-		[]string{"filesystem", "shell"},
+		[]string{"filesystem"},
+		true,
+	))
+}
+
+func TestGet_SelectedProfileIncludesBaseAndSelectedPatches(t *testing.T) {
+	repo := newMockPatchRepo(
+		profile.Patch{
+			ID:           profile.BaseProfileID,
+			Description:  new("base description"),
+			SystemPrompt: new("base prompt"),
+			Model:        new("model-a"),
+			ToolServers:  []string{"shell"},
+			HasMemory:    new(true),
+		},
+		profile.Patch{
+			ID:           "writer",
+			Description:  new("writer description"),
+			SystemPrompt: new("writer prompt"),
+			Model:        new("model-b"),
+			ToolServers:  []string{"filesystem"},
+			HasMemory:    new(false),
+		},
+	)
+	svc := newTestService(
+		t,
+		repo,
+		newStubModelRegistry("model-a", "model-b"),
+		newStubToolRegistry("shell", "filesystem"),
+	)
+	reload(t, svc)
+
+	got, err := svc.Get("writer")
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	assertProfile(t, got, profile.NewProfile(
+		"writer",
+		"writer description",
+		mergedPrompt(defaultBasePrompt(), "base prompt", "writer prompt"),
+		"model-b",
+		[]string{"shell", "filesystem"},
 		false,
 	))
 }
 
-func TestGet_KeepsDefaultsForOmittedFields(t *testing.T) {
-	storage := newTestStorage(t, profile.NewProfile("writer", "writer description", "", "", nil, false))
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
-
-	got, err := svc.Get("writer")
-	if err != nil {
-		t.Fatalf("Get() error = %v", err)
-	}
-
-	assertProfile(t, got, profile.NewProfile(
-		"writer",
-		"writer description",
-		prompt.DefaultAgentProfile(),
-		profile.AnyModel,
-		[]string{profile.FileSystem},
-		profile.DefaultMemoryState,
-	))
-}
-
-func TestGet_ReturnsErrorForUnknownProfile(t *testing.T) {
-	storage := newTestStorage(t)
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
+func TestGet_NotExistPatchReturnsErr(t *testing.T) {
+	svc := newTestService(t, newMockPatchRepo(), nil, nil)
+	reload(t, svc)
 
 	if _, err := svc.Get("missing"); !errors.Is(err, profile.ErrProfileIsNotExist) {
 		t.Fatalf("Get() error = %v, want %v", err, profile.ErrProfileIsNotExist)
 	}
 }
 
-func TestGet_PropagatesSelectedProfileError(t *testing.T) {
-	wantErr := errors.New("load failed")
-	storage := newMockRepo()
-	storage.loadErr = wantErr
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
+func TestGetPatch_NotExistPatchReturnsErr(t *testing.T) {
+	svc := newTestService(t, newMockPatchRepo(), nil, nil)
+	reload(t, svc)
 
-	if _, err := svc.Get("writer"); !errors.Is(err, wantErr) {
-		t.Fatalf("Get() error = %v, want %v", err, wantErr)
+	if _, err := svc.GetPatch("missing"); !errors.Is(err, profile.ErrProfileIsNotExist) {
+		t.Fatalf("GetPatch() error = %v, want %v", err, profile.ErrProfileIsNotExist)
 	}
 }
 
-func TestGet_MergesGlobalPromptIntoDefaultProfile(t *testing.T) {
-	storage := newTestStorage(t, profile.NewProfile(profile.GlobalProfileID, "", "global prompt", "", nil, false))
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
-
-	got, err := svc.Get(profile.DefaultProfileID)
-	if err != nil {
-		t.Fatalf("Get() error = %v", err)
-	}
-
-	assertProfile(t, got, profile.NewProfile(
-		profile.DefaultProfileID,
-		profile.DefaultProfileDescription,
-		"global prompt\n\n"+prompt.DefaultAgentProfile(),
-		profile.AnyModel,
-		[]string{profile.FileSystem},
-		profile.DefaultMemoryState,
-	))
-}
-
-func TestGet_MergesGlobalPromptIntoSelectedProfile(t *testing.T) {
-	storage := newTestStorage(t,
-		newProfile("writer"),
-		profile.NewProfile(profile.GlobalProfileID, "", "global prompt", "", nil, false),
+func TestAll_ReturnsBaseAndSelectableProfiles(t *testing.T) {
+	repo := newMockPatchRepo(
+		profile.Patch{
+			ID:          profile.BaseProfileID,
+			Description: new("base description"),
+			Model:       new("model-a"),
+			ToolServers: []string{"shell"},
+		},
+		profile.Patch{
+			ID:          "writer",
+			Description: new("writer description"),
+			Model:       new("model-b"),
+			ToolServers: []string{"filesystem"},
+		},
 	)
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
-
-	got, err := svc.Get("writer")
-	if err != nil {
-		t.Fatalf("Get() error = %v", err)
-	}
-
-	assertProfile(t, got, profile.NewProfile(
-		"writer",
-		"description",
-		"global prompt\n\nsystem prompt",
-		"model-a",
-		[]string{"filesystem"},
-		true,
-	))
-}
-
-func TestGet_PropagatesGlobalProfileError(t *testing.T) {
-	wantErr := errors.New("load failed")
-	storage := newMockRepo()
-	storage.loadErr = wantErr
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
-
-	if _, err := svc.Get(profile.DefaultProfileID); !errors.Is(err, wantErr) {
-		t.Fatalf("Get() error = %v, want %v", err, wantErr)
-	}
-}
-
-func TestSave_PersistsValidProfile(t *testing.T) {
-	storage := newTestStorage(t)
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
-
-	p := newProfile("writer")
-	if err := svc.Save(p); err != nil {
-		t.Fatalf("Save() error = %v", err)
-	}
-
-	got, err := svc.Get("writer")
-	if err != nil {
-		t.Fatalf("Get() error = %v", err)
-	}
-	if got.ID() != p.ID() {
-		t.Fatalf("expected profile %s, got %s", p.ID(), got.ID())
-	}
-}
-
-func TestSave_RejectsUnknownModel(t *testing.T) {
-	storage := newTestStorage(t)
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
-
-	p := profile.NewProfile("writer", "description", "system prompt", "ghost-model", []string{"filesystem"}, false)
-	if err := svc.Save(p); !errors.Is(err, model.ErrModelNotExist) {
-		t.Fatalf("Save() error = %v, want %v", err, model.ErrModelNotExist)
-	}
-	if got := storage.savedCount(); got != 0 {
-		t.Fatalf("expected no save, got %d", got)
-	}
-}
-
-func TestSave_RejectsUnknownToolServer(t *testing.T) {
-	storage := newTestStorage(t)
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
-
-	p := profile.NewProfile("writer", "description", "system prompt", "model-a", []string{"filesystem", "ghost"}, false)
-	if err := svc.Save(p); !errors.Is(err, agent.ErrToolServerIsNotExist) {
-		t.Fatalf("Save() error = %v, want %v", err, agent.ErrToolServerIsNotExist)
-	}
-	if got := storage.savedCount(); got != 0 {
-		t.Fatalf("expected no save, got %d", got)
-	}
-}
-
-func TestSave_SameIDOverwritesExistingProfile(t *testing.T) {
-	storage := newTestStorage(t, newProfile("writer"))
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
-
-	updated := profile.NewProfile(
-		"writer",
-		"updated description",
-		"new prompt",
-		"model-a",
-		[]string{"filesystem"},
-		false,
+	svc := newTestService(
+		t,
+		repo,
+		newStubModelRegistry("model-a", "model-b"),
+		newStubToolRegistry("shell", "filesystem"),
 	)
-	if err := svc.Save(updated); err != nil {
-		t.Fatalf("Save() error = %v", err)
-	}
-
-	got, err := svc.Get("writer")
-	if err != nil {
-		t.Fatalf("Get() error = %v", err)
-	}
-	if got.Description() != "updated description" {
-		t.Fatalf("expected updated profile, got %q", got.Description())
-	}
+	reload(t, svc)
 
 	profiles, err := svc.All()
 	if err != nil {
 		t.Fatalf("All() error = %v", err)
 	}
-	if len(profiles) != 1 {
-		t.Fatalf("expected a single profile per id, got %d", len(profiles))
+	if len(profiles) != 2 {
+		t.Fatalf("expected 2 profiles, got %d", len(profiles))
+	}
+
+	byID := map[profile.ID]profile.Profile{}
+	for _, p := range profiles {
+		if _, ok := byID[p.ID()]; ok {
+			t.Fatalf("duplicate profile %q in All()", p.ID())
+		}
+		byID[p.ID()] = p
+	}
+
+	base, ok := byID[profile.BaseProfileID]
+	if !ok {
+		t.Fatalf("expected base profile in All(), got %v", byID)
+	}
+	assertProfile(t, base, profile.NewProfile(
+		profile.BaseProfileID,
+		"base description",
+		defaultBasePrompt(),
+		"model-a",
+		[]string{"shell"},
+		false,
+	))
+
+	writer, ok := byID["writer"]
+	if !ok {
+		t.Fatalf("expected writer profile in All(), got %v", byID)
+	}
+	assertProfile(t, writer, profile.NewProfile(
+		"writer",
+		"writer description",
+		defaultBasePrompt(),
+		"model-b",
+		[]string{"shell", "filesystem"},
+		false,
+	))
+}
+
+func TestSave_RejectsEmptyID(t *testing.T) {
+	repo := newMockPatchRepo()
+	svc := newTestService(t, repo, nil, nil)
+
+	err := svc.Save(profile.Patch{Description: new("no id")})
+	if !errors.Is(err, profile.ErrProfileIDRequired) {
+		t.Fatalf("Save() error = %v, want %v", err, profile.ErrProfileIDRequired)
+	}
+	if got := repo.saveCount(); got != 0 {
+		t.Fatalf("expected no repo saves, got %d", got)
 	}
 }
 
-func TestSave_PropagatesStorageError(t *testing.T) {
-	wantErr := errors.New("save failed")
-	storage := newMockRepo()
-	storage.saveErr = wantErr
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
+func TestSave_RejectsUnknownModel(t *testing.T) {
+	repo := newMockPatchRepo()
+	svc := newTestService(t, repo, newStubModelRegistry(), nil)
 
-	if err := svc.Save(newProfile("writer")); !errors.Is(err, wantErr) {
-		t.Fatalf("Save() error = %v, want %v", err, wantErr)
+	err := svc.Save(profile.Patch{
+		ID:    "writer",
+		Model: new("ghost-model"),
+	})
+	if !errors.Is(err, errModelNotRegistered) {
+		t.Fatalf("Save() error = %v, want %v", err, errModelNotRegistered)
+	}
+	if got := repo.saveCount(); got != 0 {
+		t.Fatalf("expected no repo saves, got %d", got)
+	}
+	if _, err := svc.Get("writer"); !errors.Is(err, profile.ErrProfileIsNotExist) {
+		t.Fatalf("Get() error = %v, want %v", err, profile.ErrProfileIsNotExist)
 	}
 }
 
-func TestDelete_DeletesFromStorageAndSyncs(t *testing.T) {
-	storage := newTestStorage(t, newProfile("writer"))
-	sync1 := &mockSync{}
-	sync2 := &mockSync{}
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
-	svc.AttachSyncer(sync1)
-	svc.AttachSyncer(sync2)
+func TestSave_RejectsUnknownToolServer(t *testing.T) {
+	repo := newMockPatchRepo()
+	svc := newTestService(t, repo, nil, newStubToolRegistry())
+
+	err := svc.Save(profile.Patch{
+		ID:          "writer",
+		ToolServers: []string{"ghost"},
+	})
+	if !errors.Is(err, agent.ErrToolServerIsNotExist) {
+		t.Fatalf("Save() error = %v, want %v", err, agent.ErrToolServerIsNotExist)
+	}
+	if got := repo.saveCount(); got != 0 {
+		t.Fatalf("expected no repo saves, got %d", got)
+	}
+	if _, err := svc.Get("writer"); !errors.Is(err, profile.ErrProfileIsNotExist) {
+		t.Fatalf("Get() error = %v, want %v", err, profile.ErrProfileIsNotExist)
+	}
+}
+
+func TestSave_AllowsAnyModel(t *testing.T) {
+	repo := newMockPatchRepo()
+	svc := newTestService(t, repo, newStubModelRegistry(), nil)
+
+	err := svc.Save(profile.Patch{
+		ID:    "writer",
+		Model: new(profile.AnyModel),
+	})
+	if err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+	if got := repo.saveCount(); got != 1 {
+		t.Fatalf("expected one repo save, got %d", got)
+	}
+}
+
+func TestSave_RepoErrorRestoresPatches(t *testing.T) {
+	repo := newMockPatchRepo(profile.Patch{
+		ID:          "writer",
+		Description: new("original"),
+	})
+	svc := newTestService(t, repo, newStubModelRegistry("model-a"), newStubToolRegistry("shell"))
+	reload(t, svc)
+
+	repo.saveErr = errRepoSave
+
+	err := svc.Save(profile.Patch{
+		ID:          "writer",
+		Description: new("changed"),
+		Model:       new("model-a"),
+		ToolServers: []string{"shell"},
+	})
+	if !errors.Is(err, errRepoSave) {
+		t.Fatalf("Save() error = %v, want %v", err, errRepoSave)
+	}
+
+	got, err := svc.Get("writer")
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if got.Description() != "original" {
+		t.Fatalf("Description() = %q, want %q", got.Description(), "original")
+	}
+
+	err = svc.Save(profile.Patch{
+		ID:          "new",
+		Description: new("new"),
+		Model:       new("model-a"),
+		ToolServers: []string{"shell"},
+	})
+	if !errors.Is(err, errRepoSave) {
+		t.Fatalf("Save(new) error = %v, want %v", err, errRepoSave)
+	}
+	if _, err := svc.Get("new"); !errors.Is(err, profile.ErrProfileIsNotExist) {
+		t.Fatalf("Get(new) error = %v, want %v", err, profile.ErrProfileIsNotExist)
+	}
+
+	patches, err := svc.AllPatches()
+	if err != nil {
+		t.Fatalf("AllPatches() error = %v", err)
+	}
+	if len(patches) != 1 {
+		t.Fatalf("expected one patch after failed saves, got %d", len(patches))
+	}
+	if _, ok := patches["writer"]; !ok {
+		t.Fatalf("expected writer patch after failed saves, got %v", patches)
+	}
+}
+
+func TestDelete_RepoErrorRestoresPatches(t *testing.T) {
+	repo := newMockPatchRepo(profile.Patch{
+		ID:          "writer",
+		Description: new("original"),
+	})
+	svc := newTestService(t, repo, nil, nil)
+	reload(t, svc)
+	syncer := &mockSyncer{}
+	svc.AttachSyncer(syncer)
+
+	repo.saveErr = errRepoSave
+
+	err := svc.Delete("writer")
+	if !errors.Is(err, errRepoSave) {
+		t.Fatalf("Delete() error = %v, want %v", err, errRepoSave)
+	}
+
+	got, err := svc.Get("writer")
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if got.Description() != "original" {
+		t.Fatalf("Description() = %q, want %q", got.Description(), "original")
+	}
+	if got := syncer.calledWith(); len(got) != 0 {
+		t.Fatalf("expected no sync calls, got %v", got)
+	}
+
+	patches, err := svc.AllPatches()
+	if err != nil {
+		t.Fatalf("AllPatches() error = %v", err)
+	}
+	if len(patches) != 1 {
+		t.Fatalf("expected one patch after failed delete, got %d", len(patches))
+	}
+	if _, ok := patches["writer"]; !ok {
+		t.Fatalf("expected writer patch after failed delete, got %v", patches)
+	}
+}
+
+func TestDelete_NotifiesAllSyncers(t *testing.T) {
+	repo := newMockPatchRepo(profile.Patch{
+		ID:          "writer",
+		Description: new("writer"),
+	})
+	svc := newTestService(t, repo, nil, nil)
+	reload(t, svc)
+
+	sessionsSync := &mockSyncer{}
+	tasksSync := &mockSyncer{}
+	svc.AttachSyncer(sessionsSync)
+	svc.AttachSyncer(tasksSync)
 
 	if err := svc.Delete("writer"); err != nil {
 		t.Fatalf("Delete() error = %v", err)
 	}
 
-	if got := storage.storedIDs(); len(got) != 0 {
-		t.Fatalf("expected writer to be removed from storage, got %v", got)
+	want := []profile.ID{"writer"}
+	if got := sessionsSync.calledWith(); !slices.Equal(got, want) {
+		t.Fatalf("sessions syncer called with %v, want %v", got, want)
 	}
-	if got := sync1.calledWith(); !slices.Equal(got, []profile.ID{"writer"}) {
-		t.Fatalf("expected sync1 delete of writer, got %v", got)
+	if got := tasksSync.calledWith(); !slices.Equal(got, want) {
+		t.Fatalf("tasks syncer called with %v, want %v", got, want)
 	}
-	if got := sync2.calledWith(); !slices.Equal(got, []profile.ID{"writer"}) {
-		t.Fatalf("expected sync2 delete of writer, got %v", got)
+	if _, ok := repo.patch("writer"); ok {
+		t.Fatal("expected writer patch to be deleted from repo")
 	}
-}
-
-func TestDelete_UnknownProfileKeepsStorageIntact(t *testing.T) {
-	storage := newTestStorage(t, newProfile("writer"))
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
-
-	if err := svc.Delete("missing"); err != nil {
-		t.Fatalf("Delete() error = %v", err)
-	}
-
-	if got := storage.storedIDs(); !slices.Equal(got, []profile.ID{"writer"}) {
-		t.Fatalf("expected storage to keep writer, got %v", got)
+	if _, err := svc.Get("writer"); !errors.Is(err, profile.ErrProfileIsNotExist) {
+		t.Fatalf("Get() error = %v, want %v", err, profile.ErrProfileIsNotExist)
 	}
 }
 
-func TestDelete_StorageErrorSkipsSyncs(t *testing.T) {
-	wantErr := errors.New("save failed")
-	storage := newTestStorage(t, newProfile("writer"))
-	storage.saveErr = wantErr
-	sync := &mockSync{}
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
-	svc.AttachSyncer(sync)
+func TestDelete_SyncErrorKeepsDeletionAndReturnsErrSync(t *testing.T) {
+	repo := newMockPatchRepo(profile.Patch{
+		ID:          "writer",
+		Description: new("writer"),
+	})
+	svc := newTestService(t, repo, nil, nil)
+	reload(t, svc)
 
-	err := svc.Delete("writer")
-	if !errors.Is(err, wantErr) {
-		t.Fatalf("Delete() error = %v, want %v", err, wantErr)
-	}
-	if got := sync.calledWith(); len(got) != 0 {
-		t.Fatalf("expected no sync calls, got %v", got)
-	}
-}
-
-func TestDelete_ContinuesSyncsAfterError(t *testing.T) {
 	syncErr := errors.New("sync failed")
-	storage := newTestStorage(t, newProfile("writer"))
-	sync1 := &mockSync{err: syncErr}
-	sync2 := &mockSync{}
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
-	svc.AttachSyncer(sync1)
-	svc.AttachSyncer(sync2)
+	failingSync := &mockSyncer{err: syncErr}
+	nextSync := &mockSyncer{}
+	svc.AttachSyncer(failingSync)
+	svc.AttachSyncer(nextSync)
 
 	err := svc.Delete("writer")
 	if !errors.Is(err, syncErr) {
-		t.Fatalf("Delete() error = %v, want sync error", err)
+		t.Fatalf("Delete() error = %v, want %v", err, syncErr)
 	}
-	if got := sync1.calledWith(); len(got) != 1 {
-		t.Fatalf("expected sync1 to be called once, got %v", got)
+	if !errors.Is(err, profile.ErrSyncProfileDeletion) {
+		t.Fatalf("Delete() error = %v, want %v", err, profile.ErrSyncProfileDeletion)
 	}
-	if got := sync2.calledWith(); !slices.Equal(got, []profile.ID{"writer"}) {
-		t.Fatalf("expected sync2 to be called despite sync1 error, got %v", got)
+	if !strings.Contains(err.Error(), "mockSyncer") {
+		t.Fatalf("Delete() error = %q, want syncer type in error", err.Error())
 	}
-}
 
-func TestDelete_JoinsSyncErrors(t *testing.T) {
-	err1 := errors.New("sync 1 failed")
-	err2 := errors.New("sync 2 failed")
-	storage := newTestStorage(t, newProfile("writer"))
-	svc := newTestService(
-		t,
-		storage,
-		newMockModelRegistry("model-a"),
-		newMockToolRegistry("filesystem"),
-	)
-	svc.AttachSyncer(&mockSync{err: err1})
-	svc.AttachSyncer(&mockSync{err: err2})
-
-	err := svc.Delete("writer")
-	if !errors.Is(err, err1) || !errors.Is(err, err2) {
-		t.Fatalf("Delete() error = %v, want both sync errors joined", err)
+	if _, ok := repo.patch("writer"); ok {
+		t.Fatal("expected writer patch to stay deleted from repo")
 	}
-}
-
-func TestDelete_WithoutSyncs(t *testing.T) {
-	storage := newTestStorage(t, newProfile("writer"))
-	svc := newTestService(t, storage, newMockModelRegistry("model-a"), newMockToolRegistry("filesystem"))
-
-	if err := svc.Delete("writer"); err != nil {
-		t.Fatalf("Delete() error = %v", err)
+	if _, err := svc.Get("writer"); !errors.Is(err, profile.ErrProfileIsNotExist) {
+		t.Fatalf("Get() error = %v, want %v", err, profile.ErrProfileIsNotExist)
 	}
-	if got := storage.storedIDs(); len(got) != 0 {
-		t.Fatalf("expected writer to be removed from storage, got %v", got)
+	want := []profile.ID{"writer"}
+	if got := nextSync.calledWith(); !slices.Equal(got, want) {
+		t.Fatalf("next syncer called with %v, want %v", got, want)
 	}
 }

@@ -4,11 +4,11 @@ import (
 	"ard/internal/agent"
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
-	"path"
 	"sync"
 )
+
+type APIType string
 
 type ProviderService struct {
 	modelSvc *Service
@@ -34,7 +34,7 @@ func NewProviderService(
 }
 
 func (s *ProviderService) Run(ctx context.Context) error {
-	if err := s.Reload(); err != nil {
+	if err := s.Reload(ctx); err != nil {
 		s.logger.ErrorContext(ctx, "not loaded", "error", err)
 		// this case is not return cause service can be reloaded
 	}
@@ -42,7 +42,7 @@ func (s *ProviderService) Run(ctx context.Context) error {
 	return nil
 }
 
-func (s *ProviderService) Reload() error {
+func (s *ProviderService) Reload(ctx context.Context) error {
 	providers, err := s.repo.All()
 	if err != nil {
 		return err
@@ -50,7 +50,7 @@ func (s *ProviderService) Reload() error {
 
 	for _, p := range providers {
 		for _, e := range s.loadModels(p) {
-			s.logger.Error("failed to load model",
+			s.logger.ErrorContext(ctx, "failed to load model",
 				"provider", e.Provider,
 				"model", e.ModelName,
 				"error", e.Unwrap(),
@@ -58,7 +58,7 @@ func (s *ProviderService) Reload() error {
 		}
 	}
 
-	s.logger.Info("reloaded")
+	s.logger.InfoContext(ctx, "reloaded")
 
 	return nil
 }
@@ -81,6 +81,11 @@ func (s *ProviderService) AddProvider(cfg ProviderConfig) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	// validate APIType
+	if _, ok := s.modelSvc.factories[cfg.APIType]; !ok {
+		return ErrUnsupportedAPI
+	}
+
 	_, err := s.repo.Get(cfg.Name)
 	if err == nil {
 		return ErrProviderExist
@@ -95,6 +100,13 @@ func (s *ProviderService) AddProvider(cfg ProviderConfig) error {
 func (s *ProviderService) UpdateProvider(id ProviderID, patch ProviderConfigPatch) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	// validate APIType
+	if patch.APIType != nil {
+		if _, ok := s.modelSvc.factories[*patch.APIType]; !ok {
+			return ErrUnsupportedAPI
+		}
+	}
 
 	cfg, err := s.repo.Get(id)
 	if err != nil {
@@ -194,34 +206,17 @@ func (s *ProviderService) SetModel(providerID ProviderID, modelName string, mode
 	return s.repo.Save(providerConf)
 }
 
-type LoadError struct {
-	Provider  string
-	ModelName string
-	err       error
-}
-
-func (e *LoadError) Unwrap() error {
-	return e.err
-}
-
-func (e *LoadError) Error() string {
-	return fmt.Sprintf(
-		"model '%s' of '%s' provider is not loaded",
-		e.ModelName,
-		e.Provider,
-	)
-}
-
 func (s *ProviderService) loadModels(cfg ProviderConfig) []*LoadError {
 	loadErrs := []*LoadError{}
 	for modelName, modelCfg := range cfg.Models {
-		if err := s.modelSvc.add(
+		err := s.modelSvc.add(
 			cfg.APIType,
 			cfg.BaseURL,
 			cfg.KeyReference,
 			resolveID(cfg.Name, modelName),
 			newModelSettings(modelName, modelCfg),
-		); err != nil {
+		)
+		if err != nil {
 			loadErrs = append(loadErrs, &LoadError{
 				Provider:  string(cfg.Name),
 				ModelName: modelName,
@@ -230,10 +225,6 @@ func (s *ProviderService) loadModels(cfg ProviderConfig) []*LoadError {
 		}
 	}
 	return loadErrs
-}
-
-func resolveID(providerName ProviderID, modelName string) ID {
-	return ID(path.Join(string(providerName), modelName))
 }
 
 func newModelSettings(modelName string, cfg Config) agent.ModelSettings {

@@ -1,0 +1,108 @@
+package files
+
+import (
+	"ard/internal/chat"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"maps"
+)
+
+const (
+	SkillsDir = "skills"
+
+	// SkillsSystemDir is a directory to store system skills
+	// delivered with agent.
+	SkillsSystemDir = "ard-sys"
+	SkillFile       = "SKILL.md"
+)
+
+var _ chat.SkillsRepo = (*SkillFiles)(nil)
+
+type SkillFiles struct {
+	storage *Storage
+	logger  *slog.Logger
+}
+
+func NewSkillFiles(
+	storage *Storage,
+	logger *slog.Logger,
+) *SkillFiles {
+	return &SkillFiles{
+		storage: storage,
+		logger:  logger.WithGroup("skill_files"),
+	}
+}
+
+func (f *SkillFiles) Skills() (map[string]string, error) {
+	skillsIndex := map[string]string{}
+
+	skills, err := f.loadSkills(SkillsDir)
+	if err != nil {
+		return nil, err
+	}
+
+	if skills != nil {
+		maps.Copy(skillsIndex, skills)
+	}
+
+	return skillsIndex, nil
+}
+
+func (f *SkillFiles) loadSkills(p string) (map[string]string, error) {
+	type skillFrontmatterDTO struct {
+		Description string `yaml:"description,omitempty" toml:"description,omitempty"`
+	}
+
+	skillIndex := map[string]string{}
+
+	// missing folder means no skills
+	if _, err := fs.Stat(f.storage.Root().FS(), p); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return skillIndex, nil
+		}
+		return nil, err
+	}
+
+	walkDirFunc := func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			f.logger.Error("walking dir", "path", p, "error", err)
+			return nil
+		}
+
+		// skip dirs
+		if d.IsDir() {
+			return nil
+		}
+
+		// skip non skill files
+		if d.Name() != SkillFile {
+			return nil
+		}
+
+		// read file
+		data, err := f.storage.Root().ReadFile(p)
+		if err != nil {
+			return err
+		}
+
+		// extract frontmatter
+		dto, err := resolveFrontmatter[skillFrontmatterDTO](data)
+		if err != nil {
+			f.logger.Error("frontmatter parsing", "path", p, "error", err)
+			skillIndex[p] = "SKILL.md found. Frontmatter is broken"
+			return nil
+		}
+
+		// add to index
+		skillIndex[p] = dto.Description
+
+		return nil
+	}
+
+	if err := fs.WalkDir(f.storage.Root().FS(), p, walkDirFunc); err != nil {
+		return nil, err
+	}
+
+	return skillIndex, nil
+}

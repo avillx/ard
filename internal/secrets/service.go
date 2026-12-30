@@ -37,7 +37,7 @@ func New(repo Repo, subs []Subscriber, logger *slog.Logger) *Service {
 func (s *Service) Run(ctx context.Context) error {
 	if err := s.Reload(ctx); err != nil {
 		s.logger.ErrorContext(ctx, "not loaded", "error", err)
-		// this case is not return cause service can be reloaded
+		// this case does not return because the service can be reloaded
 	}
 	<-ctx.Done()
 	return nil

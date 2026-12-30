@@ -17,24 +17,22 @@ const (
 	statusTimeoutOccurred    = 524
 )
 
+var retryableReasons = map[int]string{ //nolint: gochecknoglobals // is message map, not actual global state
+	http.StatusRequestTimeout:      "request timeout",
+	http.StatusTooEarly:            "too early",
+	http.StatusInternalServerError: "internal server error",
+	http.StatusBadGateway:          "bad gateway",
+	http.StatusServiceUnavailable:  "service unavailable",
+	http.StatusGatewayTimeout:      "gateway timeout",
+	http.StatusInsufficientStorage: "insufficient storage",
+	http.StatusTooManyRequests:     "too many requests",
+	statusConnectionTimedOut:       "connection timed out",
+	statusTimeoutOccurred:          "a timeout occurred",
+}
+
 var (
 	_ agent.RetryableModelError = (*RetryableError)(nil)
 	_ error                     = (*RetryableError)(nil)
-
-	retryableReasons = map[int]string{ //nolint: gochecknoglobals // is message map, not actual global state
-		http.StatusRequestTimeout:      "request timeout",
-		http.StatusTooEarly:            "too early",
-		http.StatusInternalServerError: "internal server error",
-		http.StatusBadGateway:          "bad gateway",
-		http.StatusServiceUnavailable:  "service unavailable",
-		http.StatusGatewayTimeout:      "gateway timeout",
-		http.StatusInsufficientStorage: "insufficient storage",
-		http.StatusTooManyRequests:     "too many requests",
-		statusConnectionTimedOut:       "connection timed out",
-		statusTimeoutOccurred:          "a timeout occurred",
-	}
-
-	ErrIsNotRetryable = errors.New("status code is not retryable")
 )
 
 type RetryableError struct {
@@ -54,10 +52,10 @@ func NewRetryableError(statusCode int, reason, url string, err error) *Retryable
 }
 
 func (e *RetryableError) Retention() time.Duration { return defaultRetryableRetention }
-func (e *RetryableError) Message() string          { return fmt.Sprintf("Provider say '%s'", e.reason) }
+func (e *RetryableError) Message() string          { return fmt.Sprintf("Provider says '%s'", e.reason) }
 func (e *RetryableError) Unwrap() error            { return e.wrapped }
 func (e *RetryableError) Error() string {
-	return fmt.Sprintf("Provider send '%s' (%d) response. Url: %s", e.reason, e.statusCode, e.url)
+	return fmt.Sprintf("Provider sent '%s' (%d) response. Url: %s", e.reason, e.statusCode, e.url)
 }
 
 func AsRetryableError(err error) (*RetryableError, bool) {

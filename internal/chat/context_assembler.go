@@ -42,7 +42,7 @@ func (a *ContextAssembler) BuildSystemMessage(
 	sess session.Session,
 ) (*agent.SystemMessage, error) {
 	parts := []SystemMessageParticipant{
-		&ProflilePart{p: p},
+		&ProfilePart{p: p},
 		&MemoryPart{p: p, repo: a.memoryRepo},
 		&SkillPart{repo: a.skillRepo, logger: a.logger},
 		&ToolAwarePart{toolServers: toolServers},
@@ -70,13 +70,13 @@ func AssembleParts(ctx context.Context, parts []SystemMessageParticipant) (strin
 }
 
 // agent system Prompt.
-var _ SystemMessageParticipant = (*ProflilePart)(nil)
+var _ SystemMessageParticipant = (*ProfilePart)(nil)
 
-type ProflilePart struct {
+type ProfilePart struct {
 	p profile.Profile
 }
 
-func (p *ProflilePart) Part(_ context.Context) (string, error) {
+func (p *ProfilePart) Part(_ context.Context) (string, error) {
 	return p.p.SystemPrompt(), nil
 }
 
@@ -148,13 +148,9 @@ func (p *SkillPart) Part(ctx context.Context) (string, error) {
 // tool aware behaviour.
 var _ SystemMessageParticipant = (*ToolAwarePart)(nil)
 
-type ToolInstructer interface {
+type ToolInstructor interface {
 	Instruction() string
 }
-
-// type PerAgentToolInstructer interface {
-// 	AgentInstruction(agent.Agent) string
-// }
 
 type ToolAwarePart struct {
 	toolServers []agent.ToolServer
@@ -173,12 +169,9 @@ func (i *ToolAwarePart) Part(_ context.Context) (string, error) {
 	}
 
 	for _, t := range i.toolServers {
-		if instructedTool, ok := t.(ToolInstructer); ok {
+		if instructedTool, ok := t.(ToolInstructor); ok {
 			instructions = append(instructions, instructedTool.Instruction())
 		}
-		// if agentInstructedTool, ok := t.(PerAgentToolInstructer); ok {
-		// 	instructions = append(instructions, agentInstructedTool.AgentInstruction(i.agt))
-		// }
 	}
 
 	return strings.Join(instructions, "\n\n"), nil
@@ -197,7 +190,7 @@ func (i *SessionPart) Part(_ context.Context) (string, error) {
 		return "", nil
 	}
 
-	instruction, ok := extras["instruction"]
+	instruction, ok := extras[ExtrasInstructionKey]
 	if !ok {
 		return "", nil
 	}

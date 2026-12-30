@@ -6,15 +6,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
+	"reflect"
 	"time"
 )
 
 var (
-	ErrTaskNotExist      = errors.New("task is not exist")
-	ErrTaskExist         = errors.New("task already exist")
-	ErrRecipientNotExist = errors.New("recipient is not exist")
-	ErrInvalidConfig     = errors.New("invalid config")
+	// ErrTaskNotExist is returned when task not found in repository.
+	ErrTaskNotExist = errors.New("task does not exist")
+
+	// ErrTaskExist is returned when creating an already existing task.
+	ErrTaskExist = errors.New("task already exists")
+
+	// ErrInvalidConfig is returned when config validation failed.
+	ErrInvalidConfig = errors.New("invalid config")
+
+	// ErrProfileNotFound is returned when created task contains a nonexistent profile.
+	ErrProfileNotFound = errors.New("profile not found")
 )
 
 type Repo interface {
@@ -25,30 +32,45 @@ type Repo interface {
 }
 
 type Config struct {
-	Name        string       `json:"name"`
-	Description string       `json:"description"`
-	Recipients  []profile.ID `json:"recipients"`
-	Reglament   string       `json:"schedule"`
-	Request     string       `json:"request"`
-	Oneshot     bool         `json:"oneshot"`
+	Name        string     `json:"name"`
+	Description string     `json:"description"`
+	Profile     profile.ID `json:"profile"`
+	Reglament   string     `json:"schedule"`
+	Request     string     `json:"request"`
+	Oneshot     bool       `json:"oneshot"`
 }
 
-func (t Config) Equals(other Config) bool {
-	return slices.Equal(t.Recipients, other.Recipients) &&
-		t.Name == other.Name &&
-		t.Description == other.Description &&
-		t.Reglament == other.Reglament &&
-		t.Request == other.Request &&
-		t.Oneshot == other.Oneshot
+func (c Config) Equals(other Config) bool {
+	return reflect.DeepEqual(c, other)
+}
+
+func (c Config) validate(cronFactory agent.CronFactory) error {
+	if c.Name == "" {
+		return fmt.Errorf("%w: name is required", ErrInvalidConfig)
+	}
+	if c.Description == "" {
+		return fmt.Errorf("%w: description is required", ErrInvalidConfig)
+	}
+	if c.Profile == "" {
+		return fmt.Errorf("%w: profile required", ErrInvalidConfig)
+	}
+	if _, err := cronFactory(c.Reglament); err != nil {
+		return fmt.Errorf("%w: invalid cron", ErrInvalidConfig)
+	}
+	if c.Request == "" {
+		return fmt.Errorf("%w: request required", ErrInvalidConfig)
+	}
+
+	return nil
 }
 
 type Patch struct {
-	Name        *string       `json:"name,omitempty"`
-	Description *string       `json:"description,omitempty"`
-	Recipients  *[]profile.ID `json:"recipients,omitempty"`
-	Reglament   *string       `json:"schedule,omitempty"`
-	Request     *string       `json:"request,omitempty"`
-	Oneshot     *bool         `json:"oneshot,omitempty"`
+	Name        *string     `json:"name,omitempty"`
+	Description *string     `json:"description,omitempty"`
+	Profile     *profile.ID `json:"profile,omitempty"`
+	Reglament   *string     `json:"schedule,omitempty"`
+	Request     *string     `json:"request,omitempty"`
+	Oneshot     *bool       `json:"oneshot,omitempty"`
 }
 
 func applyPatch(cfg Config, patch Patch) Config {
@@ -60,8 +82,8 @@ func applyPatch(cfg Config, patch Patch) Config {
 		cfg.Description = *patch.Description
 	}
 
-	if patch.Recipients != nil {
-		cfg.Recipients = append([]profile.ID{}, (*patch.Recipients)...)
+	if patch.Profile != nil {
+		cfg.Profile = *patch.Profile
 	}
 
 	if patch.Reglament != nil {
@@ -77,26 +99,6 @@ func applyPatch(cfg Config, patch Patch) Config {
 	}
 
 	return cfg
-}
-
-func validateConfig(cfg Config, cronFactory func(string) (agent.Cron, error)) error {
-	if cfg.Name == "" {
-		return fmt.Errorf("%w: name is required", ErrInvalidConfig)
-	}
-	if cfg.Description == "" {
-		return fmt.Errorf("%w: description is required", ErrInvalidConfig)
-	}
-	if len(cfg.Recipients) == 0 {
-		return fmt.Errorf("%w: must contain at least one recipient", ErrInvalidConfig)
-	}
-	if _, err := cronFactory(cfg.Reglament); err != nil {
-		return fmt.Errorf("%w: invalid cron", ErrInvalidConfig)
-	}
-	if cfg.Request == "" {
-		return fmt.Errorf("%w: request required", ErrInvalidConfig)
-	}
-
-	return nil
 }
 
 func runLoop(ctx context.Context, cron agent.Cron, cfg Config, onExecute func(context.Context, Config)) {

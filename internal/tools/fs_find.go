@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -16,16 +17,14 @@ import (
 
 var lineBreaker = []byte("\n") //nolint: gochecknoglobals // slice of bytes can't be const so it variable
 
+var _ rawTool[FindToolArgs] = (*FindTool)(nil)
+
 type FindTool struct {
-	storage      files.FileStorage
-	skipPatterns []string
+	storage *files.Storage
 }
 
-func NewFindTool(fs files.FileStorage, skipPatterns []string) *FindTool {
-	return &FindTool{
-		storage:      fs,
-		skipPatterns: skipPatterns,
-	}
+func NewFindTool(storage *files.Storage, logger *slog.Logger) *typedTool[FindToolArgs] {
+	return NewTypedTool(&FindTool{storage: storage}, logger)
 }
 
 func (t *FindTool) Name() agent.ToolName { return "find" }
@@ -34,37 +33,16 @@ func (t *FindTool) Description() string {
 	return "glob-like path search; When regex specified returns matched file content (grep-like behaviour)"
 }
 
-func (t *FindTool) Schema() map[string]any {
-	return map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"glob": map[string]any{
-				"type":        "string",
-				"description": "Glob pattern e.g. **/**.md",
-			},
-			"regex": map[string]any{
-				"type": "string",
-				"description": `Go-compitable regular expression,
-				serve to find content in files; Adds matched file entry to results`,
-			},
-		},
-		"required": []string{"glob"},
-	}
+type FindToolArgs struct {
+	Glob  string  `json:"glob"            jsonschema:"Glob pattern e.g. **/**.md"`
+	Regex *string `json:"regex,omitempty" jsonschema:"Go-compatible regular expression, serve to find content in files; Adds matched file entry to results"`
 }
 
-func (t *FindTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent.ContentPart, error) {
-	args, err := UnwrapArgs[struct {
-		Glob  string  `json:"glob"`
-		Regex *string `json:"regex"`
-	}](rawArgs)
-	if err != nil {
-		return nil, err
-	}
-
+func (t *FindTool) CallWith(_ context.Context, args FindToolArgs) ([]agent.ContentPart, error) {
 	globResult, err := t.glob(args.Glob)
 	if err != nil {
 		// may be return anything?
-		return nil, mapErrs(err)
+		return nil, mapFSErrs(err)
 	}
 
 	if args.Regex == nil {
@@ -96,7 +74,7 @@ func (t *FindTool) Call(_ context.Context, rawArgs agent.ToolArguments) ([]agent
 
 func (t *FindTool) regexMatchedLines(path string, regex *regexp.Regexp) ([]string, error) {
 	matchedLines := []string{}
-	data, err := t.storage.ReadFile(path)
+	data, err := t.storage.Root().ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -117,18 +95,10 @@ func (t *FindTool) regexMatchedLines(path string, regex *regexp.Regexp) ([]strin
 
 func (t *FindTool) glob(glob string) ([]string, error) {
 	matches := []string{}
-	err := doublestar.GlobWalk(t.storage.FS(), filepath.ToSlash(glob), func(path string, d fs.DirEntry) error {
+	err := doublestar.GlobWalk(t.storage.Root().FS(), filepath.ToSlash(glob), func(path string, d fs.DirEntry) error {
 		if d.IsDir() {
 			return nil
 		}
-
-		// should skip
-		for _, pattern := range t.skipPatterns {
-			if doublestar.PathMatchUnvalidated(pattern, path) {
-				return nil
-			}
-		}
-
 		matches = append(matches, path)
 
 		return nil
@@ -153,7 +123,7 @@ func lineAt(data []byte, idx int) (int, string) {
 		end = len(data)
 	} else {
 		// cause endline is relative to data[startLineIdx:]
-		// start line is guranteed > 0
+		// start line is guaranteed > 0
 		end += start
 	}
 

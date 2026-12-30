@@ -4,6 +4,8 @@ import (
 	"ard/internal/session"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -90,6 +92,59 @@ func (s *Service) List(sessID session.ID) ([]Item, error) {
 	return s.repo.Get(sessID)
 }
 
+func (s *Service) UnresolvedTODOsList(sessID session.ID) ([]Item, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	todos, err := s.repo.Get(sessID)
+	if err != nil {
+		return nil, err
+	}
+
+	unresolvedTodos := []Item{}
+	for _, item := range todos {
+		if item.Status != Done && item.Status != Declined {
+			unresolvedTodos = append(unresolvedTodos, item)
+		}
+	}
+
+	return unresolvedTodos, nil
+}
+
 func isValidStatus(s Status) bool {
 	return s == Pending || s == Declined || s == Done || s == InProgress
+}
+
+func RepresentItemsList(items []Item) string {
+	if len(items) == 0 {
+		return "No todos yet"
+	}
+
+	remainingTodos := []string{}
+	var sb strings.Builder
+	for _, item := range items {
+		if item.Status == InProgress || item.Status == Pending {
+			remainingTodos = append(remainingTodos, strconv.Itoa(item.ID))
+		}
+		fmt.Fprintf(&sb, "%s\n", representItem(item))
+	}
+
+	if len(remainingTodos) == 0 {
+		fmt.Fprintf(&sb, "All todos closed!")
+	} else {
+		fmt.Fprintf(&sb, "Todos remaining: %s", strings.Join(remainingTodos, ", "))
+	}
+
+	return sb.String()
+}
+
+var statusBadge = map[Status]string{ //nolint: gochecknoglobals // no need to create map via factory so it var
+	Pending:    "[ ]",
+	InProgress: "[>]",
+	Done:       "[x]",
+	Declined:   "[-]",
+}
+
+func representItem(i Item) string {
+	return fmt.Sprintf("%d. %s %s", i.ID, statusBadge[i.Status], i.Title)
 }

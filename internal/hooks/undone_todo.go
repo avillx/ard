@@ -4,28 +4,24 @@ import (
 	"ard/internal/agent"
 	"ard/internal/chat"
 	"ard/internal/prompt"
-	"ard/internal/runtime"
 	"ard/internal/session"
 	"ard/internal/todo"
 	"context"
 	"fmt"
-	"strings"
 )
 
-type todoStorage interface {
-	Get(session.ID) ([]todo.Item, error)
+type todoSolveChecker interface {
+	UnresolvedTODOsList(sessID session.ID) ([]todo.Item, error)
 }
 
-var _ runtime.CompletionHook = (*UndoneTodoHook)(nil)
+var _ agent.CompletionHook = (*UndoneTodoHook)(nil)
 
 type UndoneTodoHook struct {
-	storage todoStorage
+	todoChecker todoSolveChecker
 }
 
-func NewUndoneTodoHook(storage todoStorage) *UndoneTodoHook {
-	return &UndoneTodoHook{
-		storage: storage,
-	}
+func NewUndoneTodoHook(todoChecker todoSolveChecker) *UndoneTodoHook {
+	return &UndoneTodoHook{todoChecker: todoChecker}
 }
 
 func (h *UndoneTodoHook) Apply(
@@ -41,31 +37,16 @@ func (h *UndoneTodoHook) Apply(
 		return c, fmt.Errorf("todo hook: has no session ID")
 	}
 
-	todos, err := h.storage.Get(sessID)
+	todos, err := h.todoChecker.UnresolvedTODOsList(sessID)
 	if err != nil {
 		return nil, err
 	}
 
-	undoneTodos := []todo.Item{}
-	for _, item := range todos {
-		if item.Status != todo.Done && item.Status != todo.Declined {
-			undoneTodos = append(undoneTodos, item)
-		}
+	if len(todos) == 0 {
+		return c, nil
 	}
 
-	if len(undoneTodos) > 0 {
-		c.Done = false
-		caution := prompt.UndoneTodosCaution(todoToList(undoneTodos))
-		return c, agent.NewAgentMistakeError(caution)
-	}
-
-	return c, nil
-}
-
-func todoToList(todoItems []todo.Item) string {
-	var b strings.Builder
-	for _, t := range todoItems {
-		fmt.Fprintf(&b, "%d. %s\n", t.ID, t.Title)
-	}
-	return b.String()
+	c.Done = false
+	caution := prompt.UndoneTodosCaution(todo.RepresentItemsList(todos))
+	return c, agent.NewAgentMistakeError(caution)
 }

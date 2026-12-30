@@ -1,14 +1,13 @@
 package config_test
 
 import (
+	"ard/internal/config"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"testing"
 	"time"
-
-	"ard/internal/config"
 )
 
 func NewDefaultConfig(t *testing.T) *config.Config {
@@ -34,7 +33,6 @@ func TestMustResolveTypedElements(t *testing.T) {
 		_ = config.MustResolveTypedElements[config.LoadableEnv](cfg)
 		return nil
 	}()
-
 	if err != nil {
 		t.Fatalf("config has elements that not implement required stuff, %s", err)
 	}
@@ -45,7 +43,7 @@ func TestMustResolveTypedElementsPanicsOnUnimplemented(t *testing.T) {
 		DoNotImplement()
 	}
 
-	panicOnUnImplement := errors.New("must panic on umeplemented shit")
+	panicOnUnImplement := errors.New("must panic on unimplemented shit")
 
 	err := func() (err error) {
 		defer func() {
@@ -60,7 +58,6 @@ func TestMustResolveTypedElementsPanicsOnUnimplemented(t *testing.T) {
 	if !errors.Is(err, panicOnUnImplement) {
 		t.Fatalf("MustResolveTypedElements must panic on unimplemented shit, but it pass")
 	}
-
 }
 
 func TestConfigLog(t *testing.T) {
@@ -75,7 +72,6 @@ func TestConfigLog(t *testing.T) {
 
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{}))
 	logger.Warn("run with config", "config", cfg)
-
 }
 
 func TestNewConfigDefaults(t *testing.T) {

@@ -1,11 +1,14 @@
 package files
 
 import (
+	docsfs "ard/docs"
+	skillsfs "ard/skills"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -13,166 +16,80 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-type (
-	FileMode = fs.FileMode
-	FileInfo = os.FileInfo
-)
-
 const (
-	ReposDir     = "repos"
-	ReposDirMode = 0o777
+	DocsDir = "docs"
 
-	ConfigDir     = "conf"
-	ConfigDirMode = 0o755
+	ReposDir = "repos"
 
-	ModeFilePerm = 0o644
-	ModeDirPerm  = 0o755
-
-	ModePerm       = os.ModePerm
-	ModeAppend     = os.ModeAppend
-	ModeExclusive  = os.ModeExclusive
-	ModeTemporary  = os.ModeTemporary
-	ModeSymlink    = os.ModeSymlink
-	ModeDevice     = os.ModeDevice
-	ModeNamedPipe  = os.ModeNamedPipe
-	ModeSocket     = os.ModeSocket
-	ModeSetuid     = os.ModeSetuid
-	ModeSetgid     = os.ModeSetgid
-	ModeCharDevice = os.ModeCharDevice
-	ModeSticky     = os.ModeSticky
-	ModeIrregular  = os.ModeIrregular
-
-	O_RDONLY = os.O_RDONLY //nolint: revive,staticcheck // form stdlib
-	O_WRONLY = os.O_WRONLY //nolint: revive,staticcheck // form stdlib
-	O_RDWR   = os.O_RDWR   //nolint: revive,staticcheck // form stdlib
-	O_APPEND = os.O_APPEND //nolint: revive,staticcheck // form stdlib
-	O_CREATE = os.O_CREATE //nolint: revive,staticcheck // form stdlib
-	O_EXCL   = os.O_EXCL   //nolint: revive,staticcheck // form stdlib
-	O_SYNC   = os.O_SYNC   //nolint: revive,staticcheck // form stdlib
-	O_TRUNC  = os.O_TRUNC  //nolint: revive,staticcheck // form stdlib
+	ModeARO  = 0o444
+	ModeARX  = 0o555
+	ModeARW  = 0o666
+	ModeARWX = 0o777
+	// ModeNoAccess mode to prevent agent access. Chmod is assumed before service usage.
+	ModeNoAccess = 0o077
 
 	InitTimeout = 10 * time.Second
 )
 
-type File struct {
-	*os.File
-
-	unlockFunc func()
+type Storage struct {
+	root *os.Root
 }
 
-func (f *File) Close() error {
-	defer f.unlockFunc()
-	return f.File.Close()
+func NewStorage() *Storage {
+	return &Storage{}
 }
 
-type OpenFileStorage interface {
-	OpenFile(name string, flag int, perm FileMode) (*File, error)
-	Open(name string) (*File, error)
-}
-
-type FileStorage interface {
-	OpenFileStorage
-	Chmod(name string, mode FileMode) error
-	Chown(name string, uid, gid int) error
-	Chtimes(name string, atime, mtime time.Time) error
-	Close() error
-	Create(name string) (*File, error)
-	FS() fs.FS
-	Lchown(name string, uid, gid int) error
-	Link(oldname, newname string) error
-	Lstat(name string) (FileInfo, error)
-	Mkdir(name string, perm FileMode) error
-	MkdirAll(name string, perm FileMode) error
-	Name() string
-	// OpenRoot(name string) (*fileStorage, error)
-	ReadFile(name string) ([]byte, error)
-	Readlink(name string) (string, error)
-	Remove(name string) error
-	RemoveAll(name string) error
-	Rename(oldname, newname string) error
-	Stat(name string) (FileInfo, error)
-	Symlink(oldname, newname string) error
-	WriteFile(name string, data []byte, perm FileMode) error
-}
-
-var _ FileStorage = (*fileStorage)(nil)
-
-type fileStorage struct {
-	rootDir    string
-	root       *os.Root
-	flock      *lockTable
-	readinesCh chan struct{}
-}
-
-func NewFileStorage(dir string) *fileStorage {
-	return &fileStorage{
-		// Is dangerous but open root must be runtime operation not in DI
-		root:       nil,
-		rootDir:    dir,
-		flock:      newLockTable(),
-		readinesCh: make(chan struct{}, 1),
-	}
-}
-
-func (r *fileStorage) AwaitReady(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, InitTimeout)
-	defer cancel()
+// Init opens the agent data directory and seeds it.
+// The code guarantees filesystem operations are not called before Init.
+func (s *Storage) Init(ctx context.Context, dir string) error {
 	select {
-	case <-r.readinesCh:
 	case <-ctx.Done():
-		return fmt.Errorf("file storage init on %s: %w", r.rootDir, ctx.Err())
+		return ctx.Err()
+	default:
 	}
-	return nil
-}
 
-func (r *fileStorage) Run(ctx context.Context) error {
-	if err := r.initRoot(); err != nil {
-		close(r.readinesCh)
+	if err := os.MkdirAll(dir, ModeARWX); err != nil {
 		return err
 	}
-	if err := r.seed(); err != nil {
-		close(r.readinesCh)
-		return err
-	}
-	close(r.readinesCh) // Theoreticly is unsafe but fs is a core of app and restart not assumed at all
-	<-ctx.Done()
-	return nil
-}
 
-func (r *fileStorage) initRoot() error {
-	info, err := os.Stat(r.rootDir)
+	info, err := os.Stat(dir)
 	if err != nil {
-		// if is non exist then return else mkdir
-		if !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		if err = os.MkdirAll(r.rootDir, ModeDirPerm); err != nil {
-			return err
-		}
+		return err
 	}
-	if info != nil && (!info.IsDir()) {
-		return fmt.Errorf("path %s must be folder", r.rootDir)
+	if !info.IsDir() {
+		return fmt.Errorf("path %s must be folder", dir)
 	}
 
-	root, err := os.OpenRoot(r.rootDir)
+	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
 	}
 
-	r.root = root
+	if err := seed(root); err != nil {
+		return errors.Join(err, root.Close())
+	}
+
+	s.root = root
 	return nil
 }
 
-func (r *fileStorage) seed() error {
+// Root returns the data directory root.
+// The code must guarantee Root is not used before Init.
+func (s *Storage) Root() *os.Root {
+	return s.root
+}
+
+func seed(r *os.Root) error {
 	// Create a folder Seed
-	dirs := map[string]FileMode{
-		MemoryDir:   MemoryDirMode,
-		ActivityDir: ActivityDirMode,
-		ReposDir:    ReposDirMode,
-		ConfigDir:   ConfigDirMode,
-		SkillsDir:   SkillsDirMode,
-		SessionsDir: SessionsDirMode,
-		TMPDir:      TMPDirMode,
+	dirs := map[string]fs.FileMode{
+		MemoryDir:   ModeARWX,
+		DocsDir:     ModeARX,
+		ActivityDir: ModeARX,
+		ReposDir:    ModeARWX,
+		ConfigDir:   ModeARWX,
+		SkillsDir:   ModeARWX,
+		SessionsDir: ModeNoAccess,
+		TMPDir:      ModeARWX,
 	}
 
 	for name, mode := range dirs {
@@ -182,213 +99,75 @@ func (r *fileStorage) seed() error {
 	}
 
 	// Create a config Seed
-	fileSingatures := []fileSignature{
-		newFileSingature(ActivityConfigFilePath, activityConfigDoc, ActivityConfigFileMode),
-		newFileSingature(MCPConfigFilePath, mcpConfigDoc, MCPConfigFileMode),
-		newFileSingature(ModelsConfigFilePath, modelsConfigDoc, ModelsConfigFileMode),
-		newFileSingature(ProfileFilePath, "", ProfileFileMode),
-		newFileSingature(TasksConfigFilePath, taskConfigDoc, TasksConfigFileMode),
+	fileSignatures := []fileSignature{
+		newFileSignature(ActivityConfigFilePath, activityConfigDoc, ModeARW),
+		newFileSignature(MCPConfigFilePath, mcpConfigDoc, ModeARW),
+		newFileSignature(ModelsConfigFilePath, modelsConfigDoc, ModeARW),
+		newFileSignature(ProfileConfigFilePath, profileConfigDoc, ModeNoAccess),
+		newFileSignature(TasksConfigFilePath, taskConfigDoc, ModeARW),
+		newFileSignature(SecretsConfigFilePath, secretsConfigDoc, ModeARW),
 	}
 
-	for _, s := range fileSingatures {
+	for _, s := range fileSignatures {
 		if err := ensureFilePlaceholder(r, s.Path, []byte(s.DocComment), s.Mode); err != nil {
 			return err
 		}
 	}
+
+	embedded := []struct {
+		dst string
+		fs  fs.FS
+	}{
+		{
+			dst: DocsDir,
+			fs:  docsfs.Docs(),
+		},
+		{
+			dst: filepath.Join(SkillsDir, SkillsSystemDir),
+			fs:  skillsfs.MustSkills(),
+		},
+	}
+
+	for _, e := range embedded {
+		if err := RecursiveChmod(r, e.dst, ModeARWX, ModeARWX); err != nil {
+			return err
+		}
+		if err := r.RemoveAll(e.dst); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if err := os.CopyFS(filepath.Join(r.Name(), e.dst), e.fs); err != nil {
+			return err
+		}
+		if err := RecursiveChmod(r, e.dst, ModeARX, ModeARX); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }
 
-func (r *fileStorage) Chmod(name string, mode FileMode) error {
-	unlock := r.flock.Lock(name)
-	defer unlock()
-
-	return r.root.Chmod(name, mode)
-}
-
-func (r *fileStorage) Chown(name string, uid, gid int) error {
-	unlock := r.flock.Lock(name)
-	defer unlock()
-
-	return r.root.Chown(name, uid, gid)
-}
-
-func (r *fileStorage) Chtimes(name string, atime, mtime time.Time) error {
-	unlock := r.flock.Lock(name)
-	defer unlock()
-
-	return r.root.Chtimes(name, atime, mtime)
-}
-
-func (r *fileStorage) Close() error {
-	return r.root.Close()
-}
-
-func (r *fileStorage) Create(name string) (*File, error) {
-	unlock := r.flock.Lock(name)
-	defer unlock()
-
-	f, err := r.root.Create(name)
-	if err != nil {
-		return nil, err
-	}
-
-	return &File{unlockFunc: unlock, File: f}, nil
-}
-
-func (r *fileStorage) FS() fs.FS {
-	return r.root.FS()
-}
-
-func (r *fileStorage) Lchown(name string, uid, gid int) error {
-	unlock := r.flock.Lock(name)
-	defer unlock()
-
-	return r.root.Lchown(name, uid, gid)
-}
-
-func (r *fileStorage) Link(oldname, newname string) error {
-	unlockOld := r.flock.Lock(oldname)
-	defer unlockOld()
-
-	unlockNew := r.flock.Lock(newname)
-	defer unlockNew()
-
-	return r.root.Link(oldname, newname)
-}
-
-func (r *fileStorage) Lstat(name string) (FileInfo, error) {
-	unlock := r.flock.Lock(name)
-	defer unlock()
-
-	return r.root.Lstat(name)
-}
-
-func (r *fileStorage) Mkdir(name string, perm FileMode) error {
-	unlock := r.flock.Lock(name)
-	defer unlock()
-
-	return r.root.Mkdir(name, perm)
-}
-
-func (r *fileStorage) MkdirAll(name string, perm FileMode) error {
-	unlock := r.flock.Lock(name)
-	defer unlock()
-
-	return r.root.MkdirAll(name, perm)
-}
-
-func (r *fileStorage) Name() string {
-	return r.root.Name()
-}
-
-func (r *fileStorage) Open(name string) (*File, error) {
-	unlock := r.flock.Lock(name)
-
-	f, err := r.root.Open(name)
-	if err != nil {
-		unlock()
-		return nil, err
-	}
-
-	return &File{unlockFunc: unlock, File: f}, nil
-}
-
-func (r *fileStorage) OpenFile(name string, flag int, perm FileMode) (*File, error) {
-	unlock := r.flock.Lock(name)
-
-	f, err := r.root.OpenFile(name, flag, perm)
-	if err != nil {
-		unlock()
-		return nil, err
-	}
-
-	return &File{unlockFunc: unlock, File: f}, nil
-}
-
-func (r *fileStorage) ReadFile(name string) ([]byte, error) {
-	unlock := r.flock.Lock(name)
-	defer unlock()
-
-	return r.root.ReadFile(name)
-}
-
-func (r *fileStorage) Readlink(name string) (string, error) {
-	unlock := r.flock.Lock(name)
-	defer unlock()
-
-	return r.root.Readlink(name)
-}
-
-func (r *fileStorage) Remove(name string) error {
-	unlock := r.flock.Lock(name)
-	defer unlock()
-
-	return r.root.Remove(name)
-}
-
-func (r *fileStorage) RemoveAll(name string) error {
-	unlock := r.flock.Lock(name)
-	defer unlock()
-
-	return r.root.RemoveAll(name)
-}
-
-func (r *fileStorage) Rename(oldname, newname string) error {
-	unlockOld := r.flock.Lock(oldname)
-	defer unlockOld()
-
-	unlockNew := r.flock.Lock(newname)
-	defer unlockNew()
-
-	return r.root.Rename(oldname, newname)
-}
-
-func (r *fileStorage) Stat(name string) (FileInfo, error) {
-	unlock := r.flock.Lock(name)
-	defer unlock()
-
-	return r.root.Stat(name)
-}
-
-func (r *fileStorage) Symlink(oldname, newname string) error {
-	unlockOld := r.flock.Lock(oldname)
-	defer unlockOld()
-
-	unlockNew := r.flock.Lock(newname)
-	defer unlockNew()
-
-	return r.root.Symlink(oldname, newname)
-}
-
-func (r *fileStorage) WriteFile(name string, data []byte, perm FileMode) error {
-	unlock := r.flock.Lock(name)
-	defer unlock()
-
-	return r.root.WriteFile(name, data, perm)
-}
-
 func ensureFilePlaceholder(
-	root FileStorage,
+	r *os.Root,
 	pathToFile string,
 	defaultEntry []byte,
-	mode FileMode,
+	mode fs.FileMode,
 ) error {
-	if _, err := root.Stat(pathToFile); err != nil {
+	if _, err := r.Stat(pathToFile); err != nil {
 		// if is non exist then return else mkdir
 		if !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
-		if err := root.WriteFile(pathToFile, defaultEntry, mode); err != nil {
+		if err := r.WriteFile(pathToFile, defaultEntry, mode); err != nil {
 			return err
 		}
 	}
-	return root.Chmod(pathToFile, mode)
+	return r.Chmod(pathToFile, mode)
 }
 
 func ensureFolderPlaceHolder(
-	root FileStorage,
+	root *os.Root,
 	pathToFolder string,
-	mode FileMode,
+	mode fs.FileMode,
 ) error {
 	if _, err := root.Stat(pathToFolder); err != nil {
 		// if is non exist then return else mkdir
@@ -448,13 +227,39 @@ func resolveFrontmatter[T any](data []byte) (T, error) {
 type fileSignature struct {
 	Path       string
 	DocComment string
-	Mode       FileMode
+	Mode       fs.FileMode
 }
 
-func newFileSingature(p, c string, m FileMode) fileSignature { //nolint: unparam // for explicit is required
+func newFileSignature(p, c string, m fs.FileMode) fileSignature {
 	return fileSignature{
 		Path:       p,
 		DocComment: c,
 		Mode:       m,
 	}
+}
+
+// RecursiveChmod applies dirmode to every directory and filemode to every
+// file under dir. Modes must keep r and x, otherwise the walk cannot reach
+// deeper entries. A dir that does not exist yet is a no-op.
+func RecursiveChmod(r *os.Root, dir string, dirmode, filemode fs.FileMode) error {
+	if r == nil {
+		return fmt.Errorf("root ptr should be non nil")
+	}
+	return fs.WalkDir(r.FS(), dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			// nothing to chmod when the path is not created yet
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		if d.IsDir() {
+			return r.Chmod(p, dirmode)
+		}
+		return r.Chmod(p, filemode)
+	})
+}
+
+func tryChmod(r *os.Root, p string, mode fs.FileMode) {
+	_ = r.Chmod(p, mode)
 }
