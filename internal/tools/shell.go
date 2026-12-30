@@ -85,8 +85,7 @@ func renderInstruction(os, shell string) string {
 - Default timeout: 30s. Set "timeout" for longer operations (builds, tests)
 - Use "cwd" parameter instead of cd within commands
 - Combine operations with pipes, redirections, and heredocs
-- Non-zero exit codes return error info with output; timed-out commands are terminated
-- For file operations use specialized tools (read,write,edit,find,move), not a shell`
+- Non-zero exit codes return error info with output; timed-out commands are terminated`
 }
 
 var _ rawTool[ShellToolArgs] = (*ShellTool)(nil)
@@ -107,8 +106,8 @@ func (t *ShellTool) Description() string {
 }
 
 type ShellToolArgs struct {
-	Command string `json:"command"           jsonschema:"Shell command to execute. Runs in specified cwd"`
 	Cwd     string `json:"cwd"               jsonschema:"Absolute path of the directory to run the command in"`
+	Command string `json:"command"           jsonschema:"Shell command to execute. Runs in specified cwd"`
 	Timeout int    `json:"timeout,omitempty" jsonschema:"Timeout in seconds"`
 }
 

@@ -39,6 +39,7 @@ RUN apt-get -o Acquire::Retries=3 update && \
     jq \
     gh \
     shellcheck \
+    ripgrep \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd -m -d /home/$USER -s /bin/bash $USER
