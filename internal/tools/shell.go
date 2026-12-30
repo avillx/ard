@@ -68,7 +68,7 @@ func NewShellToolServer(
 				logger,
 			),
 		),
-		instruction: renderInstruction(rt.GOOS, shell),
+		instruction: renderInstruction(rt.GOOS, cwd, shell),
 	}
 }
 
@@ -76,13 +76,14 @@ func (t *ShellToolServer) Instruction() string {
 	return t.instruction
 }
 
-func renderInstruction(os, shell string) string {
+func renderInstruction(os, cwd, shell string) string {
 	return `## Shell Tool
 
 - Current OS is "` + os + `."
 - Your shell is "` + shell + `, command should be available in this shell"
 - Each call runs in a fresh shell session — no state persists between calls
 - Default timeout: 30s. Set "timeout" for longer operations (builds, tests)
+- Your default cwd is: "` + cwd + `". You can override it by specifying the "cwd" parameter.
 - Use "cwd" parameter instead of cd within commands
 - Combine operations with pipes, redirections, and heredocs
 - Non-zero exit codes return error info with output; timed-out commands are terminated`
@@ -127,7 +128,9 @@ func (t *ShellTool) CallWith(ctx context.Context, args ShellToolArgs) ([]agent.C
 		t.shell,
 		append(t.shellAttributes, args.Command)...)
 
-	cmd.Dir = args.Cwd
+	if args.Cwd != "" {
+		cmd.Dir = args.Cwd
+	}
 	cmd.Env = envs
 	cmd.SysProcAttr = platformSpecificSysProcAttr()
 	cmd.WaitDelay = waitDelayAfterShellExit

@@ -18,6 +18,7 @@ Work with files inside the data directory ([configuration.md](configuration.md))
 |------|--------------|
 | `read` | Read a text or image file; read a directory listing (2 levels deep); read a line range of a text file |
 | `write` | Write content to a file, creating parent directories; overwrite or append mode |
+| `edit` | Replace a unique string in a file; the `old` value must match exactly once |
 | `move` | Move or rename a file or a directory |
 | `find` | Glob-based path search; with a regex, searches file contents and returns matching lines |
 
@@ -27,6 +28,17 @@ Work with files inside the data directory ([configuration.md](configuration.md))
 | Tool | What it does |
 |------|--------------|
 | `edit` | Replace a unique string in a file; the `old` value must match exactly once |
+
+Unlike `filesystem`, this server is not confined to the data directory — it edits files directly on the file system. It exists for agents that already drive `shell`; the intended setup is `shell` + `edit` + `view`.
+
+
+### `view` — image viewing
+
+| Tool | What it does |
+|------|--------------|
+| `view` | Return an image file (png, jpeg, webp, bmp) to the model as image content |
+
+Not confined to the data directory either; completes the same `shell` + `edit` + `view` setup.
 
 
 ### `shell` — shell commands
