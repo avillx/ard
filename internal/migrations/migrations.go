@@ -104,6 +104,7 @@ var Migrations = []Migration{
 	{Name: "drop memory consolidation config", Run: migration12},
 	{Name: "move activity config out of memory config", Run: migration13},
 	{Name: "rename system profiles and collapse task recipients", Run: migration14},
+	{Name: "restore multiline strings in configs", Run: migration15},
 }
 
 // Storage is the frozen subset of the file storage used by migrations.

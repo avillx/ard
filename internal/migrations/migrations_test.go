@@ -197,7 +197,10 @@ description = "Global overrides applied to every profile"
 model = "open_ai/gpt-4o"
 memory = true
 tool_servers = ["fetch"]
-prompt = "Prefer concise answers."
+prompt = """
+Prefer concise answers.
+Always cite file paths.
+"""
 
 [default]
 description = "Default agent"
