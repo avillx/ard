@@ -96,6 +96,7 @@ func Run(ctx context.Context, envs []string) error {
 	taskSvc := task.NewService(taskConfigFile, executor,
 		cron.NewCron, profileSvc, profileSvc, logger)
 	fsToolSrv := tools.NewFileSystemToolServer(fileStorage, logger)
+	viewTS := tools.NewViewToolServer(fileStorage, logger)
 	todoToolServer := tools.NewTodoToolServer(todoSvc, logger)
 	subAgentSvc := subagent.NewService(chatDispatcher, sessSvc, todoToolServer,
 		todoSvc, profileSvc, []string{tools.SubAgentToolServerName},
@@ -104,6 +105,7 @@ func Run(ctx context.Context, envs []string) error {
 	shellTS := tools.NewShellToolServer(cfg.Datapath.Value,
 		secretSvc, cfg.AgentShell.Value, cfg.AgentShellAttributes.Value, logger)
 	tools.MustConnect(toolSvc, tools.FileSystemToolServerName, fsToolSrv)
+	tools.MustConnect(toolSvc, tools.ViewToolServerName, viewTS)
 	tools.MustConnect(toolSvc, tools.TODOToolServerName, todoToolServer)
 	tools.MustConnect(toolSvc, tools.SubAgentToolServerName, callAgentTS)
 	tools.MustConnect(toolSvc, tools.ShellToolServerName, shellTS)
