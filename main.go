@@ -96,7 +96,7 @@ func Run(ctx context.Context, envs []string) error {
 	taskSvc := task.NewService(taskConfigFile, executor,
 		cron.NewCron, profileSvc, profileSvc, logger)
 	fsToolSrv := tools.NewFileSystemToolServer(fileStorage, logger)
-	viewTS := tools.NewViewToolServer(fileStorage, logger)
+	viewTS := tools.NewViewToolServer(logger)
 	todoToolServer := tools.NewTodoToolServer(todoSvc, logger)
 	subAgentSvc := subagent.NewService(chatDispatcher, sessSvc, todoToolServer,
 		todoSvc, profileSvc, []string{tools.SubAgentToolServerName},
@@ -109,7 +109,7 @@ func Run(ctx context.Context, envs []string) error {
 	tools.MustConnect(toolSvc, tools.TODOToolServerName, todoToolServer)
 	tools.MustConnect(toolSvc, tools.SubAgentToolServerName, callAgentTS)
 	tools.MustConnect(toolSvc, tools.ShellToolServerName, shellTS)
-	tools.MustConnect(toolSvc, tools.EditToolServerName, tools.NewFileEditToolServer(fileStorage, logger))
+	tools.MustConnect(toolSvc, tools.EditToolServerName, tools.NewFileEditToolServer(logger))
 	tmpSent := files.NewSentinel(cfg.Datapath.Value, logger,
 		files.WithSentinelWatch(files.TMPDir, tmpFiles.ReloadMe()))
 	cfgsDirPath := filepath.Join(cfg.Datapath.Value, files.ConfigDir)
@@ -128,6 +128,9 @@ func Run(ctx context.Context, envs []string) error {
 	// App Run
 	g, ctx := errgroup.WithContext(ctx)
 	{
+		if err := os.Chdir(cfg.Datapath.Value); err != nil {
+			return err
+		}
 		if err := fileStorage.Init(ctx, cfg.Datapath.Value); err != nil {
 			return err
 		}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"os"
 	"strings"
 )
 
@@ -16,6 +17,7 @@ type EditTool struct {
 	storage *files.Storage
 }
 
+// NewEditTool creates a new edit tool. A nil storage is allowed.
 func NewEditTool(storage *files.Storage, logger *slog.Logger) *typedTool[EditToolArgs] {
 	return NewTypedTool(&EditTool{storage: storage}, logger)
 }
@@ -61,7 +63,14 @@ func (t *EditTool) CallWith(_ context.Context, args EditToolArgs) ([]agent.Conte
 	}
 
 	replaced := strings.NewReplacer(pairs...).Replace(content)
-	if err := t.storage.Root().WriteFile(args.Path, []byte(replaced), fs.ModePerm); err != nil {
+
+	// No point in cwd limits when the agent has shell access
+	writeFunc := os.WriteFile
+	if t.storage != nil {
+		writeFunc = t.storage.Root().WriteFile
+	}
+
+	if err := writeFunc(args.Path, []byte(replaced), fs.ModePerm); err != nil {
 		return nil, mapFSErrs(err)
 	}
 

@@ -7,9 +7,10 @@ import (
 	"testing"
 )
 
-func validConfigENVs() []string {
+func validConfigENVs(t *testing.T) []string {
+	t.Helper()
 	return []string{
-		"ARD_DATAPATH=/agent",
+		"ARD_DATAPATH=" + t.TempDir(),
 	}
 }
 
@@ -17,7 +18,7 @@ func TestDI(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // config drops on a first run operation
 
-	if err := main.Run(ctx, validConfigENVs()); err != nil && !errors.Is(err, context.Canceled) {
+	if err := main.Run(ctx, validConfigENVs(t)); err != nil && !errors.Is(err, context.Canceled) {
 		t.Fatalf("di failed: %v", err)
 	}
 }

@@ -35,10 +35,10 @@ func NewFileSystemToolServer(storage *files.Storage, logger *slog.Logger) *FileS
 // The reason of existence this tool server is the smarter models rely on
 // a shell more than on an atomic tool. Better to give them shell + edit tool
 // over full fs access, in any case they just use shell.
-func NewFileEditToolServer(storage *files.Storage, logger *slog.Logger) *FileSystemToolServer {
+func NewFileEditToolServer(logger *slog.Logger) *FileSystemToolServer {
 	return &FileSystemToolServer{
 		BuildInToolServer: NewBuildInToolServer(
-			NewEditTool(storage, logger),
+			NewEditTool(nil, logger),
 		),
 	}
 }

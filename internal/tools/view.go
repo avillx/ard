@@ -2,37 +2,33 @@ package tools
 
 import (
 	"ard/internal/agent"
-	"ard/internal/files"
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 )
 
 const ViewToolServerName = "view"
 
 var _ agent.ToolServer = (*ViewToolServer)(nil)
 
+// ViewToolServer provides image viewing without a full read tool.
+// Assumed setup: shell + view + edit.
 type ViewToolServer struct {
 	*BuildInToolServer
 }
 
-func NewViewToolServer(storage *files.Storage, logger *slog.Logger) *ViewToolServer {
+func NewViewToolServer(logger *slog.Logger) *ViewToolServer {
 	return &ViewToolServer{
 		BuildInToolServer: NewBuildInToolServer(
-			NewViewTool(storage, logger),
+			NewTypedTool(&ViewTool{}, logger),
 		),
 	}
 }
 
 var _ rawTool[ViewToolArgs] = (*ViewTool)(nil)
 
-type ViewTool struct {
-	storage *files.Storage
-}
-
-func NewViewTool(storage *files.Storage, logger *slog.Logger) *typedTool[ViewToolArgs] {
-	return NewTypedTool(&ViewTool{storage: storage}, logger)
-}
+type ViewTool struct{}
 
 func (t *ViewTool) Name() agent.ToolName { return "view" }
 
@@ -50,7 +46,7 @@ func (t *ViewTool) CallWith(_ context.Context, args ViewToolArgs) ([]agent.Conte
 		return nil, agent.NewAgentMistakeError("view supports only image files: png, jpeg, webp, bmp")
 	}
 
-	info, err := t.storage.Root().Stat(args.Path)
+	info, err := os.Stat(args.Path)
 	if err != nil {
 		return nil, mapFSErrs(err)
 	}
@@ -58,7 +54,7 @@ func (t *ViewTool) CallWith(_ context.Context, args ViewToolArgs) ([]agent.Conte
 		return nil, agent.NewAgentMistakeError("view expects an image file, got a directory")
 	}
 
-	data, err := t.storage.Root().ReadFile(args.Path)
+	data, err := os.ReadFile(args.Path)
 	if err != nil {
 		return nil, mapFSErrs(err)
 	}
