@@ -38,7 +38,12 @@ type EditToolArgs struct {
 }
 
 func (t *EditTool) CallWith(_ context.Context, args EditToolArgs) ([]agent.ContentPart, error) {
-	data, err := t.storage.Root().ReadFile(args.Path)
+	readFunc := os.ReadFile
+	if t.storage != nil {
+		readFunc = t.storage.Root().ReadFile
+	}
+
+	data, err := readFunc(args.Path)
 	if err != nil {
 		return nil, mapFSErrs(err)
 	}
